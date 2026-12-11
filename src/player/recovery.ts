@@ -1115,23 +1115,24 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
         action(c('stop'), 'recovery-stop-visible', stopRecording, { variant: 'primary', icon: 'stop' })));
     }
     root.replaceChildren(fragment);
+    // Include the dock and its gap in the first measurement so the page can scroll far enough.
+    document.body.toggleAttribute('data-recording', view.recording.active);
     // The bar docks above the guide when a recording starts; the record step stays where it was
     // (browsers without scroll anchoring would let it jump by the bar's height, R5-01).
     if (keepInPlace && view?.recording.active) {
       const { selector, top } = keepInPlace; keepInPlace = undefined;
-      // Again two frames later (the bar's measured height can land one frame later on narrow screens) and once
-      // more after that: a raised floor takes effect only with the following layout.
+      // Recheck the measured bar height on narrow screens before the first two paints.
       const hold = (): void => {
+        if (!view?.recording.active) return;
         const anchor = root.querySelector(selector); if (!anchor) return;
         const delta = anchor.getBoundingClientRect().top - top;
         // The docked bar adds height above the guide; if the page cannot scroll that far, raise its floor by the difference.
         const short = scrollY + delta - (document.documentElement.scrollHeight - innerHeight);
-        if (short > 0 && root.hasAttribute('data-record-hold')) { holdFloor += Math.ceil(short); root.style.setProperty('--_record-hold', `${holdFloor}px`); void document.documentElement.scrollHeight; }
+        if (short > 0 && root.hasAttribute('data-record-hold')) { holdFloor += Math.ceil(short); root.style.setProperty('--_record-hold', `${holdFloor}px`); }
         scrollBy(0, anchor.getBoundingClientRect().top - top);
       };
-      hold(); requestAnimationFrame(() => requestAnimationFrame(() => { hold(); requestAnimationFrame(hold); }));
+      hold(); requestAnimationFrame(() => { hold(); requestAnimationFrame(hold); });
     }
-    document.body.toggleAttribute('data-recording', view.recording.active);
     if (!view.recording.active && !busy) root.toggleAttribute('data-record-hold', false);
     renderEmptyScene();
     renderRecordingTasks();

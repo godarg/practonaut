@@ -266,7 +266,8 @@
    as tall: nothing readable is ever under it. --_appbar is the measured app bar (phase3.ts). */
 html:has(> body[data-recording]) { --_bar: calc(var(--pn-target-coarse) + 2 * var(--pn-space-1)); }
 /* While a recording starts, the guide keeps its height so the record step stays where the reader is (R5-01). */
-[data-record-hold] { min-height: var(--_record-hold); }
+/* The reduced-motion rule sets a nonzero duration on every element. The scroll range must update synchronously. */
+[data-record-hold] { min-height: var(--_record-hold); transition-property: none; }
 .create-recording-dock { display: none; }
 body[data-workspace="author"][data-recording] .create-recording-dock {
   display: flex; align-items: center; justify-content: center; grid-column: 1; grid-row: 3 / -1; align-self: start;

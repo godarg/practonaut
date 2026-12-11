@@ -27,9 +27,23 @@ test("create: starting a recording keeps the record step in place", { timeout: 3
       await s.page.getByTestId("recovery-source").selectOption("scripted");
       await s.page.getByTestId("recovery-start").scrollIntoViewIfNeeded(); await settle(s.page);
       const before = await header();
+      // Measure the first frame with the dock, before a later scroll correction can mask a jump.
+      const firstFrame = await s.page.evaluateHandle(() => {
+        const sample = { top: NaN };
+        const observer = new MutationObserver(() => {
+          if (!document.body.hasAttribute("data-recording")) return;
+          observer.disconnect();
+          requestAnimationFrame(() => { sample.top = document.querySelector('[data-stage="record"] > summary')!.getBoundingClientRect().top; });
+        });
+        observer.observe(document.body, { attributes: true, attributeFilter: ["data-recording"] });
+        return sample;
+      });
       await s.page.getByTestId("recovery-start").click();
       await s.page.getByTestId("recovery-stop-visible").waitFor();
       await settle(s.page); await s.page.waitForTimeout(300);
+      const docked = await firstFrame.evaluate(sample => sample.top);
+      await firstFrame.dispose();
+      assert.ok(Math.abs(docked - before) <= 2, `${width}: docking moved the record step from ${before.toFixed(0)} to ${docked.toFixed(0)} px`);
       const afterStart = await header();
       assert.ok(Math.abs(afterStart - before) <= 2, `${width}: the record step moved from ${before.toFixed(0)} to ${afterStart.toFixed(0)} px`);
       await s.page.getByTestId("recovery-stop-visible").click();
