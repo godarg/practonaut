@@ -166,3 +166,40 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
+
+  # A short-lived development build from the merged commit. The release workflow is separate.
+  preview:
+    name: Development package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, node, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Pack once and test the download
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/preview"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/preview"
+          mv "$RUNNER_TEMP/preview"/practonaut-*.tgz "$RUNNER_TEMP/preview/practonaut.tgz"
+          bash tools/test-pack.sh --tarball "$RUNNER_TEMP/preview/practonaut.tgz"
+          cd "$RUNNER_TEMP/preview"
+          sha256sum practonaut.tgz | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: practonaut-preview-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/preview/practonaut.tgz
+            ${{ runner.temp }}/preview/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
