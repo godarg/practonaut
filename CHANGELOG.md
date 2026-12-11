@@ -8,6 +8,12 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- Development build 0.3.0-dev.1 adds [named task packs](docs/authoring-guide.md#share-a-local-task-pack).
+  Use `tasks validate-pack <name>` to check the references, then `bench --pack <name> --agent oracle`.
+  Existing folders from `tasks from-scenes` work directly. Multi-task packs can carry one reference
+  per task. The report stays portable and uses the existing own-world format.
+- Successful main builds provide a [tested installation archive](docs/release.md#5-try-a-development-build)
+  and its SHA-256 checksum for seven days.
 - Bench report `practonaut.bench/3` ([PADR-0044](docs/adr/0044-bench-report-v3.md), issue #46; schema
   `schemas/bench.v3.json`): `bench` writes it at the session verdict level. It names the verdict level
   (on every run, and on the header line, card, badge, JUnit properties and compare page), the
