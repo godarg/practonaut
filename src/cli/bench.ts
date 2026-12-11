@@ -25,8 +25,9 @@ import { browserAdvice, launchFailureDetail } from './browser-start.ts';
 import type { BenchReport } from '../bench/report.ts';
 import { parseJsonEntry } from '../package/json.ts';
 import { inlineOptionValues } from './options.ts';
+import { prepareTaskPack, type PackLocation } from '../bench/task-pack.ts';
 
-const VALUED = ['--agent', '--tasks', '--seeds', '--seed-list', '--repeats', '--timeout', '--max-actions', '--mirror', '--out', '--keep-env', '--world', '--oracle', '--label', '--checks', '--recover', '--junit'];
+const VALUED = ['--pack', '--packs-dir', '--agent', '--tasks', '--seeds', '--seed-list', '--repeats', '--timeout', '--max-actions', '--mirror', '--out', '--keep-env', '--world', '--oracle', '--label', '--checks', '--recover', '--junit'];
 function flags(given: string[], valued: string[], booleans: string[] = []): { flags: Record<string, string>; positional: string[]; booleans: Set<string> } {
   const args = inlineOptionValues(given, valued);
   const out: Record<string, string> = {}, positional: string[] = [], seen = new Set<string>();
@@ -60,8 +61,9 @@ function seedList(raw: string): number[] {
 
 export interface BenchArguments {
   agent: string;
-  /** Library task ids (resolved here), or with `--world` the requested ids or `all` (resolved once the world is loaded). */
+  /** Library task ids (resolved here), or with `--world` or `--pack` the requested ids or `all` (resolved once the world is loaded). */
   tasks: string[] | 'all';
+  pack?: PackLocation;
   world?: string; oracles: string[];
   seeds: number[]; repeats: number; timeoutSeconds: number; maxActions: number; mirror: 'auto' | 'required' | 'off'; keepEnv: string[]; label?: string; out?: string;
   /** `--checks <n>`: checks allowed per run (a task's own limit can only be lowered). */
@@ -79,6 +81,11 @@ export function parseBenchArguments(args: string[]): BenchArguments {
   const parsed = flags(args, VALUED, ['--stop-on-infra', '--fail-on-agent-error']);
   if (parsed.positional.length || !parsed.flags['--agent']) throw new RuntimeError('usage', cliText('benchUsage'));
   const world = parsed.flags['--world'];
+  const name = parsed.flags['--pack'], parent = parsed.flags['--packs-dir'];
+  const explicitFiles = world !== undefined || parsed.flags['--oracle'] !== undefined;
+  if ((parent !== undefined && name === undefined) || (name !== undefined && explicitFiles)) {
+    throw new RuntimeError('usage', cliText('taskPackOptions'));
+  }
   const oracles = parsed.flags['--oracle'] === undefined ? [] : parsed.flags['--oracle'].split(',').map(value => value.trim());
   if (oracles.some(path => !path)) throw new RuntimeError('usage', cliText('optionValue', { option: '--oracle' }));
   // Library tasks bring their reference solutions; an oracle sidecar belongs to an own world.
@@ -86,7 +93,7 @@ export function parseBenchArguments(args: string[]): BenchArguments {
   const requested = parsed.flags['--tasks'] ?? 'all';
   const named = requested === 'all' ? 'all' as const : requested.split(',').map(value => value.trim()).filter(Boolean);
   let tasks: string[] | 'all';
-  if (world === undefined) {
+  if (world === undefined && name === undefined) {
     const library = loadLibrary().library.tasks.map(task => task.id);
     tasks = named === 'all' ? library : named.map(value => value.startsWith(LIBRARY_PREFIX) ? value.slice(LIBRARY_PREFIX.length) : value);
     for (const task of tasks) if (!library.includes(task)) throw new RuntimeError('task_unknown', cliText('tasksUnknown', { id: safeText(task) }));
@@ -105,6 +112,7 @@ export function parseBenchArguments(args: string[]): BenchArguments {
   const label = parsed.flags['--label'];
   if (label !== undefined && label.length > MAX_LABEL) throw new RuntimeError('usage', cliText('benchLabel', { max: MAX_LABEL }));
   return {
+    ...(name === undefined ? {} : { pack: { name, parent: parent ?? 'packs' } }),
     agent: parsed.flags['--agent']!, tasks, ...(world !== undefined ? { world } : {}), oracles, seeds,
     repeats: positiveInteger(parsed.flags['--repeats'], 1, '--repeats', 1000), timeoutSeconds: positiveInteger(parsed.flags['--timeout'], 300, '--timeout', 86_400),
     maxActions: positiveInteger(parsed.flags['--max-actions'], 50, '--max-actions', 10_000), mirror, keepEnv, ...(label !== undefined ? { label } : {}), ...(parsed.flags['--out'] ? { out: parsed.flags['--out'] } : {}),
@@ -117,7 +125,8 @@ export function parseBenchArguments(args: string[]): BenchArguments {
 
 /** The world, the benched tasks and their validated references. An own world's oracle files are read,
  * matched to its tasks and accepted only after the checker passes each for every planned seed. */
-export async function prepareBench(options: Pick<BenchArguments, 'world' | 'tasks' | 'oracles' | 'seeds'>, agent: { kind: string; name: string }): Promise<{ world: BenchWorld; tasks: string[]; references: Map<string, BenchReference> }> {
+export async function prepareBench(options: Pick<BenchArguments, 'pack' | 'world' | 'tasks' | 'oracles' | 'seeds'>, agent: { kind: string; name: string }): Promise<{ world: BenchWorld; tasks: string[]; references: Map<string, BenchReference> }> {
+  if (options.pack) return prepareTaskPack(options.pack, options.tasks, options.seeds);
   if (options.world === undefined) {
     const tasks = options.tasks === 'all' ? loadLibrary().library.tasks.map(task => task.id) : options.tasks;
     return { world: await libraryBenchWorld(), tasks, references: libraryReferences(tasks) };
@@ -131,6 +140,22 @@ export async function prepareBench(options: Pick<BenchArguments, 'world' | 'task
   if (agent.kind === 'builtin' && agent.name === 'oracle' && missing.length) throw new RuntimeError('usage', cliText('benchOracleMissing', { tasks: missing.map(safeText).join(', ') }));
   await validateOwnReferences(world.world, references, options.seeds);
   return { world, tasks, references };
+}
+
+export async function commandValidatePack(args: string[]): Promise<number> {
+  const parsed = flags(args, ['--packs-dir', '--seed-list'], ['--json']);
+  const [name] = parsed.positional;
+  if (!name || parsed.positional.length !== 1) throw new RuntimeError('usage', cliText('taskPackUsage'));
+  const seeds = seedList(parsed.flags['--seed-list'] ?? '1');
+  const { world, tasks } = await prepareTaskPack({ name, parent: parsed.flags['--packs-dir'] ?? 'packs' }, 'all', seeds);
+  const { id, version } = world.world;
+  const contentHash = world.contentHash;
+  if (parsed.booleans.has('--json')) {
+    process.stdout.write(safeJson({ ok: true, pack: name, world: { id, version, contentHash }, tasks, seeds }) + '\n');
+  } else {
+    process.stdout.write(cliText('taskPackValid', { name, id: safeText(id), version: safeText(version), contentHash, tasks: tasks.join(', '), seeds: seeds.join(', ') }));
+  }
+  return 0;
 }
 
 /** The notice `bench` prints when two planned seeds pick the same variant: they bench the same board,

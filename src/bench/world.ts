@@ -150,7 +150,10 @@ export async function readBoundedFile(path: string, max: number): Promise<Buffer
 
 /** Reads and parses one oracle sidecar; a file that is not one is `bench_oracle_invalid`. */
 export async function readOracleFile(path: string): Promise<TaskOracle> {
-  const bytes = await readBoundedFile(path, MAX_ORACLE_BYTES);
+  return parseOracleBytes(await readBoundedFile(path, MAX_ORACLE_BYTES), path);
+}
+
+export function parseOracleBytes(bytes: Buffer, path: string): TaskOracle {
   let raw: unknown;
   try { raw = parseJsonEntry(bytes, 'oracle.json', 64); }
   catch { throw new RuntimeError('bench_oracle_invalid', cliText('benchOracleJson', { path: safeText(displayPath(path)) })); }

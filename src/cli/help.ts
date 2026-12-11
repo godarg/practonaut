@@ -31,6 +31,7 @@ Usage:
 
 Practice:
   play [world|task]  start a practice session and open it in your browser
+  tasks validate-pack <name>   check a local pack and its references
   tasks list|show    the bundled Excalidraw task library (play <task-id> opens one)
   serve [world]      same as play; for scripts use --no-open
   mcp --task <task>  MCP server (stdio) with its own session, for any MCP agent
@@ -63,6 +64,7 @@ Verwendung:
 
 Üben:
   play [Welt|Aufgabe] Übungssitzung starten und im Browser öffnen
+  tasks validate-pack <Name>   lokales Paket und Referenzen prüfen
   tasks list|show    die mitgelieferte Excalidraw-Aufgabenbibliothek (play <Aufgaben-ID> öffnet eine)
   serve [Welt]       wie play; für Skripte --no-open verwenden
   mcp --task <Aufg.> MCP-Server (stdio) mit eigener Sitzung, für jeden MCP-Agenten
@@ -130,11 +132,13 @@ Ctrl+C beendet die Sitzung. Exporte sind normale Browser-Downloads.`,
 
 const TASKS: Text = {
   en: `Usage: practonaut tasks list [--json]
+       practonaut tasks validate-pack <name> [--packs-dir <dir>] [--seed-list <seeds>] [--json]
        practonaut tasks show <task-id> [--oracle] [--json]
        practonaut tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>
                                     [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                     [--force] [--json]
 
+validate-pack checks every reference under ./packs/<name> for the requested seeds (default 1).
 list and show describe the bundled Excalidraw task library; --oracle adds the reference solution.
 from-scenes turns two drawings into a task: the difference becomes the goal (counts, labels, shapes,
 colours, frames, groups and arrows by their end labels; --layout relative adds left-to-right order,
@@ -143,11 +147,13 @@ reference solution and near misses. It writes <dir>/world/world.json (practise i
 practonaut play <dir>/world) and <dir>/oracle.json beside it. The goal scene must pass the
 independent checker and the start scene must fail, or nothing is written.`,
   de: `Verwendung: practonaut tasks list [--json]
+            practonaut tasks validate-pack <Name> [--packs-dir <Ordner>] [--seed-list <Seeds>] [--json]
             practonaut tasks show <Aufgaben-ID> [--oracle] [--json]
             practonaut tasks from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>
                                          [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                          [--force] [--json]
 
+validate-pack prüft jede Referenz in ./packs/<Name> mit den angegebenen Seeds (Standard 1).
 list und show beschreiben die mitgelieferte Excalidraw-Aufgabenbibliothek; --oracle zeigt die Referenzlösung.
 from-scenes macht aus zwei Zeichnungen eine Aufgabe: Der Unterschied wird zum Ziel (Anzahlen, Beschriftungen,
 Formen, Farben, Rahmen, Gruppen und Pfeile über die Beschriftungen ihrer Enden; --layout relative ergänzt die
@@ -191,6 +197,7 @@ Werkzeuge: observe, list_actions, act, undo, reset, explain_result, check_result
   },
   bench: {
     en: `Usage: practonaut bench --agent <oracle|random|claude-code|"command … {mcp_config} …">
+                        [--pack <name> [--packs-dir <dir>]]
                         [--world <dir|.pnworld>] [--tasks all|<id,id,…>] [--oracle <file,…>]
                         [--seeds <n> | --seed-list <seed,seed,…>] [--repeats <k>] [--timeout <seconds>]
                         [--max-actions <n>] [--checks <n>] [--mirror auto|required|off] [--out <report.json>]
@@ -203,6 +210,7 @@ configuration) and {prompt}, and is started without a shell (the prompt is also 
 reference solution, random acts at random; neither uses a language model. Scoring uses only the host's
 history and a separate checker after the agent stops. Defaults: the task library, all tasks, seeds 1…n with
 --seeds (1), 1 repeat, 300 s, 50 actions.
+--pack loads a world and its references from ./packs/<name>. Omit --world and --oracle.
 --world benches your own world (for example one made with tasks from-scenes); --oracle gives a task's
 reference solution (the oracle.json beside the world), which the checker must pass before any run and which
 never reaches the agent. Without a reference a task has no efficiency. After the last agent has ended, the
@@ -223,6 +231,7 @@ power loss, a second Ctrl+C) from its run folders, verified like report --verify
 Ctrl+C stops after the running agent and writes a partial report; a second Ctrl+C stops at once.
 Writes practonaut.bench/3 at session level (schemas/bench.v3.json); see docs/benchmarks/README.md.`,
     de: `Verwendung: practonaut bench --agent <oracle|random|claude-code|"Befehl … {mcp_config} …">
+                        [--pack <Name> [--packs-dir <Ordner>]]
                         [--world <Ordner|.pnworld>] [--tasks all|<id,id,…>] [--oracle <Datei,…>]
                         [--seeds <n> | --seed-list <Seed,Seed,…>] [--repeats <k>] [--timeout <Sekunden>]
                         [--max-actions <n>] [--checks <n>] [--mirror auto|required|off] [--out <bericht.json>]
@@ -235,6 +244,7 @@ MCP-Konfiguration) und {prompt} und startet ohne Shell (der Prompt kommt auch ü
 Referenzlösung, random handelt zufällig; beide ohne Sprachmodell. Bewertet wird nur aus der Host-Historie und
 mit einem getrennten Prüfer nach dem Ende des Agenten. Standard: die Aufgabenbibliothek, alle Aufgaben, mit
 --seeds die Seeds 1…n (1), 1 Wiederholung, 300 s, 50 Aktionen.
+--pack lädt Welt und Referenzen aus ./packs/<Name>. --world und --oracle weglassen.
 --world bewertet Ihre eigene Welt (zum Beispiel eine aus tasks from-scenes); --oracle gibt die Referenzlösung
 einer Aufgabe (die oracle.json neben der Welt), die der Prüfer vor jedem Lauf bestätigen muss und die den Agenten
 nie erreicht. Ohne Referenz hat eine Aufgabe keine Effizienz. Nach dem Ende des letzten Agenten werden Welt und

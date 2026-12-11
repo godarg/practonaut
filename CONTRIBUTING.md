@@ -63,6 +63,14 @@ an existing one (EN/DE title and prompt, difficulty, options, two label variants
 against the checker; `npm run test:adapter` runs the reference solution and near misses through the
 real engine. `npx practonaut tasks from-scenes` tells you quickly whether a pair of drawings works.
 
+**A community task pack.** Follow the [pack layout](docs/authoring-guide.md#share-a-local-task-pack).
+Include a README describing the intended change, the seeds to test and a credit line with the
+public name or handle you want us to use. Declare the source and license of each contribution.
+Share only material you can license for this use. Run `tasks validate-pack`, bench the oracle with
+`--mirror required` and run `report --verify`. Include the commands and outcomes in the pull
+request. Leave generated bench logs and local paths out. We name contributors of accepted tasks
+in the pack README using their chosen credit line.
+
 **A predicate.** Predicates live in `src/predicate/` (bounded language, no regex, no code). Add the
 schema in `src/world/schema.ts`, the evaluation with a fuel cost, a counterpart in the checker if
 it reads exports, a plain-language rendering for the Player, unit tests with hand-derived results,

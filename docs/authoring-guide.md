@@ -92,6 +92,50 @@ The bundled library in `tasks/excalidraw/` is built exactly this way: each task 
 options, two label variants). After editing one, run `npm run library:write`;
 [tasks/excalidraw/README.md](../tasks/excalidraw/README.md) has the details.
 
+### Share a local task pack
+
+Use the [development build](release.md#5-try-a-development-build) for these commands. A pack is
+a folder of data. Copy it under `packs/` in a project and use the folder name in scripts and CI.
+For example, from a checkout with the CLI installed locally and Chromium set up, run
+
+```bash
+npx practonaut tasks from-scenes tasks/excalidraw/sources/connect/start.excalidraw tasks/excalidraw/sources/connect/goal.excalidraw --out packs/handoff
+npx practonaut tasks validate-pack handoff --json
+npx practonaut bench --pack handoff --agent oracle --mirror required
+```
+
+The example needs one arrow. The oracle should pass in one action. Run
+`npx practonaut report <bench-folder>/report.json --verify` using the path printed by the bench.
+Keep the whole bench folder when you move it. You can delete the source pack after the run.
+
+For a shared directory, add `--packs-dir ../shared` to validation and bench. This resolves
+`handoff` to `../shared/handoff`. The name starts with an ASCII letter or digit and contains
+up to 64 ASCII letters, digits, underscores or hyphens in total. Windows device names are
+reserved on every platform. The name is local. Reports identify the world by its own ID,
+version and content hash.
+
+| Entry | Purpose |
+|---|---|
+| `world/world.json` | Public task definitions in the [world format](world-format.md) |
+| `oracle.json` | A single task's reference, as written by `tasks from-scenes` |
+| `oracles/<task-id>.json` | Alternative to `oracle.json` for one or more tasks. Include exactly one per task, with matching case, world ID and task ID |
+| `README.md`, `LICENSE`, `NOTICE` | Optional files at the pack root for instructions, attribution and rights. Practonaut ignores their contents |
+
+Use regular files only. Links, extra files (including hidden files), missing entries and mixed
+layouts fail with `task_pack_invalid`. Each oracle is at most 4 MiB and together they may
+occupy up to 16 MiB. The usual world limits apply. Use `--world` and `--oracle` directly for
+worlds with assets or incomplete reference sets.
+
+Validation runs the independent checker on every reference for seed 1 by default. Supply
+`--seed-list 2,5` to check two other seeds. A bench checks all sidecar schemas and IDs and
+replays only the references selected by `--tasks` for the planned seeds. A malformed oracle
+or a reference that misses the goal gives `bench_oracle_invalid`. Near misses are authoring
+examples and are never scored by these commands. Use the same seeds when comparing agents.
+
+Keep the directory unchanged during loading. Review the public prompts before connecting an
+external agent. An agent with filesystem access could read the answer files. For participants
+who only need to practise, distribute just the `world/` directory.
+
 ## 2. By demonstration
 
 The **Create** view guides you through six steps. Exactly one step is open at a time; finished

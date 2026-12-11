@@ -1,6 +1,22 @@
 import { invocationName } from './invocation.ts';
 /** User-authored CLI copy. Machine fields/codes and upstream diagnostic details are data. */
 export const CLI_CATALOG = {
+  "taskPackInvalid": {
+    "en": "Invalid task pack at {entry}. Check the folder layout, file limits and task IDs. Links and extra files are refused.",
+    "de": "Ungültiges Aufgabenpaket bei {entry}. Ordnerstruktur, Dateigrößen und Aufgaben-IDs prüfen. Links und zusätzliche Dateien sind unzulässig."
+  },
+  "taskPackUsage": {
+    "en": "usage: {cli} tasks validate-pack <name> [--packs-dir <dir>] [--seed-list <seeds>] [--json]",
+    "de": "Verwendung: {cli} tasks validate-pack <Name> [--packs-dir <Ordner>] [--seed-list <Seeds>] [--json]"
+  },
+  "taskPackOptions": {
+    "en": "Use --packs-dir with --pack. A pack includes its own world and references. Omit --world and --oracle.",
+    "de": "--packs-dir erfordert --pack. Ein Paket enthält Welt und Referenzen. --world und --oracle weglassen."
+  },
+  "taskPackValid": {
+    "en": "Pack {name} · {id} {version}\nWorld SHA-256: {contentHash}\nVerified references: {tasks}\nSeeds: {seeds}\n",
+    "de": "Paket {name} · {id} {version}\nSHA-256 der Welt: {contentHash}\nGeprüfte Referenzen: {tasks}\nSeeds: {seeds}\n"
+  },
   "sceneTooLarge": {
     "en": "scene {path} exceeds 10 MiB",
     "de": "Szene {path} ist größer als 10 MiB"
@@ -54,8 +70,8 @@ export const CLI_CATALOG = {
     "de": "Öffnen: {cli} play {id}\n"
   },
   "tasksUsage": {
-    "en": "usage: {cli} tasks list | show <task-id> [--oracle] | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
-    "de": "Verwendung: {cli} tasks list | show <Aufgaben-ID> [--oracle] | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
+    "en": "usage: {cli} tasks list | validate-pack <name> | show <task-id> [--oracle] | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
+    "de": "Verwendung: {cli} tasks list | validate-pack <Name> | show <Aufgaben-ID> [--oracle] | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
   },
   "tasksScenesUsage": {
     "en": "usage: {cli} tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir> [--task <id>] [--layout relative] [--align] [--tolerance <px>] [--force] [--json]",
