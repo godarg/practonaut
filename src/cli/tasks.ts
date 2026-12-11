@@ -8,6 +8,7 @@ import { generateVariant } from '../world/variant.ts';
 import { cliText, getCliLanguage } from './messages.ts';
 import { displayPath, readableText, safeJson, safeText } from './output.ts';
 import { RuntimeError } from './runtime.ts';
+import { commandValidatePack } from './bench.ts';
 import { inlineOptionValues } from './options.ts';
 
 const MAX_SCENE_BYTES = 10 * 1024 * 1024;
@@ -153,6 +154,7 @@ export async function commandTasks(args: string[]): Promise<number> {
     if (positional.length !== 1 || options.some(arg => arg !== '--json' && arg !== '--oracle')) throw new RuntimeError('usage', cliText('tasksUsage'));
     return show(positional[0]!, json, options.includes('--oracle'));
   }
+  if (sub === 'validate-pack') return commandValidatePack(rest);
   if (sub === 'from-scenes') return scenes(rest);
   throw new RuntimeError('usage', cliText('tasksUsage'));
 }

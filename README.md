@@ -66,6 +66,20 @@ solution passes and generated near misses fail. The same works in the Player und
 you can also record a demonstration in the real editor and have the rule confirmed by a second
 recording. See the [authoring guide](docs/authoring-guide.md).
 
+### Share a task with your team
+
+In the [development build](docs/release.md#5-try-a-development-build), the folder created above
+is already a [task pack](docs/authoring-guide.md#share-a-local-task-pack). From its parent,
+check every reference and run the real app with the built-in oracle.
+
+```bash
+npx practonaut tasks validate-pack my-task --packs-dir .
+npx practonaut bench --agent oracle --pack my-task --packs-dir . --mirror required
+```
+
+Share the folder with other benchmark authors. Give agents access through MCP so the reference
+stays out of their inputs. The resulting bench folder can be verified on its own.
+
 ## Benchmark your agent
 
 ```bash

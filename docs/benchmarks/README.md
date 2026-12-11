@@ -44,8 +44,10 @@ The real Excalidraw mirror runs when Chromium is installed (`npx practonaut setu
 | Option | Default | Meaning |
 |---|---|---|
 | `--agent <a>` | required | `oracle`, `random`, `claude-code`, or a command template (§2) |
+| `--pack <name>` | none | [Local task pack](../authoring-guide.md#share-a-local-task-pack) with a world and complete reference set. Use without `--world` or `--oracle` |
+| `--packs-dir <dir>` | `./packs` | Parent directory of the named pack. Requires `--pack` |
 | `--world <dir\|.pnworld>` | the task library | your own world: a world folder (packed like `practonaut pack`; anything but `world.json` and allowed assets is refused) or a world package |
-| `--tasks all\|<ids>` | `all` | tasks, comma-separated: library tasks (`connect` or `excalidraw/connect`, list with `practonaut tasks list`), or with `--world` that world's task ids |
+| `--tasks all\|<ids>` | `all` | tasks, comma-separated: library tasks (`connect` or `excalidraw/connect`, list with `practonaut tasks list`), or with `--world` or `--pack` that world's task ids |
 | `--oracle <files>` | none | with `--world`: comma-separated reference solutions, one `practonaut.task-oracle/1` file per task (the `oracle.json` that `tasks from-scenes` writes beside the world) (§3) |
 | `--seeds <n>` | 1 | seeds 1…n; the seed picks the task's variant (labels). Seeds that pick the same variant bench the same board and are named on stderr (`seeds_share_variant`); a world with one variant needs one seed and `--repeats` |
 | `--seed-list <seeds>` | none | instead of `--seeds`: the seeds themselves, distinct, 0 to 999 999 999, e.g. `2,5` |

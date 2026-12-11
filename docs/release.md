@@ -94,3 +94,28 @@ version cannot be replaced; publish a new patch version instead.
 Semantic versioning. Before 1.0, a minor version may change APIs and the world format; a new world
 schema major comes with a migration note. The changelog follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 5. Try a development build
+
+Open [CI runs on main](https://github.com/godarg/practonaut/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+and select a successful **push** for the commit you want. Download the
+`practonaut-preview-<commit SHA>-<attempt>` artifact from the run summary and extract it into
+an empty directory. GitHub keeps it for seven days. The commit SHA identifies the build even
+when several commits carry the same package version.
+
+The **Development package** job waits for all platform and Node jobs and the secret scan. It
+installs and tests the exact archive with `tools/test-pack.sh`. Compare its logged SHA-256 with
+`SHA256SUMS`, then run these commands from the extracted directory with Node.js 22.18 or newer
+and npm. On macOS, use `shasum -a 256 -c SHA256SUMS` for the first command.
+
+```bash
+sha256sum -c SHA256SUMS
+npm init -y
+npm install --ignore-scripts --no-save ./practonaut.tgz
+./node_modules/.bin/practonaut --version
+./node_modules/.bin/practonaut --help
+```
+
+On Windows, compare `Get-FileHash .\practonaut.tgz -Algorithm SHA256` with the logged digest
+and run the installed CLI as `.\node_modules\.bin\practonaut.cmd`. The checksum detects damage
+in transit. Only the separate release procedure above publishes to npm with provenance.

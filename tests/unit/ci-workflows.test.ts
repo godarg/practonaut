@@ -245,3 +245,32 @@ test('the host deadline repeat runs both deadline tests beside challenge-round, 
   assert.equal(uploads.length, 1); assert.equal(uploads[0]!.if, '${{ !cancelled() }}', 'the timings are kept after a pass too');
   assert.ok(all.indexOf(uploads[0]!) > run);
 });
+
+test('only a successful main push offers a smoke-tested development tarball with its checksum', () => {
+  const doc = workflow(CI), preview = map(map(doc.jobs).preview);
+  assert.deepEqual(doc.permissions, { contents: 'read' });
+  assert.equal(preview.permissions, undefined);
+  assert.equal(preview.environment, undefined);
+  assert.equal(preview.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
+  assert.deepEqual(new Set(list(preview.needs)), new Set(['test', 'node', 'secrets']));
+  const all = list(preview.steps).map(map);
+  for (const step of all) {
+    assert.equal(step.if, undefined, 'each step requires success');
+    assert.equal(step['continue-on-error'], undefined);
+  }
+  const commands = all.flatMap(step => String(step.run ?? '').split('\n').map(words));
+  const pack = commands.findIndex(argv => argv[0] === 'npm' && argv[1] === 'pack');
+  const smoke = commands.findIndex(argv => argv.slice(0, 3).join(' ') === 'bash tools/test-pack.sh --tarball');
+  const digest = commands.findIndex(argv => argv[0] === 'sha256sum' && argv.includes('practonaut.tgz'));
+  assert.ok(pack >= 0 && commands[pack]!.includes('--ignore-scripts'));
+  assert.ok(smoke > pack && digest > smoke, 'checksum follows the install smoke test');
+  assert.equal(commands[smoke]![3], '$RUNNER_TEMP/preview/practonaut.tgz');
+  const uploads = all.filter(step => String(step.uses ?? '').startsWith('actions/upload-artifact@'));
+  assert.deepEqual(uploads, [all.at(-1)]);
+  const artifact = map(uploads[0]!.with);
+  assert.deepEqual(String(artifact.path).trim().split('\n').sort(), [
+    '${{ runner.temp }}/preview/SHA256SUMS', '${{ runner.temp }}/preview/practonaut.tgz',
+  ]);
+  assert.equal(artifact['if-no-files-found'], 'error');
+  assert.ok(Number(artifact['retention-days']) > 0 && Number(artifact['retention-days']) <= 7);
+});
