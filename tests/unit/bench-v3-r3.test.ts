@@ -77,6 +77,19 @@ test('r3-requested-model: only a preset requests a model; no other source is acc
   assert.throws(() => validateBenchReportV3(withRequested('preset', { value: 'claude-opus-5-5', source: 'client-attested' })), /requestedModel/);
   assert.doesNotThrow(() => validateBenchReportV3(withRequested('command', { value: null, source: 'none' })));
   assert.doesNotThrow(() => validateBenchReportV3(withRequested('preset', { value: 'claude-opus-5-5', source: 'preset-requested' })));
+  for (const value of ['vendor/model+q4', 'm'.repeat(128), 'legacy[1m]']) {
+    const report = validateBenchReportV3(withRequested('preset', { value, source: 'preset-requested' }));
+    assert.equal(report.agent.requestedModel.value, value);
+    assert.equal(report.agent.model, null);
+  }
+  for (const value of ['m'.repeat(129), 'a b', 'a+{b}', 'a+b[1m]', '+option', 'a\nb']) {
+    assert.throws(() => validateBenchReportV3(withRequested('preset', { value, source: 'preset-requested' })), /requestedModel/);
+  }
+  const changed = withRequested('preset', { value: 'vendor/model+q4', source: 'preset-requested' }) as BenchReportV3;
+  const run = changed.runs[0]!;
+  if (run.verdictLevel !== 'session' || !run.client) assert.fail('expected a client report');
+  run.client.model = 'vendor/model+q4';
+  assert.throws(() => validateBenchReportV3(changed), /model/);
 });
 
 test('r3 Codex 1: a usage limit is before model work only when no model message appears anywhere in the whole output; the gate exempts no such run', async () => {

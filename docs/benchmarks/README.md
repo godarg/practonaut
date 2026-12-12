@@ -313,6 +313,10 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
   provider key is kept by name, `unknown` for a template). `model` and `apiKeySource` keep their
   meaning; each now comes from the first run that reports it, and `apiKeySource` is one of Claude
   Code's values (`none`, `ANTHROPIC_API_KEY`, `apiKeyHelper`, `/login managed key`) or `other`.
+  In the development schema, `requestedModel.value` also accepts an ASCII letter or digit followed
+  by up to 127 letters, digits or characters from `._:/@+-`, for example `vendor/model+q4`.
+  Earlier identifiers such as `legacy[1m]` remain valid. A request never proves which model ran.
+  The client output still follows its own validation rules.
 - Per external run: `stdout` (the SHA-256 and size of the whole `agent.stdout`; null when it could
   not be read, and then nothing is derived from it), `client.parser` (the versioned parser that read
   it, `claude-code-stream/1`), `client.tools` (the tools the client offered), `client.billing` (the

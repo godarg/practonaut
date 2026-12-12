@@ -133,9 +133,11 @@ export const BENCH_REFERENCES_FILE = 'references.json';
 /** Isolation levels: what Practonaut itself restricts about an agent's tools. Follows from the kind. */
 export const ISOLATION_OF = Object.freeze({ builtin: 'builtin-baseline', preset: 'tool-restricted-preset', command: 'template-unrestricted' } as const);
 export type IsolationLevel = typeof ISOLATION_OF[keyof typeof ISOLATION_OF];
-/** `apiKeySource` as a client reports it in its stream-json init event. */
-/** A model id as a client reports it: plain text, optionally with a bracketed suffix such as
- * Claude Code's context-window marker (`claude-opus-5-5[1m]`). */
+/** Preset requests allow long provider-qualified names. The report also keeps the
+ * historical syntax, including the bracketed context suffix. */
+export const PRESET_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+export const RequestedModelId = z.string().regex(/^(?:[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}|[\w.:@/-]{1,112}(?:\[[\w.-]{1,14}\])?)$/);
+/** A client-reported model follows its original syntax, independent of the request. */
 export const MODEL_ID = /^[\w.:@/-]{1,112}(?:\[[\w.-]{1,14}\])?$/;
 /** A client version as Claude Code reports it (`claude_code_version`). */
 export const CLIENT_VERSION = /^[\w.+-]{1,32}$/;
@@ -390,7 +392,7 @@ const AgentSchemaV3 = z.strictObject({
   /** The first run's client version that reports one. */
   clientVersion: evidenced(z.string().regex(CLIENT_VERSION)),
   /** The value of the preset's model switch or variable as the client got it. */
-  requestedModel: evidenced(z.string().regex(MODEL_ID)),
+  requestedModel: evidenced(RequestedModelId),
   /** Behaviour-changing client settings as the preset requested them. */
   settings: z.array(z.strictObject({ name: identifier, value: identifier })).max(64),
   /** The billing class the preset was set up for, before the start. */
