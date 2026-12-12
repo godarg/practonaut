@@ -1016,6 +1016,14 @@ The review found no blockers or majors. One minor finding on the report's text
 alternative was resolved by naming the verification level. Mobile GitHub rendering,
 browser zoom and screen readers were outside this check.
 
+The technical review then found that the report used single density and its smallest
+text shrank to 9.05 px in the 830 px column. On `79efab3` the real report viewport is
+830 px wide and its smallest visible type measures 12 CSS px. Both 1660 × 1826 images
+and the revised README match the hashes checked by a second independent reviewer.
+The two images passed at full size and at 830 px, with no findings. The report table
+is complete. The six runs cover three instances. The smallest sampled text contrasts
+were 5.42:1 in dark and 5.67:1 in light. This was a local column-width check.
+
 ### Recording after retry
 
 On 2026-12-12 an independent Codex reviewer inspected 16 views on `cf71a5c` after a second
