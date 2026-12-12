@@ -47,7 +47,7 @@ import type { CheckerVerdict, SessionData, World } from '../world/types.ts';
 import type { TaskOracle } from '../authoring/from-scenes.ts';
 import { analyseLengthForSeeds } from '../authoring/minimal-length.ts';
 import { StdioMcpClient, type ClientCall, type McpServerEntry } from './mcp-client.ts';
-import { mutationCounts, MutationRecorder, normaliseCallLog, parseCallLog, parseMutations, readLogHead, RUN_EVIDENCE, timelineOf, MAX_LOG_BYTES } from './evidence.ts';
+import { coActorFaultOf, mutationCounts, MutationRecorder, normaliseCallLog, parseCallLog, parseMutations, readLogHead, RUN_EVIDENCE, timelineOf, MAX_LOG_BYTES } from './evidence.ts';
 import { runOracle, runRandom } from './baselines.ts';
 import { agentArguments, agentEnvironment, BENCH_PROMPT, clientOf, displayCommand, requestedBilling, requestedModelOf, vendorOf, type AgentSpec } from './agents.ts';
 import { readClientEvidence, type ClientEvidence } from './client-evidence.ts';
@@ -555,7 +555,12 @@ export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Pr
         // Seal and independently replay the complete owner/guest history before writing a
         // judgement. The original package is still private to the runner at this point.
         logsTried = true;
+        // The agent has ended. Bind the world beside the run before anything is sealed: a sealed
+        // completion is then recovered, or refused, from its own folder whatever fails later.
+        await storeWorld(directory, worldBytes, worldSha256);
         const { text: _, fault, ...observed } = transcript(recorder, counters, view);
+        const faulted = coActorFaultOf(recorder.records);
+        if (!!faulted !== fault) throw new BenchReportError('inconsistent co-actor fault');
         if (owner && !fault) {
           const pair = await owner.finish(view.revision);
           ownNative = nativeOf(pair, view.revision, world, session);
@@ -565,6 +570,17 @@ export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Pr
         if (!fault) await writeRunArtifact(home, RUN_ARTIFACTS.session, sessionText);
         anchor = await sealCapture(home, { ...observed, binding: scenario.binding, counters, settings: probeSettings(options, options.mirror) },
           fault ? null : sha256Hex(sessionText));
+        // The completion is sealed: hand the caller its witness before the first step that can still
+        // fail (replay, checker, files, progress), so no later failure discards it for another attempt.
+        if (probe) {
+          const seen: Reported = { ...reported };
+          if (evidence) noteReported(seen, evidence);
+          const draft = sessionRun({ runId, item, outcome, finalActions: 0, counters, wallMs, reference: null, checker: null, artifacts: undefined, logs: undefined, evidence, kind: options.agent.kind });
+          const context = processContext(reportOf({ options, scenario, ...(installation ? { installation } : {}), mirror: options.mirror, prepared, world, worldSha256, references, referencesFile,
+            runs: [draft], reported: seen, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: false }), draft);
+          probe.witness = { anchor, context, status: faulted ? 'infra_error' : outcome.status as SessionRunV3['status'], exit: outcome.exitCode,
+            bench: basename(directory), ...(faulted ? { fault: { reason: 'co_actor_fault' as const, ...faulted } } : {}) };
+        }
         const replay = await replayBenchCapture(home, anchor, worldBytes, 'verify');
         if (!('proof' in replay) || replay.revision !== view.revision)
           throw new BenchReportError('missing or inconsistent scenario capture');
@@ -645,6 +661,11 @@ export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Pr
       if (captured?.result.status === 'replayed' && !run.checker) throw new BenchReportError('incomplete scenario judgement');
       Object.assign(run, attribution(scenario, captured));
       probeAnchor = captured ? anchor : null;
+      // The application's own file joins the bound completion as soon as it is judged.
+      if (probe.ownExport && run.checker && probe.witness) {
+        if (completedRevision === undefined) throw new BenchReportError('missing completion revision');
+        probe.witness.native = bindNative(probe.witness, run, completedRevision);
+      }
     }
     run.pass = derivedPass(run, options.mirror);
     runs.push(run);
@@ -691,13 +712,18 @@ export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Pr
   }
   const report = await assembleReport({ options, scenario, ...(installation ? { installation } : {}), mirror: options.mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: interrupted && runs.length < plan.length, ...(stopped ? { stopped } : {}) });
   if (probe) {
-    const run = runs[0]!;
-    probe.witness = { anchor: probeAnchor, context: processContext(report, run), status: run.status,
-      exit: run.agentExitCode, bench: basename(directory) };
+    const run = runs[0]!, sealed = probe.witness;
+    const ended = { anchor: probeAnchor, context: processContext(report, run), status: run.status, exit: run.agentExitCode, bench: basename(directory) };
+    // A completion bound at sealing stays the caller's witness: the run must end as it was bound.
+    if (sealed && (sealed.anchor !== ended.anchor || sealed.context !== ended.context || sealed.status !== ended.status
+      || sealed.exit !== ended.exit || sealed.bench !== ended.bench)) throw new BenchReportError('the scheduled run ended differently from the completion its witness binds');
+    probe.witness = sealed ?? ended;
     if (probe.ownExport) {
       if (run.checker) {
         if (completedRevision === undefined) throw new BenchReportError('missing completion revision');
-        probe.witness.native = bindNative(probe.witness, run, completedRevision);
+        const native = bindNative(probe.witness, run, completedRevision);
+        if (probe.witness.native && probe.witness.native.digest !== native.digest) throw new BenchReportError('the scheduled run ended differently from the completion its witness binds');
+        probe.witness.native = native;
       }
       // Refuse to hand out a report until all persisted files pass the independent reader.
       const { verifyBenchV3 } = await import('./verify.ts');
@@ -738,11 +764,18 @@ async function assembleReport(input: {
   mirror: MirrorMode; prepared: BenchWorld; world: World; worldBytes: Buffer; worldSha256: string; references: ReadonlyMap<string, BenchReference>; referencesFile: string | null;
   directory: string; runs: SessionRunV3[]; reported: Reported; requestedModel: AgentV3['requestedModel']; planned: number; partial: boolean; stopped?: { run: string; remaining: string[] }; recovered?: true; createdAt?: string;
 }): Promise<SessionReportV3> {
-  const { options, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported } = input;
+  const { worldBytes, worldSha256, referencesFile, directory } = input;
   if (!input.scenario || !input.recovered) await storeWorld(directory, worldBytes, worldSha256);
+  if (referencesFile !== null) await writeRunArtifact(directory, BENCH_REFERENCES_FILE, referencesFile);
+  // A session-level bench: the validator has checked one level for the report, its runs and its toolchain.
+  return validateBenchReportV3(reportOf(input)) as SessionReportV3;
+}
+
+/** The report of `assembleReport`'s input, without writing or validating anything. */
+function reportOf(input: Omit<Parameters<typeof assembleReport>[0], 'worldBytes' | 'directory'>): BenchReportV3 {
+  const { options, prepared, world, worldSha256, references, referencesFile, runs, reported } = input;
   let referencesBinding: BenchReportV3['references'] = null;
   if (referencesFile !== null) {
-    await writeRunArtifact(directory, BENCH_REFERENCES_FILE, referencesFile);
     // Whether each reference is a proven minimal solution for every planned seed (PADR-0040).
     referencesBinding = { path: BENCH_REFERENCES_FILE, sha256: sha256Hex(referencesFile), tasks: options.tasks.flatMap(taskId => { const value = references.get(taskId); return value ? [{ taskId, source: value.source, actions: value.steps.length, minimal: analyseLengthForSeeds(world, taskId, options.seeds, value.steps.length).kind === 'minimal' }] : []; }) };
   }
@@ -777,8 +810,7 @@ async function assembleReport(input: {
     runs, ...(input.partial ? { interrupted: { plannedRuns: input.planned, ...(input.stopped ? { stopped: input.stopped } : {}) } } : {}),
     ...(input.recovered ? { recovered: true as const } : {}), summary: summarize(runs, options.repeats, run => run.agentActions),
   };
-  // A session-level bench: the validator has checked one level for the report, its runs and its toolchain.
-  return validateBenchReportV3(report) as SessionReportV3;
+  return report;
 }
 
 

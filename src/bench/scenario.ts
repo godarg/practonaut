@@ -14,7 +14,7 @@ import { ensurePrivateDirectory, isPrivateFile } from '../platform/private-fs.ts
 import { PACKAGE_VERSION } from '../version.ts';
 import { loadWorldPackage, RUNTIME_LIMITS, TASK_LIMITS, type SessionData } from '../world/index.ts';
 import { prepareScenario } from '../world/schedule.ts';
-import { MAX_LOG_BYTES, MAX_LOG_LINES, MutationRecorder, mutationCounts, parseMutations, RUN_EVIDENCE } from './evidence.ts';
+import { coActorFaultOf, MAX_LOG_BYTES, MAX_LOG_LINES, MutationRecorder, mutationCounts, parseMutations, RUN_EVIDENCE } from './evidence.ts';
 import { scenarioIdentity } from './identity.ts';
 import { BENCH_WORLD_FILE } from './report.ts';
 import type { RunCounters } from './run.ts';
@@ -58,7 +58,6 @@ export function transcript(recorder: MutationRecorder, counters: RunCounters, vi
   const guests = records.filter(record => record.actor === 'co-actor');
   const fired = plan.entries.filter(entry => entry.status !== 'pending');
   if (guests.length !== fired.length || records.length !== recorder.records.length) throw new Error('scheduled count mismatch');
-  let fault = false;
   for (const [index, row] of guests.entries()) {
     const status = plan.entries[index], owner = records[row.seq - 1], accepted = row.outcome === 'accepted';
     if (!status || row.entry !== index || row.op !== 'act' || owner?.actor !== 'agent' || owner.outcome !== 'accepted'
@@ -66,8 +65,8 @@ export function transcript(recorder: MutationRecorder, counters: RunCounters, vi
       || row.revision !== owner.revision + Number(accepted)
       || (accepted ? status.status !== 'done' || status.step !== row.step
         : status.status !== 'refused' || status.code !== row.code || !row.stage)) throw new Error('scheduled outcome mismatch');
-    if (row.stage && ['replay', 'mirror', 'deadline', 'defect'].includes(row.stage)) fault = true;
   }
+  const fault = coActorFaultOf(guests) !== null;
   const accepted = guests.filter(item => item.outcome === 'accepted').length;
   const coActor = { planned: plan.entries.length, fired: guests.length, accepted, rejected: guests.length - accepted };
   const last = records.at(-1), actions = view.log.length;

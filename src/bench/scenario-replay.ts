@@ -10,7 +10,7 @@ import { LIMITS } from '../package/index.ts';
 import { decodeUtf8, parseJsonEntry } from '../package/json.ts';
 import { isPrivateDirectory, isPrivateFile } from '../platform/private-fs.ts';
 import { RUNTIME_LIMITS, TASK_LIMITS } from '../world/index.ts';
-import { MAX_LOG_LINES, mutationCounts, RUN_EVIDENCE } from './evidence.ts';
+import { coActorFaultOf, MAX_LOG_LINES, mutationCounts, RUN_EVIDENCE } from './evidence.ts';
 import { BENCH_WORLD_FILE, BenchReportError, TASK_ID } from './report.ts';
 import { CAPTURE_FORMAT, CAPTURE_MARKER, readCapturedMutations, readScenario } from './scenario.ts';
 import { readRegularFile } from './world.ts';
@@ -92,7 +92,7 @@ async function replay(home: string, anchor: string, worldBytes?: Buffer) {
   const result = proof.session === null
     ? { status: 'infra_error' as const, reason: 'co_actor_fault' as const, replay: replayed }
     : { status: 'replayed' as const, replay: replayed };
-  return { proof, result, revision: records.at(-1)?.revision ?? 0 };
+  return { proof, result, revision: records.at(-1)?.revision ?? 0, fault: coActorFaultOf(log) };
 }
 
 /** A missing file can explain an interruption on recovery. A changed or contradictory

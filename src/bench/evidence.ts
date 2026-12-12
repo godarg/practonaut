@@ -124,7 +124,7 @@ export const MutationRecordSchema = z.strictObject({
 // PADR-0048 D8. The same code can describe different stages. A defect records a host
 // diagnostic for investigation, never evidence of a verifiable refusal.
 const CoActorStageSchema = z.enum(['admission', 'core', 'view', 'replay', 'mirror', 'deadline', 'defect']);
-type CoActorStage = z.infer<typeof CoActorStageSchema>;
+export type CoActorStage = z.infer<typeof CoActorStageSchema>;
 const refusalCodes: Record<CoActorStage, readonly string[]> = {
   admission: ['mirror_unavailable'],
   core: ['precondition_failed', 'invalid_argument', 'unmodeled', 'limit_exceeded', 'constraint_refused', 'checker_invalid', 'checker_fuel_exhausted'],
@@ -153,6 +153,15 @@ export type MutationRecordV3 = z.infer<typeof MutationRecordSchemaV3>;
 /** A record of either format; a /2 record (no `actor`) is the agent's. */
 export type MutationRecord = z.infer<typeof MutationRecordSchema> & { actor?: 'agent' | 'co-actor'; entry?: number; stage?: CoActorStage | undefined };
 export type MutationOp = MutationRecord['op'];
+/** The stages at which a refused scheduled edit points to infrastructure rather than the board (PADR-0048 D8). */
+const INFRASTRUCTURE_STAGES: readonly CoActorStage[] = ['replay', 'mirror', 'deadline', 'defect'];
+/** A co-actor fault's stage and code: the first scheduled edit refused at an infrastructure stage, as the
+ * host latches it. Null when every scheduled edit was accepted or refused by the board's own rules. */
+export function coActorFaultOf(records: readonly MutationRecord[]): { stage: CoActorStage; code: string } | null {
+  const row = records.find(value => value.actor === 'co-actor' && value.outcome === 'rejected'
+    && value.stage !== undefined && INFRASTRUCTURE_STAGES.includes(value.stage) && value.code !== undefined);
+  return row ? { stage: row.stage!, code: row.code! } : null;
+}
 /** The mutation-log format a run folder's report reads: /2 records, or /3 records with their actor. */
 export type MutationLogFormat = 'v2' | 'v3';
 

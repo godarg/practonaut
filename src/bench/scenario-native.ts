@@ -3,6 +3,7 @@
 import { canonicalJson, sha256Hex } from '../canonical/index.ts';
 import { parseExportPair, type CurrentSessionExport } from '../host/export-pair.ts';
 import type { SessionData, World } from '../world/types.ts';
+import type { CoActorStage } from './evidence.ts';
 import { BenchReportError, type SessionRunV3 } from './report.ts';
 
 export interface Witness {
@@ -12,6 +13,9 @@ export interface Witness {
   exit: number | null;
   bench: string;
   native?: { revision: number; session: string; native: string; checker: string; digest: string };
+  /** A sealed co-actor fault: its failure class with the stage and code of the refused scheduled edit.
+   * Kept with the caller, so losing the mutation log can neither clear nor reclassify it. */
+  fault?: { reason: 'co_actor_fault'; stage: CoActorStage; code: string };
 }
 
 function invalid(): never { throw new BenchReportError('invalid native completion evidence'); }

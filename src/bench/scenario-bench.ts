@@ -65,12 +65,17 @@ export async function storedProbe(directory: string, probe: ScenarioProbe, mode:
   if (!bytes || sha256Hex(bytes) !== scenario.binding.package.sha256) invalid();
   const native = probe.ownExport && witness.status !== 'infra_error' ? requireNative(witness) : null;
   if (!native && witness.native) invalid();
+  // Only a sealed capture can record a fault, and only an unjudged run has one.
+  if (witness.fault && (witness.anchor === null || witness.status !== 'infra_error')) invalid();
   if (witness.anchor === null) return null;
   const { taskId, seed } = scenario.binding.instance;
   const home = join(directory, `${taskId}-s${seed}-r1`);
   const result = await replayBenchCapture(home, witness.anchor, bytes, mode);
   if (!('proof' in result)) return null;
   if (!equal(scenario.binding, result.proof.binding)) invalid();
+  // The replayed log names the same fault class, stage and code the caller retained, or none.
+  const fault = result.result.status === 'infra_error' && result.fault ? { reason: 'co_actor_fault', ...result.fault } : null;
+  if (!equal(witness.fault ?? null, fault)) invalid();
   if (native) {
     if (native.revision !== result.revision || native.session !== result.proof.session) invalid();
     const file = await probeFile(home, nativeFileName(scenario.world.app.adapterId));
@@ -118,6 +123,8 @@ export async function verifyProbe(report: BenchReportV3, directory: string, prob
   if (!equal(bound.scenarios, scenario.binding.scenarios) || !equal(report.instances, [scenario.binding.instance])
     || actions !== run.actions || agentActions !== run.agentActions || !equal(coActor, run.coActor)) invalid();
   if (!result) {
+    // A retained co-actor fault is an outcome: lost files cannot turn it into evidence_incomplete.
+    if (witness.fault) throw new BenchReportError('the retained witness records a co_actor_fault whose evidence is missing; restore the original files');
     if (run.status !== 'infra_error' || !incomplete || run.checker || run.logs || run.toolCalls.total !== 0 || run.artifacts
       || run.acceptedActions || run.rejectedActions || run.undos || run.resets) invalid();
   } else {

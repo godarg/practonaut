@@ -536,6 +536,14 @@ Recovery still reports `evidence_incomplete` for diagnosis, excludes the task fr
 list and the gate refuses the report. Restore the original evidence to recheck the original
 result. An interrupted capture that never received a judgement remains eligible for retry.
 
+The runner stores the world beside the run and hands the caller its witness as soon as the
+capture is sealed, before replay, judgement, the remaining file writes and progress output. A
+later failure in any of those steps leaves a witnessed completion that recovery rechecks or
+refuses, never a fresh attempt. The witness of a co-actor fault also keeps the failure class
+with the stage and code of the refused edit. Recovery and the gate require the replayed log to
+name the same fault. If that evidence is lost, both refuse: the fault is neither reported as
+`evidence_incomplete` nor offered for another attempt.
+
 A separate [internal mirror test](../../tests/support/bench-scheduled-native.ts) runs the same
 two edits in Excalidraw and draw.io. The owner ends admission and closes once. It records
 the actual revision and binds the exact application bytes, session and checker output to
