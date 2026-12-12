@@ -217,6 +217,11 @@ function rejected(code: string): void {
 function absorb(view: HostView): void {
   if (current && view.revision < current.revision) return;
   const changed = current && current.hash !== view.hash;
+  // A refusal belongs to one board revision. A missing author credential belongs to the tab.
+  if (current && (view.revision !== current.revision || changed) && errorCode && errorCode !== 'author_required') {
+    errorCode = undefined;
+    say('');
+  }
   current = view;
   if (changed && toolUrl) { URL.revokeObjectURL(toolUrl); toolUrl = undefined; }
   if (selected && (!current.state.objects[selected] || current.state.objects[selected]!.deleted)) selected = '';
@@ -229,6 +234,10 @@ async function mutate(route: string, extra: Record<string, unknown> = {}, feedba
   const reply = await request<MutationReply>(route, { expectedRevision: before.revision, ...extra });
   working = false;
   if (!reply.ok) {
+    // Another client can advance the event stream while this request is in flight.
+    if (reply.error.code === 'constraint_refused' && (current.revision !== before.revision || current.hash !== before.hash)) {
+      say(''); render(); restoreFocus(selected); return;
+    }
     if (reply.error.code === 'stale_base') { const latest = await request<HostView>('observe'); if (latest.ok) absorb(latest.value); }
     rejected(rejectionMessage(reply.error)); return;
   }
@@ -532,7 +541,7 @@ function palette(): HTMLElement | undefined {
       tool('renameShort', 'rename', 'pencil', 'action-rename', () => dialogForm('rename')),
       tool('connectShort', 'connect', 'connect', 'action-connect', () => beginRelation('connect'), { disabled: steps().length < 2 }),
       ...(offers('resize_step') ? [tool('resizeShort', 'resize', 'target', 'action-resize', () => dialogForm('resize'))] : []),
-      ...(offers('set_style') ? [tool('styleShort', 'restyle', 'contrast', 'action-style', () => dialogForm('restyle'))] : []),
+      ...(offers('set_style') ? [tool('styleShort', 'styleTool', 'contrast', 'action-style', () => dialogForm('restyle'))] : []),
       ...(offers('group_steps') ? [tool('groupShort', 'group', 'layers', 'action-group', () => beginRelation('group'), { disabled: steps().length < 2 })] : []),
       ...(offers('ungroup') ? [tool('ungroupShort', 'ungroup', 'ellipsis', 'action-ungroup', () => { const object = current?.state.objects[selected]; if (object?.type === 'step' && isStepV2(object) && object.groupId !== null) void act({ name: 'ungroup', params: { id: selected } }); }, { disabled: (() => { const object = current?.state.objects[selected]; return !(object?.type === 'step' && isStepV2(object) && object.groupId !== null); })() })] : []),
       ...(offers('set_frame') && frames().length ? [tool('frameShort', 'frameTool', 'folder', 'action-frame', () => dialogForm('frame'))] : [])),
@@ -933,8 +942,9 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
           const value = JSON.parse(data) as HostEvent;
           if (value.type === 'changed' || value.type === 'ready') {
             failures = 0; streamPaused = false; absorb(value.view); if (!working) render();
-          } else if (value.type === 'rejected' && !working) rejected(value.error.code);
-          else if (value.type === 'demonstration') {
+          } else if (value.type === 'rejected' && !working && current?.revision === value.revision && current.hash === value.hash) {
+            rejected(rejectionMessage(value.error));
+          } else if (value.type === 'demonstration') {
             const previous = demo, active = document.activeElement;
             const followed = !active || active === document.body || !!active.closest('[data-testid="demo-stop"]');
             demo = value.status; demonstrationChanged(previous);
