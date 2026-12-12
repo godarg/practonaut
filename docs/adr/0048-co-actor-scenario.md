@@ -120,7 +120,7 @@ or line feed over a bound is refused; both red without the change),
 `tests/integration/wrapped-label-export.test.ts` (the real engine, both readers) and the full
 history in `tests/integration/schedule-stress.test.ts`.
 
-## Addendum 2026-12-12 — a retained fault, planned-change wording and the declared ladder
+## Addendum accepted 2026-12-12 — a retained fault, planned-change wording and the declared ladder
 
 **Finding.** Three statements below no longer matched the code. Decision 10 said a co-actor run
 whose log is incomplete stays `infra_error` (`evidence_incomplete`) on `bench --recover`. Since
@@ -137,8 +137,13 @@ reader refuse (`bench_report_invalid`) a run whose caller-held witness records a
 while its mutation log is missing, and they refuse a fault whose replayed stage or code differs
 from the witness; restoring the original files brings back the recorded fault, never another
 attempt. The schedule's entry descriptions use preview templates, the instruction form of the
-history templates ("Rename step “Ship” to “Sent”."); only the status says whether an entry was
-applied or refused, and an applied entry is still announced with its history text. The
+history templates, and are that instruction alone ("Rename step “Ship” to “Sent”."): the trigger
+is the entry's `after`, and the Player names the actor once per card with the label History and the
+head use ("Colleague (scripted)"), so no entry repeats it. Only the status says whether an entry was
+applied or refused, and an applied entry is still announced with its history text. The Player says a
+refusal in everyday words (nothing on the board changed, the colleague will not try again, make the
+change yourself if the goal still needs it) and shows its code only behind Technical details, never
+in the announcement (design-language §4). The
 co-actor metrics take the declared ladder (every declared model on every held-out instance):
 a declared slot without a run counts as missing infrastructure, and a run outside the declaration
 refuses. The gate itself already counts every declared agent and instance (PADR-0042 decision 10).
@@ -146,7 +151,7 @@ refuses. The gate itself already counts every declared agent and instance (PADR-
 **Evidence.** `tests/integration/bench-scheduled.test.ts` ("the witness of a co-actor fault binds
 its class, stage and code", "a co-actor fault whose mutation log is lost is neither replaced nor
 reclassified"), `tests/unit/co-actor.test.ts` and `tests/e2e/co-actor-player.test.ts` (preview
-wording), `tests/unit/human-edit.test.ts` ("every declared ladder slot stays in the
+wording, the actor named once, a refusal's code only behind Technical details), `tests/unit/human-edit.test.ts` ("every declared ladder slot stays in the
 denominators") and `tests/unit/challenge-gate.test.ts` ("a declared ladder agent without a
 held-out report refuses the gate").
 
@@ -345,8 +350,8 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
    - The view gains `schedule` (the Player's task panel; `observe` compact and full): the owner's
      count `changes`, and per entry its `after`, its action as written (targets by label), a sentence
      the host generates from the entry in EN and DE with the preview templates, the instruction form
-     of the history's action templates ("Scripted colleague, planned change 1, after your change 2:
-     Add step “Check stock” at 120, 40."; addendum 2026-12-12), and its status — `pending`, `done`
+     of the history's action templates, the instruction alone ("Add step “Check stock” at 120, 40.";
+     addendum 2026-12-12), and its status — `pending`, `done`
      with the step it landed at, or `refused` with its code. No world-authored text describes an
      entry, so an announcement cannot differ from what happens.
    - The goal states the final board, the colleague's changes included; the prompt says that a
@@ -498,7 +503,7 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
      the core's rules or the view's bounded checks derive from the board. The run is `infra_error`
      with the reason `co_actor_fault` (a new value of PADR-0044 decision 9's enumeration, added
      through the schema holder, as is the record's `stage`), never judged; it counts as not passed.
-     The Player shows the entry refused with its code. `--verify` re-derives the stage (decision 10).
+     The Player shows the entry refused, its code behind Technical details. `--verify` re-derives the stage (decision 10).
    - **Keeping agents from causing machinery faults, and reporting them.** A board the agent built
      could slow the mirror or a replay. The family bounds its boards like PADR-0040's stress boards
      (the goal plus one object per allowed action); before the first gate the implementation

@@ -1,6 +1,6 @@
 import type { Action, Arrow, Frame, Localized, Step, StepV2, WorldObject } from '../world/types.ts';
 import type { DemonstrationStatus, HostEvent, HostReply, HostView, LayoutOverlay, LayoutWhere, ModelOnlyNotice, MutationReply, PublicCheck, ResumeReply } from '../host/protocol.ts';
-import { announceOutcomes, retainOutcomes, scheduleCard, scheduleWords } from './schedule.ts';
+import { announceOutcomes, retainOutcomes, scheduleCard } from './schedule.ts';
 import { createPhase3 } from './phase3.ts';
 import { appName, appNotices, catalogs, naturalPictureApps, workspaceApps } from './messages.ts';
 import type { Language, Message } from './messages.ts';
@@ -448,7 +448,7 @@ function confirmationDialog(options: { title: Message; titleText?: string; expla
   const sheet = openSheet({
     title: options.titleText ?? msg(options.title),
     text: current?.schedule && (options.explanation === 'resetExplanation' || options.explanation === 'variantChangeExplanation')
-      ? scheduleWords[language].restart : msg(options.explanation),
+      ? msg('scheduleRestart') : msg(options.explanation),
     testid: options.confirmId === 'reset-confirm' ? 'reset-dialog' : 'change-dialog',
     restoreFocus: () => document.querySelector<HTMLElement>(`[data-testid="${options.returnId}"]`),
     actions: [
@@ -723,7 +723,7 @@ function practiceHead(): HTMLElement {
   const last = c.history.at(-1);
   if (last?.actor.kind === 'agent') controls.append(h('span', { class: 'practice-head__actor t-footnote', testid: 'head-actor' }, chip(msg('actorAgent').replace('{client}', last.actor.client), { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
   if (last?.actor.kind === 'co-actor') controls.append(h('span', { class: 'practice-head__actor practice-head__colleague t-footnote', testid: 'head-actor' },
-    chip(scheduleWords[language].actor, { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
+    chip(msg('scheduleActor'), { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
   head.append(controls);
   return head;
 }
@@ -817,7 +817,7 @@ function hintsCard(): HTMLElement {
 function historyCard(): HTMLElement {
   const c = current!;
   const root = card({ title: msg('history'), class: 'inspector-card', actions: [
-    button({ label: msg('undo'), ...(c.history.at(-1)?.actor.kind === 'co-actor' ? { title: scheduleWords[language].undo } : {}), icon: 'undo', variant: 'plain', size: 'sm', testid: 'undo', onClick: () => { void mutate('undo', {}, 'undoDone'); }, disabled: !c.step || working || demoAttempt() }),
+    button({ label: msg('undo'), ...(c.history.at(-1)?.actor.kind === 'co-actor' ? { title: msg('scheduleUndo') } : {}), icon: 'undo', variant: 'plain', size: 'sm', testid: 'undo', onClick: () => { void mutate('undo', {}, 'undoDone'); }, disabled: !c.step || working || demoAttempt() }),
     button({ label: msg('reset'), icon: 'reset', variant: 'plain', size: 'sm', testid: 'reset', onClick: resetDialog, disabled: (!c.step && !c.hintsOpened) || locked() }),
   ] });
   if (!c.history.length) { root.append(h('p', { class: 't-subhead t-secondary', text: msg('emptyHistory') })); return root; }
@@ -828,7 +828,7 @@ function historyCard(): HTMLElement {
     // Who made the change comes first: an agent through MCP (with the client's declared name), the
     // scripted colleague, the bundled example's demonstration, or you.
     const actor = item.actor.kind === 'agent' ? chip(msg('actorAgent').replace('{client}', item.actor.client), { tone: 'accent', testid: 'history-actor' })
-      : item.actor.kind === 'co-actor' ? chip(scheduleWords[language].actor, { tone: 'accent', testid: 'history-actor' })
+      : item.actor.kind === 'co-actor' ? chip(msg('scheduleActor'), { tone: 'accent', testid: 'history-actor' })
       : item.actor.kind === 'demonstration' ? chip(msg('actorDemonstration'), { icon: 'play', testid: 'history-actor' }) : chip(msg('actorYou'), { testid: 'history-actor' });
     const body = h('div', { class: 'history-entry__body' }, h('p', { class: 'history-entry__head' }, actor, h('span', { text: text(item.description) })));
     for (const consequence of item.consequences) body.append(h('p', { class: 'history-entry__consequence' }, h('span', { class: 'history-entry__then', text: `${msg('atMoment')} ` }), text(consequence.explanation)));
@@ -953,7 +953,7 @@ function inspector(): HTMLElement {
   // change itself first, then what the board still needs, all in one banner.
   const last = c.step > 0 ? c.history.at(-1) : undefined;
   const points = c.errors.map(error => text(error.explanation));
-  const consequence = last ? banner({ tone: 'accent', title: last.actor.kind === 'co-actor' ? scheduleWords[language].actor : msg('consequence'), text: text(last.description), class: 'notice consequence', testid: 'consequence' },
+  const consequence = last ? banner({ tone: 'accent', title: last.actor.kind === 'co-actor' ? msg('scheduleActor') : msg('consequence'), text: text(last.description), class: 'notice consequence', testid: 'consequence' },
     ...(points.length ? [h('p', { class: 'consequence-open', text: msg('stillToFix') }), h('ul', { class: 'consequence-list' }, ...points.map(point => h('li', { text: point })))] : [])) : undefined;
   // Only invite tabs that can open the author workspace in this app.
   side.append(notices, ...(demoAttempt() ? [demonstrationCard()] : []), goalCard(), ...(consequence ? [consequence] : []),

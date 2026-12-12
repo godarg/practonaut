@@ -36,7 +36,7 @@ test('the hand-built round is valid bench/3 at session level, and its files vali
   assert.equal(round.seeds.length, 26);
 });
 
-test('units: preregistered, approved by name (review: gate-maintainer-approval-not-by-name), refused on a foreign toolchain when they rely on Practonaut\'s host, and named when no generator or toolchain exists', () => {
+test('units: preregistered, approved by name (review: gate-maintainer-approval-not-by-name), refused on a foreign toolchain when they rely on Practonaut\'s host, and named when no integrated generator or toolchain exists', () => {
   assert.ok(PREREGISTERED_UNITS.length <= 10);
   assert.deepEqual(PREREGISTERED_UNITS.filter(unit => unit.endsWith('.practonaut')), ['layout.practonaut', 'human-edit.practonaut']);
   refused(() => checkUnit('repair.practonaut', false), 'unit_not_preregistered', /--maintainer-approved-unit repair\.practonaut/);
@@ -44,13 +44,14 @@ test('units: preregistered, approved by name (review: gate-maintainer-approval-n
   for (const family of ['limited-checks', 'tight-budget', 'human-edit']) refused(() => checkUnit(`${family}.excalidraw-mcp-0.3.2`, true), 'unit_family_toolchain');
   refused(() => checkUnit('repair.excalidraw-mcp-0.3.2', false), 'toolchain_unavailable');
   refused(() => checkUnit('repair.some-server-1.0.0', true), 'toolchain_unknown');
-  // What the 0.3.0 gate offers today, by the generators this Practonaut has (FAMILIES): a preregistered
-  // unit on Practonaut's toolchain is gateable once its family has a generator, and refused as
-  // family_unavailable until then. The change that adds a generator changes the list below by one line.
+  // What the 0.3.0 gate offers today, by the generators integrated with the public gate (FAMILIES): a
+  // preregistered unit on Practonaut's toolchain is gateable once its family's generator is integrated,
+  // and refused as family_unavailable until then. The change that integrates one changes the list below
+  // by one line.
   const practonautUnits = PREREGISTERED_UNITS.filter(unit => parseUnit(unit).toolchain === 'practonaut');
   for (const unit of practonautUnits) {
     if ((FAMILIES as readonly string[]).includes(parseUnit(unit).family)) assert.equal(checkUnit(unit, false).id, unit);
-    else refused(() => checkUnit(unit, false), 'family_unavailable', /no generator in this Practonaut yet/);
+    else refused(() => checkUnit(unit, false), 'family_unavailable', /internal generator and the public gate are not integrated/);
   }
   assert.deepEqual(practonautUnits.filter(unit => !(FAMILIES as readonly string[]).includes(parseUnit(unit).family)), ['human-edit.practonaut']);
   assert.deepEqual(checkUnit('layout.practonaut', false), { id: 'layout.practonaut', family: 'layout', toolchain: 'practonaut', level: 'session' });

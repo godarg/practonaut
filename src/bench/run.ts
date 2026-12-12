@@ -555,7 +555,7 @@ export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Pr
       const sessionText = JSON.stringify(session);
       if (scenario) {
         // Seal and independently replay the complete owner/guest history before writing a
-        // judgement. The original package is still private to the runner at this point.
+        // judgement.
         logsTried = true;
         // The agent has ended. Bind the world beside the run before anything is sealed: a sealed
         // completion is then recovered, or refused, from its own folder whatever fails later.

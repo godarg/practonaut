@@ -43,7 +43,7 @@ test('versioned P0 is distinct from R, which depends on observing the guest id',
   const pkg = await readWorldPackage(await packWorldJson(Buffer.from(JSON.stringify(world))));
   assert.doesNotMatch(JSON.stringify(pkg.entry), /coActorCreated|oracle|nearMisses|referenceLength|referenceSolution/);
   assert.throws(() => validateWorld(pkg.entry));
-  assert.throws(() => checkUnit('human-edit.practonaut', false), /no generator/);
+  assert.throws(() => checkUnit('human-edit.practonaut', false), /public gate are not integrated/);
   assert.throws(() => checkUnit('human-edit.excalidraw-mcp-0.3.2', false), /host enforces/);
   assert.ok(audit.viewBound < 3 * 1024 * 1024);
 });

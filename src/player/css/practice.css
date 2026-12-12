@@ -195,8 +195,15 @@
 .hint.is-new { animation: pn-verdict var(--pn-duration-slow) var(--pn-ease-spring); }
 
 /* The host supplies the descriptions. Long labels and refusal codes stay inside the card. */
-.schedule-list { display: grid; gap: var(--pn-space-3); overflow-wrap: anywhere; }
-.schedule-list li { display: grid; gap: var(--pn-space-1); min-width: 0; }
+/* The outcome leads each entry: its shape (§7.3) and a heavier line, then the plan and, where needed,
+   what it means; a refusal's code sits in Technical details. The actor is named once, in the meta line. */
+.schedule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2) var(--pn-space-3); }
+.schedule-list { display: grid; gap: var(--pn-space-4); overflow-wrap: anywhere; }
+.schedule-entry { display: grid; grid-template-columns: auto 1fr; gap: var(--pn-space-3); align-items: start; min-width: 0; }
+.schedule-entry .pn-status { margin-top: var(--pn-nudge); }
+.schedule-entry__body { display: grid; gap: var(--pn-space-1); min-width: 0; }
+.schedule-entry__outcome { font-size: var(--pn-text-subhead); line-height: var(--pn-leading-subhead); letter-spacing: var(--pn-tracking-subhead); font-weight: var(--pn-weight-semibold); }
+.schedule-entry .pn-disclosure { margin-top: var(--pn-space-1); }
 
 /* History */
 .history-list { display: grid; }

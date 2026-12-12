@@ -34,9 +34,11 @@ export function resolveEntry(entry: FixedEntry, state: State, baseStep: number):
 
 /** The action description uses the fixed preview templates, the instruction form of the history
  * templates: an entry may still be pending or be refused, so it never reads as done. A preview
- * describes the announced labels of the start board, not the board as it happens to be now. */
+ * describes the announced labels of the start board, not the board as it happens to be now. It is
+ * the instruction alone: the trigger is the entry's own `after`, its position is its index, and the
+ * Player names the actor once per card with the label History uses. */
 export function publicEntries(entries: FixedEntry[], start: State, describe: (action: Action, before: State, after: State) => Localized): PublicSchedule['entries'] {
-  return entries.map((entry, index) => {
+  return entries.map(entry => {
     const { after, action } = entry;
     const resolved = resolveEntry(entry, start, 0);
     const preview = structuredClone(start);
@@ -45,10 +47,7 @@ export function publicEntries(entries: FixedEntry[], start: State, describe: (ac
       if (arrow?.type === 'arrow') arrow[resolved.params.end === 'start' ? 'from' : 'to'] = String(resolved.params.target);
     }
     const words = describe(resolved, start, preview);
-    const description = {
-      en: `Scripted colleague, planned change ${index + 1}, after your change ${after}: ${words.en}`,
-      de: `Skriptgesteuerter Kollege, geplante Änderung ${index + 1}, nach deiner Änderung ${after}: ${words.de}`,
-    };
+    const description = { en: words.en, de: words.de };
     if (description.en.length > 8192 || description.de.length > 8192) throw new WorldError('schedule description exceeds the public view limit');
     return { after, action, description, status: 'pending' };
   });

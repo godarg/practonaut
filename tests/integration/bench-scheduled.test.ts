@@ -250,15 +250,8 @@ test('a sealed capture whose checker output cannot be written earns no second at
   // The planted folder is no missing file: recovery refuses instead of offering the task again.
   await assert.rejects(recoverBench(options, directory, undefined, probe), { code: 'bench_report_invalid' });
   await rm(join(directory, 'T1-s1-r1', 'checker.json'), { recursive: true });
-  // Without the verdict file the witnessed judgement is lost, never replaced.
-  const lost = await recoverBench(options, directory, undefined, probe).catch((value: Error & { code?: string }) => value);
-  if (lost instanceof Error) assert.equal(lost.code, 'bench_report_invalid');
-  else {
-    assert.deepEqual(lost.remaining, []);
-    const path = join(directory, 'report.json');
-    await writeFile(path, JSON.stringify(lost.report));
-    await assert.rejects(readGateReport(path, true, probe), { code: 'report_invalid' });
-  }
+  // Without the verdict file the witnessed judgement is lost, never replaced: recovery refuses.
+  await assert.rejects(recoverBench(options, directory, undefined, probe), { code: 'bench_report_invalid' });
 });
 
 /** A real co-actor fault: the scripted colleague's rename reaches a mirror that fails like a lost browser. */

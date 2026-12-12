@@ -3,6 +3,12 @@ import { test } from 'node:test';
 import type { Page } from 'playwright';
 import { setLanguage, startSchedulePlayer } from '../support/player-states.ts';
 
+/** The status shape of a schedule entry (design-language §7.3): the outcome never rests on colour or wording alone. */
+async function shape(page: Page, status: string): Promise<string | null> {
+  const icon = page.getByTestId('schedule').getByRole('listitem').filter({ has: page.getByTestId('schedule-' + status) }).locator('.pn-status').first();
+  return (await icon.getAttribute('class'))?.match(/pn-status--(\w+)/)?.[1] ?? null;
+}
+
 async function activate(page: Page, id: string): Promise<void> {
   const button = page.getByTestId(id);
   await button.focus();
@@ -20,7 +26,12 @@ for (const language of ['en', 'de'] as const) {
     const actor = en ? 'Colleague (scripted)' : 'Kollege (skriptgesteuert)';
     const count = page.getByTestId('schedule-count');
     assert.equal(await page.getByTestId('schedule-pending').count(), 1);
-    assert.match(await page.getByTestId('schedule').innerText(), en ? /after your change 1.*Ship.*Sent/ : /nach deiner Änderung 1.*Ship.*Sent/);
+    const card = await page.getByTestId('schedule').innerText();
+    assert.match(card, en ? /After your change 1: Rename step “Ship” to “Sent”\./ : /Nach deiner Änderung 1: Schritt „Ship“ in „Sent“ umbenennen\./);
+    // The card names the actor once, with the label History and the head use; entries do not repeat it.
+    assert.equal(card.split(actor).length - 1, 1);
+    assert.doesNotMatch(card, /Scripted colleague|planned change|Skriptgesteuerter Kollege|geplante Änderung/);
+    assert.equal(await shape(page, 'pending'), 'pending');
     assert.match(await count.innerText(), /0$/);
     assert.equal(await page.getByTestId('export-prepare').count(), 0);
     await page.locator('[data-object-id="a"]').first().focus();
@@ -34,7 +45,8 @@ for (const language of ['en', 'de'] as const) {
     assert.match(await page.getByTestId('head-actor').innerText(), en ? /Colleague/ : /Kollege/);
     assert.match(await count.innerText(), /1$/);
     assert.match(await page.getByTestId('schedule-done').innerText(), /2/);
-    assert.match(await page.getByTestId('undo').getAttribute('aria-label') ?? '', en ? /^Undo.*colleague/i : /^Rückgängig.*Kolleg/);
+    assert.equal(await shape(page, 'done'), 'met');
+    assert.equal(await page.getByTestId('undo').getAttribute('aria-label'), en ? 'Undo the colleague’s last change' : 'Rückgängig: letzte Änderung des Kollegen zurücknehmen');
     await page.getByTestId('undo').focus();
     await page.keyboard.press('Tab');
     assert.equal(await page.locator(':focus').getAttribute('data-testid'), 'reset');
@@ -156,7 +168,8 @@ test('a refused entry is never blamed on the person or rewound by an equal-revis
     assert.equal(await page.locator('body').getAttribute('data-saw-pending'), null);
     for (const language of ['en', 'de'] as const) {
       await setLanguage(page, language);
-      assert.match(await page.getByTestId('schedule-refused').innerText(), /precondition_failed/);
+      assert.doesNotMatch(await page.getByTestId('schedule').innerText(), /precondition_failed/);
+      assert.equal(await page.getByTestId('schedule-code').textContent(), 'precondition_failed');
       assert.equal(await page.getByTestId('rejection').count(), 0);
     }
     const view = await s.observe();
@@ -207,8 +220,11 @@ test('two scheduled edits at the same history number are distinguished by entry,
   assert.match(await page.getByTestId('schedule-past').innerText(), /2/);
   assert.match(await page.getByTestId('schedule-done').innerText(), /2/);
   const items = page.getByTestId('schedule').getByRole('listitem');
-  assert.match(await items.nth(0).innerText(), /^Applied earlier as action 2\..*Rename step “Ship” to “Sent”/s);
-  assert.match(await items.nth(1).innerText(), /^Applied as action 2\..*Rename step “Check” to “Inspect”/s);
+  assert.match(await items.nth(0).innerText(), /^Applied earlier as action 2\s+After your change 1: Rename step “Ship” to “Sent”\.\s+No longer in History\./);
+  assert.match(await items.nth(1).innerText(), /^Applied as action 2\s+After your change 2: Rename step “Check” to “Inspect”\./);
+  // Two outcomes with the same number differ at a glance by their shape, not by colour alone.
+  assert.equal(await shape(page, 'past'), 'stale');
+  assert.equal(await shape(page, 'done'), 'met');
   assert.equal((await s.observe()).step, 2);
 });
 
@@ -224,21 +240,44 @@ for (const language of ['en', 'de'] as const) {
     const plan = en ? /Rename step “Ship” to “Sent”\./ : /Schritt „Ship“ in „Sent“ umbenennen\./;
     const done = en ? /Renamed/ : /umbenannt/;
     const item = page.getByTestId('schedule').getByRole('listitem').first();
-    assert.match(await item.innerText(), en ? /^Pending\s+Scripted colleague, planned change 1/ : /^Ausstehend\s+Skriptgesteuerter Kollege, geplante Änderung 1/);
+    assert.match(await item.innerText(), en ? /^Pending\s+After your change 1: / : /^Ausstehend\s+Nach deiner Änderung 1: /);
     assert.match(await item.innerText(), plan);
     assert.doesNotMatch(await item.innerText(), done);
     await page.locator('[data-object-id="c"]').first().focus();
     await page.keyboard.press('Delete');
     await page.getByTestId('schedule-refused').waitFor();
     const spoken = page.getByTestId('schedule-live');
-    await spoken.filter({ hasText: /precondition_failed/ }).waitFor({ state: 'attached' });
+    const outcome = en ? /^Colleague \(scripted\)\. Not applied\. / : /^Kollege \(skriptgesteuert\)\. Nicht ausgeführt\. /;
+    await spoken.filter({ hasText: outcome }).waitFor({ state: 'attached' });
+    // Said in everyday words: what happened, what it means and what the person can do. The host's
+    // code is a technical identifier (design-language §4): never spoken, only behind Technical details.
     const announcement = await spoken.textContent() ?? '';
-    assert.match(announcement, en ? /^Not applied\. The host refused this change\. precondition_failed\. / : /^Nicht ausgeführt\. Der Host hat diese Änderung abgelehnt\. precondition_failed\. /);
+    const means = en ? /Nothing on the board changed and the colleague will not try again\. If the goal still needs this change, make it yourself\./
+      : /An der Arbeitsfläche hat sich nichts geändert, und der Kollege versucht es nicht erneut\. Braucht das Ziel diese Änderung noch, nimm sie selbst vor\./;
+    assert.match(announcement, outcome);
     assert.match(announcement, plan);
+    assert.match(announcement, means);
+    assert.doesNotMatch(announcement, /precondition_failed|host|Host/);
     assert.doesNotMatch(announcement, done);
-    assert.match(await item.innerText(), en ? /^Not applied.*precondition_failed\.\s+Scripted colleague/s : /^Nicht ausgeführt.*precondition_failed\.\s+Skriptgesteuerter Kollege/s);
+    assert.match(await item.innerText(), en ? /^Not applied\s+After your change 1: / : /^Nicht ausgeführt\s+Nach deiner Änderung 1: /);
     assert.match(await item.innerText(), plan);
+    assert.match(await item.innerText(), means);
+    assert.doesNotMatch(await item.innerText(), /precondition_failed/);
     assert.doesNotMatch(await item.innerText(), done);
+    assert.equal(await shape(page, 'refused'), 'unmet');
+    // The code sits one disclosure deeper, titled like every other technical detail, in the mono voice.
+    const details = item.locator('details');
+    assert.equal(await details.locator('summary').innerText(), en ? 'Technical details' : 'Technische Details');
+    await details.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await item.getByTestId('schedule-code').innerText(), 'precondition_failed');
+    assert.match(await item.getByTestId('schedule-code').evaluate(node => getComputedStyle(node).fontFamily), /mono/i);
+    // The outcome leads: never smaller or lighter than the plan below it.
+    const [lead, body] = await Promise.all([page.getByTestId('schedule-refused'), item.getByTestId('schedule-plan')].map(node => node.evaluate(el => {
+      const style = getComputedStyle(el);
+      return { size: parseFloat(style.fontSize), weight: Number(style.fontWeight), color: style.color };
+    })));
+    assert.ok(lead!.size >= body!.size && lead!.weight > body!.weight, JSON.stringify({ lead, body }));
     assert.equal(await page.getByTestId('rejection').count(), 0);
     const view = await s.observe();
     assert.equal(view.schedule?.entries[0]?.status, 'refused');

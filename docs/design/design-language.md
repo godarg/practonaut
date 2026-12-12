@@ -493,13 +493,17 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   secondary text, then one row: task picker (list picker, section 9: a pick switches at once; a sheet asks only
   when unsolved work on the board would be lost), "New variant", and the attempt as quiet footnote
   text on the right.
-- **Planned changes** (internal scenarios, PADR-0048). A quiet card lists the host's count and
-  each announced action with its outcome in words. The outcome comes first, then the host's
-  description, which names the plan as an instruction ("Rename step …"), so a pending or refused
-  entry never reads as done; a spoken refusal follows the same order. Keep a past action number
-  distinct from the current history and show a refusal code beside its explanation. Identify a scripted colleague
-  in History and, after their edit, in the head even at 320 px. Announce their changes separately
-  from the person's own. Explain whose edit Undo removes and what a reset or variant clears.
+- **Planned changes** (internal scenarios, PADR-0048). A quiet card names the actor once, with the
+  chip History and the head use ("Colleague (scripted)"), beside the host's count, and lists each
+  announced action. The outcome leads each entry as a status icon (§7.3: empty ring pending, check
+  applied, warning applied earlier and no longer in History, cross not applied) and a semibold
+  Subhead line; then "After your change N:" and the host's description, which names the plan as an
+  instruction ("Rename step …"), so a pending or refused entry never reads as done. A past or refused
+  entry adds what it means and what to do in a secondary Footnote; a refusal's code sits only behind
+  Technical details and is never spoken. A spoken refusal names the actor, then the outcome, the plan
+  and what it means. Keep a past action number distinct from the current history. Identify a scripted
+  colleague in History and, after their edit, in the head even at 320 px. Announce their changes
+  separately from the person's own. Explain whose edit Undo removes and what a reset or variant clears.
 - **One filled button.** Exactly one filled (accent) button is visible, chosen by state: "Check
   result" during the work (tinted before the first action and after a failed check until the board
   changes), "New variant" once the result has passed (placed in the Goal card under the verdict;

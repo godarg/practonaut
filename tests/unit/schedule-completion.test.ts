@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +22,9 @@ function stubAssets(): string {
   for (const name of ['index.html', 'player.js', 'player.css', 'tokens.css']) writeFileSync(join(directory, name), '');
   return directory;
 }
+/** One folder serves every fixture of this file and is removed when the file's tests end. */
+const assets = stubAssets();
+after(() => rmSync(assets, { recursive: true, force: true }));
 
 async function fixture(changes: Partial<PracticeMirror> = {}) {
   let exported = 0, closed = 0;
@@ -36,7 +39,7 @@ async function fixture(changes: Partial<PracticeMirror> = {}) {
     async close() { closed++; return { outcome: 'closed' }; },
     ...changes,
   });
-  const owner = await server.startScenarioProbe(world(), { taskId: 'T1', seed: 1, assetDirectory: stubAssets() }, inner => (controller = inner), factory);
+  const owner = await server.startScenarioProbe(world(), { taskId: 'T1', seed: 1, assetDirectory: assets }, inner => (controller = inner), factory);
   return { owner, controller, counts: () => ({ exported, closed }) };
 }
 

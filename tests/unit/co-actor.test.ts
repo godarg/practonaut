@@ -148,10 +148,10 @@ test('each entry is described as a plan in both languages, for the agent and the
   const host = await createScenarioController(scripted(rename(), { after: 2, action: { name: 'move_step', params: { id: { step: 'Ship' }, x: 300, y: 200 } } }), { mirror: 'off' });
   t.after(() => host.close());
   const expected = [
-    { en: 'Scripted colleague, planned change 1, after your change 1: Rename step “Ship” to “Sent”.',
-      de: 'Skriptgesteuerter Kollege, geplante Änderung 1, nach deiner Änderung 1: Schritt „Ship“ in „Sent“ umbenennen.' },
-    { en: 'Scripted colleague, planned change 2, after your change 2: Move step “Ship” to 300, 200.',
-      de: 'Skriptgesteuerter Kollege, geplante Änderung 2, nach deiner Änderung 2: Schritt „Ship“ nach 300, 200 verschieben.' },
+    // The instruction alone: the trigger is the entry's own `after`, and the Player names the actor
+    // once per card with the label History and the head use.
+    { en: 'Rename step “Ship” to “Sent”.', de: 'Schritt „Ship“ in „Sent“ umbenennen.' },
+    { en: 'Move step “Ship” to 300, 200.', de: 'Schritt „Ship“ nach 300, 200 verschieben.' },
   ];
   assert.deepEqual(host.view().schedule?.entries.map(entry => entry.description), expected);
   ok(await host.act({ expectedRevision: 0, action: { name: 'delete_step', params: { id: 'c' } } }));
