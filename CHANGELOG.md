@@ -102,6 +102,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- Starting a recording keeps the current step in place as the recording bar appears, including
+  when the browser requests reduced motion.
+
 - `report --verify` no longer refuses a sound report because the machine is busy. A checker process
   that ran into its 10-second wall limit was reported as the checker refusing the artifact ("the
   checker rejects the session artifact", likewise for the export, the condition trace and a stored

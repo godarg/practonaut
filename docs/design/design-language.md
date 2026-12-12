@@ -817,3 +817,11 @@ line breaks, after its operator, which then ends the line with its left operand 
 alone; a quoted value or "nicht angebunden" that fits a line is never split. The trajectory's
 "conditions met" takes the full stacked row like its result, whose counted phrase ("(Revision 1)")
 stays whole again; "95‑%" keeps its hyphen, and a label keeps a single item ("verloren: 3").
+
+On 2026-12-12 Claude Opus 5.5 independently reviewed Create before and during recording, DE and
+EN, light and dark. Round 1 on `feb8e10` (1280 and 390 px) found no blocker, two majors and three
+minors. Round 2 on `53661d4` (also 1366 px) passed with no blocker or major. The editor toolbar
+and the three instructions remain visible when the heading is above the viewport on desktop.
+Four minors were deferred, covering text passing behind sticky controls while scrolled, English
+wording and the review status of an earlier recording. The browser test measures the heading
+position on the first frame and after docking. Stills cannot establish motion.

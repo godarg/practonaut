@@ -475,7 +475,8 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     if (header) keepInPlace = { selector: '[data-stage="record"] > summary', top: header.getBoundingClientRect().top };
     // The record form folds away while recording. Without a floor the page would get shorter than the
     // reader's scroll position and the browser would pull the step down to the top (R5-01).
-    holdFloor = Math.ceil(root.getBoundingClientRect().height);
+    root.style.setProperty('--_record-space', '0px');
+    const holdFloor = Math.ceil(root.getBoundingClientRect().height);
     root.style.setProperty('--_record-hold', `${holdFloor}px`); root.toggleAttribute('data-record-hold', true);
     const started = await context.command('start');
     try {
@@ -600,7 +601,6 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
   /** While a recording runs, the current step shows what to do and how far it is; the bar holds the one Stop. */
   /** "Go to the drawing surface": after a failure it leads to the panel's Try again instead of the (inert) editor. */
   let keepInPlace: { selector: string; top: number } | undefined;
-  let holdFloor = 0;
   const goEditor = (): void => { if (context.engineFailed?.()) context.focusEngine?.(); else context.showEditor(); };
   /** On narrow screens the panel is below the steps: the link itself says that the drawing surface failed (R4-10). */
   const editorLinkLabel = (): string => c(context.engineFailed?.() ? 'editorLinkFailed' : 'editorLink');
@@ -671,7 +671,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
   }
   function recordStage(): Child[] {
     const v = view!, active = v.recording.active;
-    if (active && !hypotheses().length) return [...recordingPanel(), slot('record'), row(hiddenStart())];
+    if (active && !hypotheses().length) return [h('div', { class: 'create-record-instructions' }, ...recordingPanel()), slot('record'), row(hiddenStart())];
     const nodes: Child[] = [];
     if (v.recordings.length) nodes.push(lead(c('recordAgain')));
     else nodes.push(lead(c('recordLead')), tasks(), h('p', { class: 'create-footnote', text: c('recordThen') }));
@@ -1115,23 +1115,38 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
         action(c('stop'), 'recovery-stop-visible', stopRecording, { variant: 'primary', icon: 'stop' })));
     }
     root.replaceChildren(fragment);
+    // Include the dock and its gap in the first measurement so the page can scroll far enough.
+    document.body.toggleAttribute('data-recording', view.recording.active);
     // The bar docks above the guide when a recording starts; the record step stays where it was
     // (browsers without scroll anchoring would let it jump by the bar's height, R5-01).
     if (keepInPlace && view?.recording.active) {
       const { selector, top } = keepInPlace; keepInPlace = undefined;
-      // Again two frames later (the bar's measured height can land one frame later on narrow screens) and once
-      // more after that: a raised floor takes effect only with the following layout.
+      const panel = context.recordingTasks?.closest('.engine-panel');
+      const engineTop = panel && getComputedStyle(panel).position === 'sticky' ? parseFloat(getComputedStyle(panel).top) : undefined;
+      // If the heading is already above the viewport, the instructions still start below Stop.
+      const body = root.querySelector('.create-record-instructions');
+      if (body && getComputedStyle(body).position === 'sticky') {
+        const space = parseFloat(getComputedStyle(body).top) - top - (root.querySelector(selector)?.getBoundingClientRect().height ?? 0);
+        if (space > 0) root.style.setProperty('--_record-space', `${Math.ceil(space)}px`);
+      }
+      // Recheck the measured bar height on narrow screens before the first two paints.
       const hold = (): void => {
+        if (!view?.recording.active) return;
         const anchor = root.querySelector(selector); if (!anchor) return;
         const delta = anchor.getBoundingClientRect().top - top;
         // The docked bar adds height above the guide; if the page cannot scroll that far, raise its floor by the difference.
-        const short = scrollY + delta - (document.documentElement.scrollHeight - innerHeight);
-        if (short > 0 && root.hasAttribute('data-record-hold')) { holdFloor += Math.ceil(short); root.style.setProperty('--_record-hold', `${holdFloor}px`); void document.documentElement.scrollHeight; }
+        const guide = root.getBoundingClientRect();
+        // The sticky editor stops at the bottom of the guide. Allow enough room for its toolbar too.
+        const engineShort = panel && engineTop !== undefined ? engineTop + panel.getBoundingClientRect().height + delta - guide.bottom : 0;
+        const short = Math.max(engineShort, scrollY + delta - (document.documentElement.scrollHeight - innerHeight));
+        if (short > 0 && root.hasAttribute('data-record-hold')) {
+          const holdFloor = Math.ceil(guide.height + short);
+          root.style.setProperty('--_record-hold', `${holdFloor}px`);
+        }
         scrollBy(0, anchor.getBoundingClientRect().top - top);
       };
-      hold(); requestAnimationFrame(() => requestAnimationFrame(() => { hold(); requestAnimationFrame(hold); }));
+      hold(); requestAnimationFrame(() => { hold(); requestAnimationFrame(hold); });
     }
-    document.body.toggleAttribute('data-recording', view.recording.active);
     if (!view.recording.active && !busy) root.toggleAttribute('data-record-hold', false);
     renderEmptyScene();
     renderRecordingTasks();
