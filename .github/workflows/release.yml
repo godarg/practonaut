@@ -15,7 +15,9 @@ concurrency:
 jobs:
   accessibility:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Same suite as in CI. Allow for a cold Chromium install and all four report groups
+    # (run 48971161212 reached three groups after 46 minutes of accessibility testing).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -225,6 +225,10 @@ test('tag preparation also requires accessibility on the tagged source', () => {
   assert.equal(map(jobs.prepare).needs, 'accessibility');
   assert.equal(map(jobs.prepare).if, undefined);
   assert.equal(accessibility['runs-on'], 'ubuntu-latest');
+  const ci = map(map(workflow(CI).jobs).accessibility);
+  assert.equal(accessibility['timeout-minutes'], ci['timeout-minutes'], 'same full suite, same standalone job budget');
+  assert.equal(map(jobs.prepare)['timeout-minutes'], '60');
+  assert.equal(map(jobs.publish)['timeout-minutes'], '15');
   for (const key of ['if', 'permissions', 'environment', 'continue-on-error']) assert.equal(accessibility[key], undefined);
   const all = list(accessibility.steps).map(map);
   assert.ok(all.every(step => step.if === undefined && step['continue-on-error'] === undefined));
