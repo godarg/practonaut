@@ -311,7 +311,12 @@ export async function createPracticeController(input: World, options: PracticeSe
     return undefined;
   };
   const rejected = <T>(reply: HostReply<T>): HostReply<T> => {
-    if (!reply.ok) emit({ type: 'rejected', revision, hash: session.hash, error: { code: reply.error.code, message: reply.error.message } });
+    if (!reply.ok) {
+      // Only a named application constraint may travel with a rejection to other tabs.
+      const { code, message, details } = reply.error;
+      const constraint = code === 'constraint_refused' && STRUCTURAL_CONSTRAINTS.find(name => name === details?.constraint);
+      emit({ type: 'rejected', revision, hash: session.hash, error: { code, message, ...(constraint ? { details: { constraint } } : {}) } });
+    }
     return reply;
   };
   /** The transaction candidate: a fork of the committed session, never the committed one itself.

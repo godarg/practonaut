@@ -240,6 +240,11 @@ function rejected(code: string): void {
 function absorb(view: HostView): void {
   if (current && view.revision < current.revision) return;
   const changed = current && current.hash !== view.hash;
+  // A refusal belongs to one board revision. A missing author credential belongs to the tab.
+  if (current && (view.revision !== current.revision || changed) && errorCode && errorCode !== 'author_required') {
+    errorCode = undefined;
+    say('');
+  }
   current = view;
   if (changed && toolUrl) { URL.revokeObjectURL(toolUrl); toolUrl = undefined; }
   if (selected && (!current.state.objects[selected] || current.state.objects[selected]!.deleted)) selected = '';
@@ -252,6 +257,10 @@ async function mutate(route: string, extra: Record<string, unknown> = {}, feedba
   const reply = await request<MutationReply>(route, { expectedRevision: before.revision, ...extra });
   working = false;
   if (!reply.ok) {
+    // Another client can advance the event stream while this request is in flight.
+    if (reply.error.code === 'constraint_refused' && (current.revision !== before.revision || current.hash !== before.hash)) {
+      say(''); render(); restoreFocus(selected); return;
+    }
     if (reply.error.code === 'stale_base') { const latest = await request<HostView>('observe'); if (latest.ok) absorb(latest.value); }
     rejected(rejectionMessage(reply.error)); return;
   }
@@ -982,8 +991,9 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
           const value = JSON.parse(data) as HostEvent;
           if (value.type === 'changed' || value.type === 'ready') {
             failures = 0; streamPaused = false; absorb(value.view); if (!working) render();
-          } else if (value.type === 'rejected' && !working) rejected(value.error.code);
-          else if (value.type === 'demonstration') {
+          } else if (value.type === 'rejected' && !working && current?.revision === value.revision && current.hash === value.hash) {
+            rejected(rejectionMessage(value.error));
+          } else if (value.type === 'demonstration') {
             const previous = demo, active = document.activeElement;
             const followed = !active || active === document.body || !!active.closest('[data-testid="demo-stop"]');
             demo = value.status; demonstrationChanged(previous);
