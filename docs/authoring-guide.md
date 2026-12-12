@@ -44,7 +44,31 @@ The importer checks the live objects in the native drawing against the replayed 
 Use the [draw.io setup instructions](../README.md) before playing or running a real mirror.
 The import itself needs no running application. A pair of arbitrary XML files has no session history.
 
-For your own world/2 task in either app add `--world <source-folder-or-package>` to `from-session`.
+For Excalidraw, you can also switch to the editor during practice. Only changes the
+host confirms enter the route. Switch back to **Practice** to export the files. If
+you launched the Player with `npx`, prefix the displayed command with `npx` too.
+
+### Reuse a task from your own world
+
+Keep the original CC0 world/2 source, even if you changed only the prompt of a bundled task.
+The Player shows the library command only for an unchanged library world. For a local task,
+open **Make a task from these steps** after preparing both downloads. Choose the form of
+your **Original world**. The choice changes the instructions and command only.
+
+1. Save both downloads in a new folder. Open a terminal there.
+2. Copy your original world folder into it as `source`, so `source/world.json` exists.
+   If you used a `.pnworld` package instead, copy that file as `source.pnworld`.
+   Keep the source separate from the downloads and leave any private `oracle.json` out of it.
+3. Run the command shown in the Player. For example, these commands use an Excalidraw
+   folder and a draw.io package respectively. Both source forms work with either app.
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.excalidraw --world ./source --out packs/my-route
+npx practonaut tasks from-session practonaut-session.json practonaut.drawio --world ./source.pnworld --out packs/my-route
+```
+
+You can also pass your original folder or package path directly to `--world`. The Player
+does not read local paths. After reloading a live session, prepare both files again.
 The source world determines the app. A conflicting `--app` is refused. Use `--task <id>` to change the new task id from the
 pack name. The destination must be new. Use only material you can share under CC0, the licence
 of generated worlds. The converter refuses private source worlds. It also refuses mismatched files,
@@ -84,7 +108,7 @@ npx practonaut play my-task/world        # practise it
 npx practonaut mcp --task my-task/world  # or hand it to an agent
 ```
 
-The same works in the Player: **Create → Or: draw start and goal**. Draw in the embedded editor,
+The same works in the Player: **Create → Draw start and goal**. Draw in the embedded editor,
 take the drawing as start, change it, take it as goal, then **Create exercise** and **Open my
 exercise**. Nothing is recorded on this path.
 
@@ -223,8 +247,18 @@ distribute just the `world/` directory. See [isolation and its limits](benchmark
 
 ## 2. By demonstration
 
-The **Create** view guides you through six steps. Exactly one step is open at a time; finished
-steps keep a summary and stay editable.
+To reuse the steps of your own solution, run `npx practonaut setup` once. Open an Excalidraw
+library task and export both files in **Practice**. To continue a saved three-step repair or
+teach the same bounded workflow, start a session with the compatibility switch.
+
+```bash
+npx practonaut play --legacy-repair
+```
+
+Open **Create**. Select **Saved projects** for existing work or follow the six steps below.
+The switch also works with `serve`. It changes the Player view for this host only. It grants no
+extra access, starts no recording and leaves saved projects and the `record` and `compile`
+commands unchanged. Finished steps keep a summary and stay editable.
 
 1. **Plan.** Name the project and the three steps of a process. The before/goal drawing updates
    as you type; the starting scene is prepared from your labels.
@@ -273,9 +307,10 @@ is configured; model output could only ever become a hypothesis, never a rule.
 | Exercises compiled from the Player | `author/` |
 
 Save the project before closing the browser; unsaved drafts do not survive a restart. After a
-restart, open the new link and pick the project under **Saved projects**. Opening re-checks every
-source recording; a missing or changed source blocks restoring and compiling. A damaged entry is
-shown as unavailable while other projects stay usable; removing it is an explicit action.
+restart with `--legacy-repair`, open the new link and pick the project under **Create → Saved
+projects**. Opening re-checks every source recording. A missing or changed source blocks restoring
+and compiling. A damaged entry is shown as unavailable while other projects stay usable. Removing it
+is an explicit action.
 
 ```bash
 practonaut record list

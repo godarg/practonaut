@@ -96,9 +96,9 @@ async function editorFrame(page: Page): Promise<Frame> {
   await frame.waitForFunction(() => !!(window as unknown as { __pnEditor: unknown }).__pnEditor);
   return frame;
 }
-test('Create offers both ways side by side at the top; the object list follows the drawing live', { timeout: 120_000 }, async () => {
+test('Create with --legacy-repair offers both ways side by side at the top; the object list follows the drawing live', { timeout: 120_000 }, async () => {
   const directory = await mkdtemp(join(await realpath(tmpdir()), 'pn-ways-'));
-  const host = await startHost(library, { phase3: true, taskId: 'add-step', seed: 42, localDirectory: directory, tokenDirectory: join(directory, 'credentials') });
+  const host = await startHost(library, { phase3: true, legacyRepair: true, taskId: 'add-step', seed: 42, localDirectory: directory, tokenDirectory: join(directory, 'credentials') });
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' })).newPage();

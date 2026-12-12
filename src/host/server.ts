@@ -9,7 +9,7 @@ import { z } from "zod";
 import { parseJsonEntry } from "../package/json.ts";
 import type { World } from "../world/types.ts";
 import { createPracticeSession, type BrowserCloseDiagnostic, type MirrorDiagnostic, type PracticeSessionOptions } from "./session.ts";
-import { ACTOR_CLIENT, HOST_ROUTES, TOKEN_HEADER, type ControllerFactory, type DemonstrationInfo, type HostErrorCode, type HostEvent, type HostReply, type ModelOnlyNotice, type MutationDeltaReply, type MutationReply, type PracticeController, type RunningHost, type ServeOptions } from "./protocol.ts";
+import { ACTOR_CLIENT, HOST_ROUTES, TOKEN_HEADER, type ControllerFactory, type HostErrorCode, type HostEvent, type HostReply, type ResumeReply, type MutationDeltaReply, type MutationReply, type PracticeController, type RunningHost, type ServeOptions } from "./protocol.ts";
 import { demonstrationWorld, withDemonstration, type DemonstrationControl } from './demonstration.ts';
 import { HOST_LIMITS, RequestBudget } from "./limits.ts";
 import { createTokenFile } from "./token-file.ts";
@@ -17,6 +17,7 @@ import { createAuthorController, AuthorHostError } from './author-controller.ts'
 import { startEditorAssets } from './editor-assets.ts';
 import { AUTHOR_ROUTES } from './author-protocol.ts';
 import type { AuthorController, AuthorFromScenesReply } from './author-protocol.ts';
+import { DEMONSTRATION_ACTION_LIMIT } from '../authoring/from-scenes.ts';
 import { fromScenesBounded } from '../authoring/from-scenes-runner.ts';
 import { ProjectStoreError } from './project-store.ts';
 import { AuthoringError } from '../authoring/index.ts';
@@ -31,6 +32,8 @@ import { CANCELLED, CLOSE_SAFETY_MS, CloseRequested, closeAfterFailure, closeBy,
 import { AdapterInitializationError } from '../adapters/browser/shell.ts';
 
 export interface HostOptions extends ServeOptions { controllerFactory?: ControllerFactory; assetDirectory?: string; requireOffline?: boolean; phase3?: boolean; localDirectory?: string;
+  /** Show the earlier three-step repair flow in Create. This never grants author access. */
+  legacyRepair?: boolean;
   /** Test seam: how the demonstration waits before each step (real timers when absent; the CLI never sets it). */
   demonstrationPause?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   /** Test seam: the tracker of the practice hosts this host starts for the author. */
@@ -311,7 +314,12 @@ export async function startHost(world: World, options: HostOptions = {}): Promis
   // Under a check limit (`--checks`, PADR-0040) it would spend the attempt's changes and checks: none.
   let demonstration: DemonstrationControl | undefined;
   if (options.demonstration && options.checks === undefined && demonstrationWorld(world)) ({ controller, demonstration } = withDemonstration(controller, world, options.demonstrationPause ? { pause: options.demonstrationPause } : {}));
-  const playerInfo = (): { modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo } => ({
+  // Only the Player needs this hint. The CLI still verifies the actual source and both files.
+  const sourceSupported = !options.singleTask && world.schema === 'practonaut.world/2' &&
+    world.rights.license === 'CC0-1.0' && (world.app.adapterId === 'excalidraw' || world.app.adapterId === 'drawio');
+  const playerInfo = (): Pick<ResumeReply, 'sourceActionLimit' | 'legacyRepair' | 'modelOnly' | 'demonstration'> => ({
+    ...(sourceSupported ? { sourceActionLimit: DEMONSTRATION_ACTION_LIMIT } : {}),
+    ...(options.phase3 && options.legacyRepair === true ? { legacyRepair: true } : {}),
     ...(options.modelOnly && options.mirror === 'off' ? { modelOnly: structuredClone(options.modelOnly) } : {}),
     ...(demonstration ? { demonstration: { tasks: demonstration.tasks(), status: demonstration.status() } } : {}),
   });

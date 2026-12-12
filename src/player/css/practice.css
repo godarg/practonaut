@@ -305,5 +305,13 @@ body[data-workspace="editor"] .practice-tray { display: none; }
 }
 
 @supports not (backdrop-filter: blur(1px)) { .canvas__coach { background: var(--pn-color-surface); } }
+.export-command {
+  display: block; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+  padding: var(--pn-space-3); border-radius: var(--pn-radius-sm);
+  background: var(--pn-color-fill); color: var(--pn-color-text);
+  font: var(--pn-text-footnote) / var(--pn-leading-footnote) var(--pn-font-mono);
+}
+.export-command > span { display: inline-block; max-width: 100%; font-variant-ligatures: none; }
+.export-actions, .export-reuse { margin-top: var(--pn-space-3); }
 .export-actions { display: flex; flex-wrap: wrap; gap: var(--pn-space-2); }
 .export-status { font-size: var(--pn-text-footnote); line-height: var(--pn-leading-footnote); color: var(--pn-color-text-secondary); }

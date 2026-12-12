@@ -27,6 +27,13 @@ test('serve defaults: bundled world, seed 42, mirror auto, browser opens', () =>
   for (const bad of [['a', 'b'], ['--mirror', 'sometimes'], ['--no-open', '--no-open'], ['--player', 'headless'], ['--seed', 'x']]) assert.throws(() => parseServeArguments(bad), (error: unknown) => error instanceof RuntimeError && error.code === 'usage', bad.join(' '));
 });
 
+test('repair authoring requires one explicit switch', () => {
+  assert.deepEqual(parseServeArguments(['--legacy-repair']), { ...parseServeArguments([]), legacyRepair: true });
+  for (const args of [['--legacy-repair', '--legacy-repair'], ['--legacy-repair=false']]) {
+    assert.throws(() => parseServeArguments(args), (e: unknown) => e instanceof RuntimeError && e.code === 'usage');
+  }
+});
+
 test('mirror auto falls back to model-only without Chromium or when it does not start; required refuses with a named error; off never probes', async () => {
   const probes = (installed: boolean, starts: StartResult | 'never') => ({ installed: async () => installed, starts: async (): Promise<StartResult> => { if (starts === 'never') throw new Error('must not start'); return starts; } });
   assert.deepEqual(await resolveMirror('auto', probes(true, { ok: true, sandbox: true })), { mode: 'required', fallback: false, sandbox: true, app: 'excalidraw' });

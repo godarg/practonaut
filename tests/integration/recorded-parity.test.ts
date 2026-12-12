@@ -16,7 +16,7 @@ import { checkInProcess } from "../../src/cli/runtime.ts";
 import { assertOracle } from "../e2e/harness.ts";
 
 test("guided native author path compiles the exact opened package then Player/MCP export reaches independent checker", { timeout: 180_000 }, async () => {
-  const s = await startPlayer({ width: 1280 });
+  const s = await startPlayer({ legacyRepair: true, width: 1280 });
   let childOrigin = "", childToken = ""; let compiled: AuthorCompileReply | undefined;
   let sdk: Awaited<ReturnType<typeof sdkClient>> | undefined;
   // Admit only the child origin from our authenticated launch response before its popup navigates.

@@ -82,7 +82,8 @@ test('Create, second way: draw start and goal in the real editor, get a checked 
     await page.goto(host.url); await page.getByTestId('phase3').waitFor();
     await page.getByTestId('phase3-status').filter({ hasText: /ready|bereit/ }).waitFor({ timeout: 20_000 });
     await page.getByTestId('language-en').click(); await page.getByTestId('mode-author').click();
-    await page.getByTestId('create-way-draw').click(); await page.getByTestId('two-scenes').waitFor();
+    await page.getByTestId('two-scenes').waitFor();
+    assert.equal(await page.getByTestId('create-way-record').count(), 0);
     await page.getByTestId('two-scenes-blank').click();
     const frame = await editor(page);
     await page.getByTestId('real-editor').scrollIntoViewIfNeeded();
@@ -137,7 +138,8 @@ test('Create, draw way: an empty drawing cannot be taken as start, and nothing s
     await page.goto(host.url); await page.getByTestId('phase3').waitFor();
     await page.getByTestId('phase3-status').filter({ hasText: /ready|bereit/ }).waitFor({ timeout: 20_000 });
     await page.getByTestId('language-en').click(); await page.getByTestId('mode-author').click();
-    await page.getByTestId('create-way-draw').click(); await page.getByTestId('two-scenes').waitFor();
+    await page.getByTestId('two-scenes').waitFor();
+    assert.equal(await page.getByTestId('create-way-record').count(), 0);
     // N2: the draw way records nothing, so no line on the page mentions recording.
     const recordingWords = /record|Recording/;
     const notes = async (): Promise<string> => `${await page.locator('.engine-note').innerText()}\n${await page.getByTestId('phase3-status').innerText()}`;

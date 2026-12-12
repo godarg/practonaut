@@ -29,6 +29,12 @@ PADR-0016 replaces the earlier memory-only browser lifetime with tab-and-origin-
 URL parameter, `localStorage`, CORS header or external asset is used. Browser restore can
 persist sessionStorage; this is not a RAM-only secrecy claim. A different loopback port,
 including the isolated editor, has no access. Closing the host invalidates this credential.
+If a reload loses the connection or the host is temporarily unavailable during the resume
+request, keep the tab open. Check that the original Practonaut process is still running
+and choose **Reconnect**. This repeats only the
+read-only checks for the same session. Workspaces stay closed until the checks succeed.
+An invalid credential or another session ID clears access in this tab. The one-time start
+code is never replayed. A recording never restarts automatically.
 Browser extensions and same-user instrumentation of the user's own browser can read the page;
 this is no secrecy claim against the local user's software.
 
@@ -355,7 +361,11 @@ committed envelopes, and it does not authorize automatic deletion of crash resid
 
 Player native/session export buttons use one current hash-bound envelope and are ordinary browser
 downloads: the host returns the pair, the browser saves the files where the user's browser saves
-downloads. A matching native/session pair survives host restart and can be checked with
+downloads. Before enabling either download, the Player checks both byte hashes and compares
+the pair's revision, state hash, world, seed, task and native digest with the current export.
+It also compares every active action, parameter and step hash with the current log. Two paths
+to the same end state cannot substitute for one another. The original file contents are
+preserved. A matching native/session pair survives host restart and can be checked with
 `check <native> --world <world> --pair <session>`. This verifies exact bytes, context, end state
 and the independent session-history interpretation, without actor or execution-origin attestation.
 Downloaded copies are the user's files and responsibility.

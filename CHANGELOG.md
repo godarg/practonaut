@@ -15,6 +15,12 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- The Player shows how to turn your own steps in Practice or the Excalidraw editor
+  into a task. It offers commands for bundled exercises and local CC0 world/2
+  folders or packages. See the [authoring guide](docs/authoring-guide.md).
+- After a temporary connection failure during reload, you can retry in the same
+  tab without repeating your last action.
+
 - `tasks from-session` checks a practice export from Excalidraw or draw.io against
   the original task and saves a new task pack with the demonstrated route.
 - `tasks from-scenes` now writes the reference with owner-only permissions on POSIX.
@@ -126,6 +132,9 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
+- **Create** opens the two-drawing workflow. For an earlier three-step repair
+  or a saved repair project, start `practonaut play --legacy-repair`.
+
 - `compare --verify` re-verifies its two reports at once instead of one after the other, so it takes
   about one report's re-verification; a refusal still names the baseline's failure before the
   candidate's.
@@ -149,6 +158,10 @@ All notable changes are recorded here. The format follows
 - A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
   with its paired results and a `gate` reason. Exit codes stay the same. For automated
   checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.
+- The Player refuses a download that belongs to a different revision or sequence
+  of steps, even when both drawings look the same.
+- Keyboard focus returns to a visible control after closing a practice dialog.
+  The draw.io toolbar includes the visible labels in its accessible names.
 - On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
   and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
   when the client's environment names only the client's folder on `PATH`. Before, a preset whose

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import {lstatSync} from 'node:fs';
 import {closeBrowser,bounded} from '../../src/adapters/browser/bounded.ts';
 
@@ -75,14 +76,14 @@ export interface PlayerSession {
 /** Host with the editor and the create flow (phase3), Chromium with reduced motion, offline. Like
  * `npx practonaut`, the bundled example offers its demonstration, and a model-only session says why;
  * another `world` (a task with limits) has no demonstration. */
-export interface PlayerOptions { width?: number; height?: number; theme?: Theme; browser?: Browser;phase3?:boolean;mirror?:'required'|'off'; modelOnly?: ModelOnlyNotice; world?: World; taskId?: string; checks?: number;
+export interface PlayerOptions { width?: number; height?: number; theme?: Theme; browser?: Browser;legacyRepair?:boolean;phase3?:boolean;mirror?:'required'|'off'; modelOnly?: ModelOnlyNotice; world?: World; taskId?: string; checks?: number;
   /** The mirror the host starts instead of the registry's (the draw.io states' stand-in or seamed runtime). */
   mirrorFactory?: MirrorFactory }
 export async function startPlayer(options: PlayerOptions = {}): Promise<PlayerSession> {
   const directory = await mkdtemp(join(await realpath(tmpdir()), "pn-design-"));
   const world = options.world ?? validateWorld(JSON.parse(readFileSync("examples/worlds/flow-diagram/world.json", "utf8")));
   const gate = demonstrationGate(), mirror = options.mirror ?? 'required';
-  const host = await startHost(world, { phase3: options.phase3??true,mirror,taskId: options.taskId ?? "T3", seed: 42, localDirectory: directory, tokenDirectory: join(directory, "credentials"), requireOffline: process.env.PN_REQUIRE_OFFLINE === "1",
+  const host = await startHost(world, { phase3: options.phase3??true,legacyRepair: options.legacyRepair===true,mirror,taskId: options.taskId ?? "T3", seed: 42, localDirectory: directory, tokenDirectory: join(directory, "credentials"), requireOffline: process.env.PN_REQUIRE_OFFLINE === "1",
     demonstration: true, demonstrationPause: gate.pause, ...(mirror === 'off' ? { modelOnly: options.modelOnly ?? MISSING_CHROMIUM } : {}), ...(options.checks !== undefined ? { checks: options.checks } : {}),
     ...(options.mirrorFactory ? { controllerFactory: (value: World, serve?: object) => createPracticeController(value, (serve ?? {}) as PracticeSessionOptions, options.mirrorFactory!) } : {}) });
   const browser = options.browser ?? await chromium.launch({ headless: true });
@@ -405,6 +406,22 @@ export interface StateDef {
   /** Enter the state from any other state of the same session. */
   enter(s: PlayerSession): Promise<void>;
 }
+
+/** Reload a real tab and interrupt just its first read, before any workspaces appear. */
+export const RESUME_INTERRUPTED = {
+  id: "resume-interrupted", label: "Connection interrupted, ready to reconnect", workspace: "shell",
+  async enter({ page }: Pick<PlayerSession, "page">) {
+    await page.route("**/api/resume", route => route.abort("connectionreset"), { times: 1 });
+    await page.reload();
+    const retry = page.getByTestId("resume-retry");
+    await retry.waitFor();
+    await retry.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator(":focus").getAttribute("data-testid"), "resume-retry");
+    assert.equal(await page.getByTestId("board").count(), 0);
+  },
+} satisfies StateDef;
 
 export const PLAYER_STATES: StateDef[] = [
   { id: "practice-initial", label: "Practice, initial", workspace: "board", async enter(s) { await practiceBaseline(s); } },
@@ -758,7 +775,39 @@ function createState(index: number): StateDef {
   } };
 }
 
-/** Plan empty is reachable in every session; it belongs to the workspace states. */
+/** Start each set on the Excalidraw connect task. These are Player controls, so no
+ * draw.io installation is necessary to audit both forms of the source picker. */
+export function exportGuideStates(local: boolean): StateDef[] {
+  const sources = local ? ['folder', 'file'] : ['library'];
+  return sources.map(source => ({
+    id: 'practice-reuse-' + source, label: 'Make a task from these steps, ' + source,
+    workspace: 'board', view: local ? '[data-testid=export-reuse-own]' : '[data-testid=export-reuse]',
+    async enter(s) {
+      await practiceBaseline(s);
+      await act(s, { name: 'rename_step', params: { id: 'a', label: 'Review' } });
+      await s.page.locator('[data-step-id="a"]').getByText('Review', { exact: true }).waitFor();
+      await s.page.getByTestId('export-prepare').click();
+      await s.page.getByTestId('export-ready').waitFor();
+      const guide = s.page.getByTestId(local ? 'export-reuse-own' : 'export-reuse');
+      await guide.locator('summary').press('Enter');
+      if (local) await guide.getByRole('combobox').selectOption(source);
+      await guide.getByTestId('select-task-command').waitFor();
+      const option = local ? ' --world ./source' + (source === 'file' ? '.pnworld' : '') : '';
+      assert.equal(await guide.locator('code').textContent(),
+        'practonaut tasks from-session practonaut-session.json practonaut.excalidraw' + option + ' --out packs/my-route');
+    },
+  }));
+}
+
+export const CREATE_DEFAULT: StateDef = {
+  id: 'create-draw', label: 'Create from two drawings, with help for exported tasks and older projects', workspace: 'author',
+  async enter(s) {
+    await mode(s.page, 'author');
+    await s.page.getByTestId('two-scenes-blank').waitFor();
+  },
+};
+
+/** The guided repair states require a session started with legacyRepair. */
 PLAYER_STATES.push(createState(0));
 /** Create states that change the author project; run them after the others, in this order. */
 export const CREATE_PROGRESS_STATES: StateDef[] = CREATE_STEPS.slice(1).map((_, i) => createState(i + 1));
@@ -1107,7 +1156,7 @@ export async function fontFailureState(browser:Browser,definition:FontFailureSta
  const deadline=(release:()=>void,ms:number):ReturnType<typeof setTimeout>=>{const timer=setTimeout(release,ms);timers.add(timer);return timer;};
  try{
   const world=validateWorld(JSON.parse(readFileSync('examples/worlds/flow-diagram/world.json','utf8')));
-  host=await startHost(world,{phase3:true,mirror:'required',taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials'),requireOffline:process.env.PN_REQUIRE_OFFLINE==='1'});
+  host=await startHost(world,{phase3:true,legacyRepair:true,mirror:'required',taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials'),requireOffline:process.env.PN_REQUIRE_OFFLINE==='1'});
   context=await browser.newContext({viewport,colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});
   const page=await context.newPage(),cdp=await context.newCDPSession(page),allowed=new Set([host.origin]);
   const cold=definition.workspace==='board',failedGeneration=cold?1:2,retryGeneration=failedGeneration+1;
