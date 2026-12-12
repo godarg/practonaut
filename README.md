@@ -6,7 +6,7 @@ goal conditions the agent missed. Try a reference solution without a model accou
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-dark.png">
-  <img alt="After five actions the scripted agent has turned Start and Done into ellipses, filled Done green and connected Start to Work." src="docs/assets/player-light.png">
+  <img alt="The scripted agent styled Start as an ellipse, enlarged Work, moved Done, styled Done as a green ellipse and connected Start to Work." src="docs/assets/player-light.png">
 </picture>
 
 Each task starts with a diagram and a goal. Connect your agent over MCP or try it yourself
