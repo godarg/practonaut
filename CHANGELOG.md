@@ -71,9 +71,10 @@ All notable changes are recorded here. The format follows
     own font on a light ground in both themes, with no dark-mode filter; the note under the pair says
     how the target schematic differs. A report or compare page that names draw.io, and a draw.io
     session's Player under "Rules and origins", carry the interim trademark notice once, EN and DE.
-  - Committed evidence in `docs/benchmarks/drawio/`: the three-run summary, both libraries benched by
-    the oracle with `--mirror required`, and their comparison (48 of 48 identities paired, no
-    difference); `tools/drawio-evidence.ts` rebuilds it on a clean release commit and refuses a summary
+  - [Historical measurements](docs/benchmarks/drawio/README.md) on `43e7416` cover three conformance
+    runs and both libraries with the oracle and `--mirror required`. All 48 task identities paired
+    with identical outcomes on that build. The release requires fresh measurements.
+    `tools/drawio-evidence.ts` rebuilds them on a clean release commit and refuses a summary
     (schema `practonaut.drawio-conformance/2`, with the Chromium version and the observed sandbox) made
     on another commit, from a dirty checkout or over fewer sequences than planned.
 - A workflow check in `npm run check` (`tools/check-workflows.ts`): every cache and upload path and

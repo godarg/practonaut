@@ -8,12 +8,12 @@ practise it, and get an independent, reproducible score — one `npx` command, n
   <img alt="The Practonaut Player while an agent works on the task 'Turn a list into a styled flow': the task, and a board where 'Open' and 'Close' are already ellipses, 'Close' is filled green and one arrow is drawn" src="docs/assets/player-light.png">
 </picture>
 
-Practonaut turns a real application — today [Excalidraw](https://github.com/excalidraw/excalidraw) —
-into a practice environment. A task is a start drawing plus a goal. You, or an agent over MCP, change
-the diagram one action at a time; each action is applied to a real, pinned Excalidraw engine and read
-back before it counts. When the attempt ends, a separate checker decides whether the goal is met. People
-and agents work on the same session at the same time, so you can watch an agent in your browser: the
-history marks each change as yours or as the agent's (*Agent · claude-code*).
+A task gives you a starting diagram and a goal. You can edit the diagram one action at a time
+or connect an agent over MCP. With the real app connected, Practonaut reads back each change
+before it counts. A separate checker decides whether the final diagram meets the goal.
+You can follow the agent in your browser and see who made each change in the session history.
+Start with [Excalidraw](https://github.com/excalidraw/excalidraw) below. This development build
+also lets you [try the same tasks on draw.io](docs/getting-started.md#drawio-optional-opt-in).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-check-dark.png">
@@ -175,11 +175,13 @@ headroom on Practonaut's own actions in 0.2.0 ([gate reports](docs/benchmarks/ch
 A family becomes a challenge tier only after it passes a preregistered ladder gate.
 
 16 tasks for Excalidraw 0.18.1, each in English and German with three label variants, a reference
-solution and near misses. List them with `npx practonaut tasks list`; open one with
-`npx practonaut play <task>`; address them as `excalidraw/<task>` in `mcp` and `bench`. The same
-16 tasks run on draw.io as `drawio/<task>` (`tasks list drawio/all`, `bench --tasks drawio/all`) after
-`npx practonaut setup --app drawio`; every instance pairs with its Excalidraw twin in `compare`
-([draw.io evidence](docs/benchmarks/drawio/README.md)).
+solution and near misses. List them with `npx practonaut tasks list`. Open one with
+`npx practonaut play <task>` or use `excalidraw/<task>` in `mcp` and `bench`.
+
+The [development build with the draw.io adapter](docs/getting-started.md#drawio-optional-opt-in)
+includes the same 16 tasks under `drawio/<task>`. You can list them with `tasks list drawio/all`
+before downloading the app. Use matching tasks, seeds and repeats to pair the two libraries in
+`compare`. See the [earlier comparison on commit `43e7416`](docs/benchmarks/drawio/README.md).
 
 | Task | Level | Reference actions | Goal |
 |---|---|---|---|
@@ -218,11 +220,11 @@ reference solution, the near misses and held-out checker data never reach it ove
 
 ## Limits
 
-- **Two applications.** Excalidraw 0.18.1 is bundled. Practonaut also works with draw.io 32.4.1 for
-  worlds that name it, after an explicit `npx practonaut setup --app drawio` (one 48.4 MB download of
-  the unmodified release, checked against its SHA-256; [the draw.io adapter](docs/adapters/drawio.md)).
-  draw.io is a registered trademark; Practonaut is not affiliated with, endorsed or sponsored by
-  draw.io Ltd or draw.io AG. The task library and its scores so far are Excalidraw's.
+- **Two applications in this build.** Practonaut bundles Excalidraw 0.18.1 and uses it for the
+  editor and recording. The [draw.io adapter](docs/adapters/drawio.md) supports the Practice
+  board. Its real mirror needs a separate download of draw.io 32.4.1 (48.4 MB, SHA-256 checked).
+  draw.io is a registered trademark. Practonaut is not affiliated with, endorsed or sponsored by
+  draw.io Ltd or draw.io AG.
 - **Semantic actions, not pixels.** Agents act through Practonaut's actions (add a step, connect,
   rename, …), not by clicking a screen. This measures whether an agent can reach a goal in the app's
   model, not whether it can operate the GUI.

@@ -1,18 +1,20 @@
-# draw.io acceptance evidence
+# Historical draw.io measurements on `43e7416`
 
-The measured acceptance of draw.io as Practonaut's second application
-([PADR-0049](../../adr/0049-drawio-adapter.md) decisions 8.4, 8.6 and 8.9; [adapter page](../../adapters/drawio.md)).
-draw.io is a registered trademark; Practonaut is not affiliated with, endorsed or sponsored by draw.io Ltd
-or draw.io AG. Nothing here is part of the draw.io release; the release is downloaded on request and
-never redistributed.
+These measurements document one development build (`0.3.0-dev.0`) on macOS. The results apply
+only to the commit below. Formal acceptance requires separate platform checks, and the
+[release procedure](../../release.md#3-cutting-a-release) repeats the measurements.
+See [PADR-0049](../../adr/0049-drawio-adapter.md) decisions 8.4–8.9 and the
+[adapter page](../../adapters/drawio.md).
+
+draw.io is a registered trademark. Practonaut is not affiliated with, endorsed or sponsored by
+draw.io Ltd or draw.io AG. The application is downloaded on request and never redistributed.
 
 These files were made on commit `43e7416` of the `feat/drawio-adapter` branch, from a clean checkout,
 on one machine (macOS 27, Apple M4, Node 22.22.3, Playwright 1.64.0, Chromium 156.0.8078.4), with
 draw.io 32.4.1 (`draw.war`, SHA-256 `b83663313ccdecef6581476a7eaa96750bccf1bfdc3768981eb5d95e94be7820`).
-`tools/drawio-evidence.ts` wrote them, and it checks that the summary was made on that same commit,
-from a clean checkout, over every planned sequence, and that the commit and every file outside this
-folder were the same after its benches and the compare as before them. Before a release they are made again on the
-release commit ([release](../../release.md) step 2).
+`tools/drawio-evidence.ts` wrote the reports and comparison. It checked the commit, the clean
+checkout and the planned sequence count before running the benchmarks. It then checked that
+the commit and files outside this directory were unchanged.
 
 | File | What it is |
 |---|---|
@@ -53,12 +55,18 @@ and on the application's native export (read as the host's own export), all 48 p
 folders. `compare` pairs them by task identity: 48 of 48 identities paired, equal run counts, no
 different outcome (0 only on the baseline, 0 only on the candidate; exact McNemar p = 1.000).
 
-Re-check: `npx practonaut report docs/benchmarks/drawio/drawio-oracle/report.json --verify` and
-`npx practonaut compare docs/benchmarks/drawio/excalidraw-oracle/report.json docs/benchmarks/drawio/drawio-oracle/report.json --verify`
-(no browser and no draw.io runtime needed: the checker reads the stored exports).
+## Recheck the stored results
 
-## Not yet measured
+After [building this checkout](../../release.md#5-try-a-development-build), run the following
+from the repository root. The checker reads the saved exports without starting a browser or
+downloading draw.io. Rechecking these files cannot establish how a newer adapter behaves.
 
-The macOS and Windows runs of the layer in CI-hosted runners (`.github/workflows/drawio-conformance.yml`,
-by hand) and the Linux run in CI are not part of these files; until a platform has a recorded summary,
-`doctor --adapter` says the draw.io mirror is not yet verified there.
+```bash
+node dist/cli/main.js report docs/benchmarks/drawio/drawio-oracle/report.json --verify
+node dist/cli/main.js compare docs/benchmarks/drawio/excalidraw-oracle/report.json docs/benchmarks/drawio/drawio-oracle/report.json --verify
+```
+
+## Platform coverage
+
+These files cover one local macOS machine. For platform verification, see the
+[CI and manual conformance runs](../../testing.md) and `doctor --adapter`.

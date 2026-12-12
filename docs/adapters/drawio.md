@@ -1,6 +1,6 @@
 # draw.io adapter
 
-Practonaut works with draw.io as its second application ([PADR-0049](../adr/0049-drawio-adapter.md)).
+This development build works with draw.io as its second application ([PADR-0049](../adr/0049-drawio-adapter.md)).
 draw.io is a registered trademark; Practonaut is not affiliated with, endorsed or sponsored by
 draw.io Ltd or draw.io AG.
 
@@ -11,10 +11,13 @@ export. Nothing changes for a user who never asks for draw.io.
 
 ## Setup
 
-draw.io is not part of the npm package. It is downloaded only when you ask for it:
+The [development package](../release.md#5-try-a-development-build) includes the adapter and the
+draw.io task library. Only an explicit setup downloads the application. From the
+installation directory, check the library first and then install the runtime.
 
 ```sh
-practonaut setup --app drawio
+./node_modules/.bin/practonaut tasks list drawio/all
+./node_modules/.bin/practonaut setup --app drawio
 ```
 
 This first does what plain `practonaut setup` does (Chromium for the mirror), checks that Chromium
@@ -24,9 +27,8 @@ byte is fetched: `draw.war` of draw.io v32.4.1 from
 SHA-256 `b83663313ccdecef6581476a7eaa96750bccf1bfdc3768981eb5d95e94be7820`. Only a complete file of
 exactly that size and hash is kept; a mismatch names both sizes and both hashes and keeps nothing.
 
-- **Offline or behind a proxy:** fetch `draw.war` by other means and run
-  `practonaut setup --app drawio --from <file>`. It is checked the same way and copied into place; a
-  file that is not the pinned release is refused with both sizes and both SHA-256 values.
+- **Offline or behind a proxy** — With Chromium already installed, supply a local copy of
+  `draw.war` by adding `--from <file>` to the setup command. The same size and SHA-256 checks apply.
 - **Where it is kept:** `<PRACTONAUT_HOME>/apps/drawio/32.4.1/draw.war`, in private directories.
   Removing it is deleting that folder.
 - **Limits of the download:** at most 5 redirects, every hop `https:`; headers within 30 s, no stall
@@ -160,8 +162,8 @@ the library this Practonaut ships for the stored world's application and binds i
 library's oracle file. The challenge generator writes any family for draw.io with `--app drawio`
 (`node tools/challenge.ts generate <family> --set dev --app drawio --out <dir>`).
 
-The acceptance evidence — the three-run summary, both libraries benched by the oracle with the real
-mirrors, and their comparison — is in [docs/benchmarks/drawio](../benchmarks/drawio/README.md).
+The [measurements on commit `43e7416`](../benchmarks/drawio/README.md) include three runs and
+a comparison of both libraries using the real mirrors. Each release needs fresh measurements.
 
 ## In the Player and the CLI
 
@@ -183,6 +185,7 @@ unmodified release on the user's request and never redistributes it: not in the 
 
 ## Platform status
 
-The conformance layer (`npm run test:drawio`) runs on Linux in CI on every run; on macOS and Windows
-by hand (`.github/workflows/drawio-conformance.yml`). Until a macOS and a Windows conformance summary
-are recorded, `doctor --adapter` says the draw.io mirror is not yet verified on those platforms.
+Linux CI runs the conformance layer (`npm run test:drawio`). After the workflow lands on the
+default branch, a maintainer starts `.github/workflows/drawio-conformance.yml` for macOS and
+Windows. Check `doctor --adapter` for the verification status of your platform. A successful
+local start alone establishes only that Chromium can start with its sandbox on your machine.
