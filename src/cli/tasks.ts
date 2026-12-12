@@ -1,6 +1,12 @@
-import { lstat, mkdir, open, realpath, rename, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, realpath, rename, rmdir, stat, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import type { FromScenesResult } from '../authoring/from-scenes.ts';
+import { AuthoringError } from '../authoring/project.ts';
+import { fromSessionBounded } from './from-session-runner.ts';
+import { HOST_LIMITS } from '../host/limits.ts';
+import { MAX_ORACLE_BYTES, ownBenchWorld, parseOracleBytes, readRegularFile, taskPackWorld } from '../bench/world.ts';
 import { fromScenesBounded } from '../authoring/from-scenes-runner.ts';
 import { checkEntryName } from '../package/paths.ts';
 import { LIMITS, PackageError } from '../package/index.ts';
@@ -70,12 +76,23 @@ async function outputDirectories(out: string): Promise<{ root: string; world: st
   if (!(await lstat(world)).isDirectory()) throw new RuntimeError('usage', cliText('writeFailed', { path: safeText(displayPath(world)), code: 'ENOTDIR' }));
   return { root, world };
 }
-async function writeOutput(path: string, text: string, force: boolean): Promise<void> {
-  const temporary = `${path}.tmp-${process.pid}`;
-  if (await refuseLink(path) && !force) throw new RuntimeError('usage', cliText('tasksOutputExists', { path: safeText(displayPath(path)) }));
-  // `wx` is O_CREAT|O_EXCL: it never opens an existing file or link; rename replaces the entry itself.
-  try { await writeFile(temporary, text, { flag: 'wx', mode: 0o644 }); await rename(temporary, path); }
-  catch (error) { await unlink(temporary).catch(() => {}); throw error; }
+/** Check both names before writing either one. With --force, replace files by rename so
+ * old permissions and hard links never carry over to the new reference. */
+async function checkSceneTarget(path: string, force: boolean): Promise<void> {
+  if (!await refuseLink(path)) return;
+  if (!force) throw new RuntimeError('usage', cliText('tasksOutputExists', { path: safeText(displayPath(path)) }));
+  if (!(await lstat(path)).isFile()) throw new RuntimeError('usage', cliText('regularFile', { path: safeText(displayPath(path)) }));
+}
+
+async function writeSceneFile(path: string, text: string, mode: number, force: boolean): Promise<void> {
+  const target = force ? `${path}.tmp-${randomUUID()}` : path;
+  // Exclusive creation comes before cleanup. On a collision the file belongs to someone else.
+  const handle = await open(target, 'wx', mode);
+  try {
+    try { await handle.writeFile(text); }
+    finally { await handle.close(); }
+    if (force) await rename(target, path);
+  } catch (error) { await unlink(target).catch(() => {}); throw error; }
 }
 
 /** The prefix a library's tasks are named with in commands: none for Excalidraw's, `drawio/` for draw.io's. */
@@ -124,17 +141,25 @@ async function initPack(args: string[]): Promise<number> {
   const source = join(LIBRARY_ROOT, 'sources', 'connect');
   const result = await fromScenesBounded(await readScene(join(source, 'start.excalidraw')),
     await readScene(join(source, 'goal.excalidraw')), { worldId: name, taskId: name });
-  const root = join('packs', name), world = join(root, 'world'), oracle = join(root, 'oracle.json');
+  return writePack(join('packs', name), result, args.includes('--json'), true);
+}
+
+/** Only a fresh directory can contain a complete new pack. Never replace another sidecar. */
+async function writePack(root: string, result: FromScenesResult, json: boolean, starter: boolean): Promise<number> {
+  const name = basename(root), parent = dirname(root), world = join(root, 'world'), oracle = join(root, 'oracle.json');
+  const publicFile = Buffer.from(JSON.stringify(result.world, null, 2) + '\n');
+  const privateFile = Buffer.from(JSON.stringify(result.oracle, null, 2) + '\n');
+  if (privateFile.length > MAX_ORACLE_BYTES) throw new RuntimeError('session_too_long', cliText('tasksSessionLimit'));
+  parseOracleBytes(privateFile, oracle);
+  await taskPackWorld(world, BigInt(publicFile.length), async () => publicFile);
   try {
-    await mkdir('packs', { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EEXIST') throw error;
-    });
-    if (!(await lstat('packs')).isDirectory()) throw new RuntimeError('usage', cliText('tasksInitParent'));
+    await mkdir(parent, { recursive: true, mode: 0o700 });
+    if (!(await lstat(parent)).isDirectory()) throw new RuntimeError('usage', cliText(starter ? 'tasksInitParent' : 'tasksSessionParent'));
     await mkdir(root, { mode: 0o700 });
   } catch (error) {
     if (error instanceof RuntimeError) throw error;
     if ((error as NodeJS.ErrnoException).code === 'EEXIST')
-      throw new RuntimeError('usage', cliText('tasksInitExists', { name }));
+      throw new RuntimeError('usage', starter ? cliText('tasksInitExists', { name }) : cliText('tasksSessionExists', { path: safeText(displayPath(root)) }));
     throw new RuntimeError('usage', cliText('writeFailed', { path: displayPath(root), code: (error as NodeJS.ErrnoException).code ?? 'error' }));
   }
   // Remove only entries created here, never a pre-existing directory or its contents.
@@ -143,10 +168,10 @@ async function initPack(args: string[]): Promise<number> {
   try {
     await mkdir(world);
     madeWorld = true;
-    for (const [file, value] of [[join(world, 'world.json'), result.world], [oracle, result.oracle]] as const) {
+    for (const [file, value] of [[join(world, 'world.json'), publicFile], [oracle, privateFile]] as const) {
       const handle = await open(file, 'wx', 0o600);
       created.push(file);
-      try { await handle.writeFile(JSON.stringify(value, null, 2) + '\n'); }
+      try { await handle.writeFile(value); }
       finally { await handle.close(); }
     }
   } catch (error) {
@@ -156,14 +181,66 @@ async function initPack(args: string[]): Promise<number> {
     throw new RuntimeError('usage', cliText('writeFailed', { path: displayPath(root), code: (error as NodeJS.ErrnoException).code ?? 'error' }));
   }
   const nearMisses = result.oracle.nearMisses.length, oracleActions = result.oracle.steps.length;
-  if (args.includes('--json')) {
+  if (json) {
     process.stdout.write(safeJson({ ok: true, pack: name, world: displayPath(world), oracle: displayPath(oracle),
       summary: { ...result.summary, oracleActions, nearMisses } }) + '\n');
   } else {
     process.stdout.write(cliText('tasksScenesDone', { ...result.summary, actions: oracleActions, near: nearMisses }));
-    process.stdout.write(cliText('tasksInitNext', { name }));
+    if (starter) process.stdout.write(cliText('tasksInitNext', { name }));
+    else {
+      // Only offer a command for paths we can quote without shell-specific expansion.
+      const path = displayPath(world);
+      const simple = /^[a-zA-Z0-9_./][a-zA-Z0-9_./ -]*$/.test(path) && !path.includes('\n');
+      process.stdout.write(simple
+        ? cliText('tasksSessionNext', { path: path.includes(' ') ? `"${path}"` : path })
+        : cliText('tasksSessionFolder', { path: safeText(path) }));
+    }
   }
   return 0;
+}
+
+async function sessionTask(given: string[]): Promise<number> {
+  const valued = ['--out', '--world', '--task', '--app'];
+  const args = inlineOptionValues(given, valued);
+  const paths: string[] = [], flags = new Map<string, string>();
+  const usage = () => new RuntimeError('usage', cliText('tasksSessionUsage'));
+  for (let i = 0; i < args.length; i++) {
+    const key = args[i]!;
+    if (!key.startsWith('--')) { paths.push(key); continue; }
+    if (flags.has(key)) throw usage();
+    if (key === '--json') { flags.set(key, 'true'); continue; }
+    if (!valued.includes(key)) throw usage();
+    const value = args[++i];
+    if (!value || value.startsWith('--')) throw usage();
+    flags.set(key, value);
+  }
+  const out = flags.get('--out'), source = flags.get('--world');
+  const app = flags.get('--app');
+  if (paths.length !== 2 || !out || (app !== undefined && app !== 'excalidraw' && app !== 'drawio')) throw usage();
+  // Reject navigation components even when normalization would give them a valid basename.
+  if (['.', '..'].includes(basename(out))) throw usage();
+  const root = resolve(out), name = basename(root), id = flags.get('--task') ?? name;
+  if (!TASK_ID.test(name) || !TASK_ID.test(id)) throw usage();
+  try { checkEntryName(name, LIMITS, false); }
+  catch (error) { if (error instanceof PackageError) throw usage(); throw error; }
+  const [manifest, drawing] = await Promise.all(paths.map(file => readRegularFile(file, HOST_LIMITS.replyBytes)));
+  if (!manifest || !drawing) throw new RuntimeError('usage', cliText('tasksSessionFiles'));
+  const world = source ? (await ownBenchWorld(source)).world : loadLibraryOf(app ?? 'excalidraw').world;
+  if (app && app !== world.app.adapterId) throw new RuntimeError('session_world_mismatch', cliText('tasksSessionApp'));
+  let result: FromScenesResult;
+  try { result = await fromSessionBounded(world, manifest, drawing, { worldId: name, taskId: id }); }
+  catch (error) {
+    if (!(error instanceof AuthoringError)) throw error;
+    const message = {
+      ambiguous_labels: 'tasksSessionLabels', session_world_unsupported: 'tasksSessionWorld', session_pair_invalid: 'tasksSessionPair',
+      session_state_mismatch: 'tasksSessionPair', session_unmodeled: 'tasksSessionUnmodeled',
+      session_empty: 'tasksSessionEmpty', start_accepted: 'tasksSessionEmpty', session_too_long: 'tasksSessionLimit',
+      artifact_invalid: 'tasksSessionArtifact', session_replay_mismatch: 'tasksSessionReplay',
+    } as const;
+    if (Object.hasOwn(message, error.code)) throw new RuntimeError(error.code, cliText(message[error.code as keyof typeof message]));
+    throw error;
+  }
+  return writePack(root, result, flags.has('--json'), false);
 }
 
 async function scenes(given: string[]): Promise<number> {
@@ -196,12 +273,16 @@ async function scenes(given: string[]): Promise<number> {
   const { root, world: worldDir } = await outputDirectories(out);
   const force = flags.has('--force');
   // The world directory is an ordinary world source; the oracle stays beside it, never inside.
-  await writeOutput(join(worldDir, 'world.json'), JSON.stringify(result.world, null, 2) + '\n', force);
-  await writeOutput(join(root, 'oracle.json'), JSON.stringify(result.oracle, null, 2) + '\n', force);
+  const publicFile = join(worldDir, 'world.json'), reference = join(root, 'oracle.json');
+  await checkSceneTarget(publicFile, force);
+  await checkSceneTarget(reference, force);
+  await writeSceneFile(publicFile, JSON.stringify(result.world, null, 2) + '\n', 0o644, force);
+  await writeSceneFile(reference, JSON.stringify(result.oracle, null, 2) + '\n', 0o600, force);
   const ignored = [...result.unmodeled.start, ...result.unmodeled.goal];
   if (flags.has('--json')) { process.stdout.write(safeJson({ ok: true, world: displayPath(worldDir), oracle: displayPath(join(root, 'oracle.json')), summary: { ...result.summary, oracleActions: result.oracle.steps.length, nearMisses: result.oracle.nearMisses.length }, unmodeled: ignored }) + '\n'); return 0; }
   process.stdout.write(cliText('tasksScenesDone', { ...result.summary, actions: result.oracle.steps.length, near: result.oracle.nearMisses.length }));
   if (ignored.length) process.stdout.write(cliText('tasksScenesIgnored', { n: ignored.length, kinds: [...new Set(ignored.map(u => u.reason))].join(', ') }));
+  process.stdout.write(cliText('tasksScenesPrivacy'));
   process.stdout.write(cliText('tasksScenesPlay', { path: safeText(displayPath(worldDir)) }));
   return 0;
 }
@@ -225,6 +306,7 @@ export async function commandTasks(args: string[]): Promise<number> {
   }
   if (sub === 'init') return initPack(rest);
   if (sub === 'validate-pack') return commandValidatePack(rest);
+  if (sub === 'from-session') return sessionTask(rest);
   if (sub === 'from-scenes') return scenes(rest);
   throw new RuntimeError('usage', cliText('tasksUsage'));
 }

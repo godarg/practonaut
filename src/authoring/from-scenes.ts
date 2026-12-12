@@ -11,6 +11,9 @@ import { generateVariant, substituteTokens, variantIndex, variantTokens } from '
 import type { ActionName, Arrow, ErrorClass, Frame, GeneratedBy, Localized, Predicate, Scalar, State, StepV2, Task, TaskLimits, Value, World } from '../world/types.ts';
 import { AuthoringError } from './project.ts';
 
+/** Upper bound of the pack sidecar format, including its negative examples. */
+export const DEMONSTRATION_ACTION_LIMIT = 1000;
+
 export interface SceneVariant { id: string; labels: Record<string, string> }
 export interface FromScenesOptions {
   /** Require the goal's left-to-right order of uniquely labelled steps (`lt` on x). */
@@ -425,7 +428,20 @@ export interface FromStatesOptions extends FromScenesOptions {
   /** Pin the place and size of every step the task leaves exactly as it is (its other attributes
    * are pinned by its signature), so "change nothing else" is part of the goal (PADR-0040). */
   pinUnchanged?: boolean;
+  /** A replayed route from an exported practice session. Never use it to generate public text. */
+  demonstration?: OracleStep[];
+  /** A verified session keeps its adapter and structural constraints during verification. */
+  sourceApp?: World['app'];
+  /** Goal clauses (predicate and sentence) appended after from-scenes' own, before anything is
+   * verified (PADR-0047 decision 9.9): a generator's layout clauses and size pin. With them a start
+   * that differs from the goal only in positions is no longer `start_accepted`. */
+  extraClauses?: Array<{ predicate: Predicate; text: Localized }>;
+  /** Near-miss candidates besides those derived from the reference: whole action sequences from the
+   * start, each kept when it fails (see `verifyTask`). */
+  nearMissCandidates?: NearMissCandidate[];
 }
+/** A near-miss candidate a caller supplies: its kind and its whole action sequence. */
+export interface NearMissCandidate { kind: string; steps: OracleStep[] }
 /**
  * The state-based core of from-scenes: a world/2 task from a start and a goal state (world/2 states,
  * as the checker's scene parser produces them), with goal clauses, error classes, a reference
@@ -452,19 +468,52 @@ export function fromStates(startInput: State, goalInput: State, options: FromSta
   const frames = liveFrames(start.state).length > 0 || liveFrames(goalState).length > 0;
   // Uniquely labelled steps present in both scenes whose size differs: the solution resizes them.
   const unique = (state: State) => { const all_ = liveSteps(state), seen = new Map<string, number>(); for (const s of all_) seen.set(s.label, (seen.get(s.label) ?? 0) + 1); return new Map(all_.filter(s => s.label !== '' && seen.get(s.label) === 1).map(s => [s.label, s])); };
-  const before = unique(start.state), resized = new Set([...unique(goalState)].filter(([label, s]) => { const b = before.get(label); return b !== undefined && (b.width !== s.width || b.height !== s.height); }).map(([label]) => label));
+  const before = unique(start.state), after = unique(goalState);
+  // A demonstrated resize uses the exact position and size clause below.
+  const resized = options.demonstration ? new Set<string>() : new Set([...after].filter(([label, s]) => { const b = before.get(label); return b !== undefined && (b.width !== s.width || b.height !== s.height); }).map(([label]) => label));
   const clauses = goalClauses(goalState, frames, { ...options, tolerance }, tokens.of, resized, options.pinUnchanged ? unchangedSteps(start.state, goalState) : []);
+  if (options.demonstration) {
+    // Arrow ends and frame membership are identified by label, never by generated ids.
+    // Two matching names would let the checker accept another destination.
+    for (const arrow of liveArrows(goalState)) {
+      for (const id of [arrow.from, arrow.to]) {
+        if (id === null) continue;
+        const end = goalState.objects[id];
+        if (end?.type !== 'step' || !end.label.trim() || !after.has(end.label))
+          fail('ambiguous_labels', 'give each connected step a unique, non-empty label');
+      }
+    }
+    const names = new Map<string, number>();
+    for (const frame of liveFrames(goalState)) names.set(frame.name, (names.get(frame.name) ?? 0) + 1);
+    for (const step of liveSteps(goalState)) {
+      if (step.groupId !== null && !step.label.trim())
+        fail('ambiguous_labels', 'give each grouped step a unique, non-empty label');
+      if (step.frameId !== null) {
+        const frame = goalState.objects[step.frameId];
+        if (frame?.type !== 'frame' || !frame.name.trim() || names.get(frame.name) !== 1)
+          fail('ambiguous_labels', 'give each occupied frame a unique, non-empty name');
+      }
+      const prior = start.state.objects[step.id];
+      if (prior?.type !== 'step' || prior.deleted || (prior.x === step.x && prior.y === step.y && prior.width === step.width && prior.height === step.height)) continue;
+      if (!step.label.trim() || !after.has(step.label))
+        fail('ambiguous_labels', 'give each moved or resized step a unique, non-empty label');
+      clauses.push({ predicate: pinClause(step.label, step, 0), text: words(
+        `“${step.label}” is at (${step.x}, ${step.y}) and measures ${step.width} × ${step.height} px.`,
+        `„${step.label}“ liegt bei (${step.x}, ${step.y}) und ist ${step.width} × ${step.height} px groß.`) });
+    }
+  }
+  for (const clause of options.extraClauses ?? []) clauses.push(structuredClone(clause));
   const goalPredicate = all(...clauses.map(c => c.predicate));
   const tokenize = (state: State): State => {
     const out = structuredClone(state);
     for (const o of Object.values(out.objects)) { if (o.type === 'step') o.label = tokens.of(o.label); if (o.type === 'frame') o.name = tokens.of(o.name); }
     return out;
   };
-  const planned = plan(start.state, goalState);
+  const planned = options.demonstration ? { steps: options.demonstration } : plan(start.state, goalState);
   if ('problem' in planned) return fail('oracle_unavailable', planned.problem);
   const oracleSteps = planned.steps.map(step => ({ name: step.name, params: Object.fromEntries(Object.entries(step.params).map(([key, value]) => [key, (key === 'label' || key === 'name') && typeof value === 'string' ? tokens.of(value) : value])) }));
   if (!oracleSteps.length) fail('scenes_identical', 'start and goal scene describe the same semantic state');
-  const sentences = describePlan(oracleSteps, start.state, goalState, tokens.of, options.layout === 'relative' || options.align === true);
+  const sentences = options.demonstration ? [] : describePlan(oracleSteps, start.state, goalState, tokens.of, options.layout === 'relative' || options.align === true || (options.extraClauses?.length ?? 0) > 0);
   const counts = { steps: liveSteps(goalState).length, arrows: liveArrows(goalState).length, frames: liveFrames(goalState).length };
   const task: Task = {
     id: taskId,
@@ -484,11 +533,11 @@ export function fromStates(startInput: State, goalInput: State, options: FromSta
   const cases = [{ id: 'drawn', labels: original, params: {}, layoutOffset: { x: 0, y: 0 } }, ...variants.map(v => ({ id: v.id, labels: Object.fromEntries([...tokens.map].map(([label, token]) => [token, v.labels[label] ?? label])), params: {}, layoutOffset: { x: 0, y: 0 } }))];
   const checked = <T>(work: () => T): T => { try { return work(); } catch (error) { if (budgetExhausted(error)) return tooComplex(clauses.length); throw error; } };
   const world = checked(() => validateWorld({
-    schema: 'practonaut.world/2', id: worldId, version: options.version ?? '1.0.0', app: { adapterId: 'excalidraw', versionRange: '0.18.1' },
+    schema: 'practonaut.world/2', id: worldId, version: options.version ?? '1.0.0', app: options.sourceApp ?? { adapterId: 'excalidraw', versionRange: '0.18.1' },
     initialState: { objects: {} }, tasks: [task], variants: { generator: 'finite-seeded-v1', cases },
     provenance: { authors: options.authors ?? ['Practonaut contributors'] }, rights: { license: 'CC0-1.0' },
   }));
-  const verified = checked(() => verifyTask(world, taskId, oracleSteps, tokenize(goalState)));
+  const verified = checked(() => verifyTask(world, taskId, oracleSteps, tokenize(goalState), options.nearMissCandidates ?? [], options.demonstration !== undefined));
   return { world, task: world.tasks[0]!, oracle: verified, goal: tokenize(goalState), unmodeled, summary: { ...counts, clauses: clauses.length, errorClasses: task.errorClasses.length } };
 }
 
@@ -498,8 +547,11 @@ function readState(input: State, which: 'start' | 'goal'): State {
   catch (error) { return fail('state_invalid', `the ${which} state is not a world/2 state: ${error instanceof Error ? error.message : 'invalid'}`); }
 }
 
-/** For every variant: goal state passes (counter-probes included), oracle passes, near misses fail. */
-export function verifyTask(world: World, taskId: string, oracle: OracleStep[], goalState: State): TaskOracle {
+/** For every variant: goal state passes (counter-probes included), oracle passes, near misses fail.
+ * `candidates` are near misses a caller supplies (PADR-0047 decision 9.5): each one that is accepted
+ * by the core, leaves the start and fails is kept after the derived ones, once per kind and set of
+ * violated clauses. */
+export function verifyTask(world: World, taskId: string, oracle: OracleStep[], goalState: State, suppliedCandidates: readonly NearMissCandidate[] = [], demonstrated = false): TaskOracle {
   const seeds: Record<string, number> = {};
   for (let seed = 0; Object.keys(seeds).length < world.variants.cases.length && seed < 100_000; seed++) {
     const id = world.variants.cases[variantIndex(world, seed)]!.id;
@@ -525,7 +577,16 @@ export function verifyTask(world: World, taskId: string, oracle: OracleStep[], g
     if (!nearMisses) {
       nearMisses = [];
       const seen = new Set<string>(), clauses = clauseList(task.goal);
-      scanCandidates(world, seed, taskId, oracle, nearMissCandidates(oracle, task.initialState!), (candidate, state) => {
+      const candidates = nearMissCandidates(oracle, task.initialState!);
+      // A one-step demonstration such as grouping the only two boxes has no alternative
+      // member. Dropping that step just gives the unchanged start. Try a single collateral
+      // edit after the route, but only keep it if no ordinary counterexample works.
+      const retained = demonstrated && oracle.length < DEMONSTRATION_ACTION_LIMIT
+        ? liveSteps(concreteGoal).find(step => task.initialState!.objects[step.id]?.type === 'step') : undefined;
+      if (retained) candidates.push({ kind: 'extra-rename', at: oracle.length, steps: [...oracle,
+        { name: 'rename_step', params: { id: retained.id, label: retained.label === 'X' ? 'Y' : 'X' } }] });
+      scanCandidates(world, seed, taskId, oracle, candidates, (candidate, state) => {
+        if (candidate.kind === 'extra-rename' && nearMisses!.length) return true;
         if (stateHash(state) === startHash) return false;
         // Each clause is evaluated once; the goal holds exactly when no clause is violated.
         const violates = clauses.flatMap((clause, index) => holds(clause, state) ? [] : [index]);
@@ -542,6 +603,16 @@ export function verifyTask(world: World, taskId: string, oracle: OracleStep[], g
       const order = (miss: NearMiss): number => Number(miss.id.slice('near-'.length));
       nearMisses.sort((a, b) => a.violates.length - b.violates.length || order(a) - order(b));
       nearMisses = nearMisses.slice(0, NEAR_MISSES).map((miss, index) => ({ ...miss, id: `near-${index + 1}` }));
+      const supplied = new Set<string>();
+      for (const candidate of suppliedCandidates) {
+        const tried = runOracle(world, seed, taskId, candidate.steps);
+        if (!tried.ok || stateHash(tried.session.state) === startHash) continue;
+        const violates = clauses.flatMap((clause, index) => holds(clause, tried.session.state) ? [] : [index]);
+        const key = `${candidate.kind}:${violates.join(',')}`;
+        if (!violates.length || supplied.has(key)) continue;
+        supplied.add(key);
+        nearMisses.push({ id: `near-${nearMisses.length + 1}`, kind: candidate.kind, steps: structuredClone(candidate.steps), violates });
+      }
       if (!nearMisses.length) fail('near_miss_unavailable', `no near miss could be derived from the oracle of ${taskId}`);
     }
     for (const miss of nearMisses) {

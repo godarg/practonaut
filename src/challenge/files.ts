@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { runOracle, type TaskOracle } from '../authoring/from-scenes.ts';
 import { sha256Hex, canonicalJson } from '../canonical/index.ts';
-import { checkInProcess } from '../cli/runtime.ts';
+import { CHECKER_ATTEMPTS, checkInProcess, isCheckerTimeout, retryCheckerTimeout, RuntimeError } from '../cli/runtime.ts';
 import { packWorld } from '../package/index.ts';
 import { parseJsonEntry } from '../package/json.ts';
 import { PACKAGE_VERSION } from '../version.ts';
@@ -20,7 +20,7 @@ import { toView } from '../bench/view.ts';
 import { verifyBenchV3 } from '../bench/verify.ts';
 import { clientFailure, hashFile, MAX_LOG_BYTES, readLogHead, wholeLog } from '../bench/evidence.ts';
 import { SHIPPED_PARSERS } from '../bench/parsers.ts';
-import { ReferencesFileSchema, TaskOracleSchema, readRegularFile, worldFromPackage } from '../bench/world.ts';
+import { ReferencesFileSchema, readOracleFile, readRegularFile, worldFromPackage } from '../bench/world.ts';
 import { RUN_ARTIFACTS, libraryWorld } from '../bench/run.ts';
 import { identityCache } from '../bench/identity.ts';
 import { safeText } from '../cli/output.ts';
@@ -118,16 +118,36 @@ export async function setArgs(directory: string, tasks?: readonly string[]): Pro
 const sessionOf = (world: World, taskId: string, seed: number, run: Extract<ReturnType<typeof runOracle>, { ok: true }>): string =>
   JSON.stringify({ schema: 'practonaut.session/1', world: { id: world.id, version: world.version }, seed, taskId, toolVersion: PACKAGE_VERSION, log: run.session.log, state: run.session.state, hash: run.session.hash } satisfies SessionData);
 
-/** Each near miss of each oracle, played through the core and judged by a separate checker process
- * for every seed: a near miss the core rejects counts as failing (it cannot be submitted). */
+// Replay once. Only a checker wall timeout permits another process on the identical submission.
+// A core refusal leaves no submission to judge, so it cannot be evidence against a near miss.
+async function checkReplay(world: World, taskId: string, seed: number, steps: TaskOracle['steps'], missId?: string): Promise<boolean> {
+  const example = missId === undefined ? 'reference' : `near miss ${safeText(missId)}`;
+  const label = `${taskId} ${example} (seed ${seed})`;
+  const run = runOracle(world, seed, taskId, steps);
+  if (!run.ok) throw new GateInputError(missId === undefined ? 'reference_unplayable' : 'near_miss_unplayable',
+    `${label}: step ${run.index + 1} refused by the core (${run.code})`);
+  const session = sessionOf(world, taskId, seed, run);
+  try {
+    const verdict = await retryCheckerTimeout(() => checkInProcess(world, session, { seed, taskId }));
+    if (typeof verdict.passed !== 'boolean' || verdict.tasks?.length !== 1 || verdict.tasks[0]?.taskId !== taskId || verdict.tasks[0].passed !== verdict.passed) {
+      throw new RuntimeError('checker_invalid', `${label}: expected a single verdict for this task`);
+    }
+    return verdict.passed;
+  } catch (error) {
+    if (isCheckerTimeout(error)) throw new RuntimeError('checker_timeout', `${label}: checker exceeded its wall limit in all ${CHECKER_ATTEMPTS} attempts`);
+    throw error;
+  }
+}
+
+/** Every count includes a submission and a separate checker verdict, also in preflight and gate. */
 export async function judgeNearMisses(world: World, oracles: readonly TaskOracle[], seeds: readonly number[]): Promise<{ total: number; passed: number; failures: string[] }> {
   let total = 0, passed = 0; const failures: string[] = [];
   for (const oracle of oracles) for (const miss of oracle.nearMisses) for (const seed of seeds) {
+    if (await checkReplay(world, oracle.taskId, seed, miss.steps, miss.id)) {
+      passed++;
+      failures.push(`${oracle.taskId} ${safeText(miss.id)} (seed ${seed})`);
+    }
     total++;
-    const run = runOracle(world, seed, oracle.taskId, miss.steps);
-    if (!run.ok) continue;
-    const verdict = await checkInProcess(world, sessionOf(world, oracle.taskId, seed, run), { seed, taskId: oracle.taskId });
-    if (verdict.passed) { passed++; failures.push(`${oracle.taskId} ${miss.id} (seed ${seed})`); }
   }
   return { total, passed, failures };
 }
@@ -135,17 +155,19 @@ export async function judgeNearMisses(world: World, oracles: readonly TaskOracle
 /** Checks a generated set without any agent: every reference passes and every near miss fails, in
  * separate checker processes, on the world packed from the folder exactly as bench packs it. */
 export async function verifySet(dir: string, seeds: readonly number[] = [1]): Promise<{ world: World; instances: number; references: { total: number; passed: number }; nearMisses: { total: number; passed: number; failures: string[] } }> {
+  if (!seeds.length) refuse('set_mismatch', 'verification needs at least one seed');
   const world = await worldFromPackage(await packWorld(join(dir, 'world')));
   const oracles: TaskOracle[] = [];
   for (const task of world.tasks) {
-    const parsed = TaskOracleSchema.safeParse(parseJsonEntry(await readFile(join(dir, 'oracles', `${task.id}.json`)), 'oracle.json', 64));
-    if (!parsed.success) throw new Error(`oracles/${task.id}.json is not a task oracle`);
-    oracles.push(parsed.data as TaskOracle);
+    const oracle = await readOracleFile(join(dir, 'oracles', `${task.id}.json`));
+    if (oracle.worldId !== world.id || oracle.taskId !== task.id || !oracle.nearMisses.length) {
+      refuse('set_mismatch', `oracles/${task.id}.json must name ${world.id}/${task.id} and include near misses`);
+    }
+    oracles.push(oracle);
   }
   let passed = 0;
   for (const oracle of oracles) for (const seed of seeds) {
-    const run = runOracle(world, seed, oracle.taskId, oracle.steps);
-    if (run.ok && (await checkInProcess(world, sessionOf(world, oracle.taskId, seed, run), { seed, taskId: oracle.taskId })).passed) passed++;
+    if (await checkReplay(world, oracle.taskId, seed, oracle.steps)) passed++;
   }
   return { world, instances: world.tasks.length, references: { total: oracles.length * seeds.length, passed }, nearMisses: await judgeNearMisses(world, oracles, seeds) };
 }

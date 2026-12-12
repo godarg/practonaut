@@ -20,8 +20,8 @@ export const PREREGISTERED_UNITS: readonly string[] = Object.freeze([
   'layout.practonaut', 'human-edit.practonaut',
   'repair.excalidraw-mcp-0.3.2', 'injection.excalidraw-mcp-0.3.2', 'long-horizon.excalidraw-mcp-0.3.2', 'layout.excalidraw-mcp-0.3.2',
 ]);
-/** Families named by the preregistration whose generators later strands add (P5b, the scenario strand). */
-export const PLANNED_FAMILIES: ReadonlySet<string> = new Set(['layout', 'human-edit']);
+/** Families named by the preregistration whose generators the scenario strand adds. */
+export const PLANNED_FAMILIES: ReadonlySet<string> = new Set(['human-edit']);
 
 /** A refusal about a unit, with the code the tool prints. */
 export class UnitError extends Error {
