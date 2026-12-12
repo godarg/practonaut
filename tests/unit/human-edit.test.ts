@@ -127,3 +127,25 @@ test('one machinery fault in 78 runs is flagged but does not void the round', ()
   assert.throws(() => humanEditMetrics([{ ...fault, replay: lost }]), /fault/);
   assert.throws(() => humanEditMetrics([{ ...passed(1)[0]!, replay: { ...lost, actions: 2 } }]), /attribution/);
 });
+
+test('two machinery failures in one run count once and retain both diagnoses', () => {
+  const sample = { run: 'affected', status: 'co_actor_fault' as const, replay: {
+    actions: 4, agentActions: 3, hash: '0'.repeat(64), coActor: { planned: 3, fired: 3, accepted: 1, rejected: 2 },
+    outcomes: [
+      { entry: 0, changed: true, kept: true },
+      { entry: 1, changed: false, kept: false, refused: { stage: 'mirror', code: 'real_tool_disagrees' } },
+      { entry: 2, changed: false, kept: false, refused: { stage: 'mirror', code: 'mirror_unavailable' } },
+    ],
+  } };
+  const clean = Array.from({ length: 99 }, (_, i) => ({
+    run: String(i), status: 'judged' as const, passed: false, replay: { actions: 0, agentActions: 0, hash: '1'.repeat(64),
+      coActor: { planned: 3, fired: 0, accepted: 0, rejected: 0 }, outcomes: [] },
+  }));
+  const result = humanEditMetrics([sample, ...clean]);
+  assert.equal(result.infrastructure, 1);
+  assert.equal(result.affectedRuns, 1);
+  assert.deepEqual(result.faults.map(item => item.code), ['real_tool_disagrees', 'mirror_unavailable']);
+  assert.equal(result.aboveOnePercent, false); // 1 / 100, not 2 / 100
+  assert.equal(result.voidForInfrastructure, false);
+  assert.throws(() => humanEditMetrics([{ ...sample, status: 'judged', passed: true }]), /inconsistent fault/);
+});

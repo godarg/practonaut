@@ -86,7 +86,7 @@ type LadderEntry = { run: string } & (
 export function humanEditMetrics(runs: readonly LadderEntry[]) {
   if (!runs.length || new Set(runs.map(r => r.run)).size !== runs.length) throw new Error('empty or duplicate ladder');
   const faults: Array<{ run: string; stage: string; code: string }> = [];
-  let infrastructure = 0, passing = 0, passedWithoutAll = 0;
+  let infrastructure = 0, affectedRuns = 0, passing = 0, passedWithoutAll = 0;
   for (const row of runs) {
     if (row.status !== 'judged') infrastructure++;
     if (row.status === 'other-infrastructure') continue;
@@ -95,15 +95,19 @@ export function humanEditMetrics(runs: readonly LadderEntry[]) {
     if (kept !== actions - agentActions || kept > coActor.accepted || outcomes.length !== coActor.fired
       || coActor.accepted !== outcomes.filter(o => !o.refused).length) throw new Error('inconsistent attribution');
     const failures = outcomes.flatMap(o => o.refused && ['replay', 'mirror', 'deadline'].includes(o.refused.stage) ? [o.refused] : []);
-    if (outcomes.some(o => o.refused?.stage === 'defect') || failures.length !== Number(row.status === 'co_actor_fault'))
+    if (outcomes.some(o => o.refused?.stage === 'defect') || (failures.length > 0) !== (row.status === 'co_actor_fault'))
       throw new Error('inconsistent fault');
-    if (row.status === 'co_actor_fault') faults.push({ run: row.run, ...failures[0]! });
-    else if (row.passed) {
+    if (row.status === 'co_actor_fault') {
+      // More edits can be scheduled after a verified rollback. Keep every
+      // diagnostic, but the denominator and numerator are both runs (D12).
+      affectedRuns++;
+      for (const failure of failures) faults.push({ run: row.run, ...failure });
+    } else if (row.passed) {
       passing++;
       if (kept < coActor.accepted) passedWithoutAll++;
     }
   }
   return { runs: runs.length, passing, passedWithoutAll, reconsiderLimit: passing > 0 && passedWithoutAll * 10 > passing,
-    infrastructure, faults, aboveOnePercent: faults.length * 100 > runs.length,
+    infrastructure, affectedRuns, faults, aboveOnePercent: affectedRuns * 100 > runs.length,
     voidForInfrastructure: infrastructure / runs.length > GATE.maxInfraShare };
 }
