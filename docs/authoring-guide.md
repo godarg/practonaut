@@ -1,12 +1,63 @@
 # Create your own task
 
-There are two ways to make a task. Both end with a world that a person or any MCP agent can
+Each method produces a world that a person or any MCP agent can
 practise and that the independent checker can score.
 
 | Way | You provide | Good for |
 |---|---|---|
+| **One practice export** | the two files from the same session | retaining the actual sequence as a private reference |
 | **Two drawings** | a start and a goal drawing | most diagram edits: add, remove, rename, restyle, group, frame, connect |
 | **Demonstration** | you perform the change in the real editor, twice | teaching a behaviour from observed evidence (bounded: one repair workflow) |
+
+## From one practice session
+
+Run `npx practonaut setup` once, then `npx practonaut play excalidraw/connect --mirror required`.
+Connect the two boxes in the direction the task asks for. Under **Save this exercise state**,
+choose **Prepare files**, then **Save session** and **Save Excalidraw file**.
+Keep `practonaut-session.json` and `practonaut.excalidraw` together. In that folder, run
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.excalidraw --out packs/my-route
+npx practonaut tasks validate-pack my-route --seed-list 2,5
+npx practonaut bench --pack my-route --agent oracle --seed-list 5 --mirror required
+```
+
+Open the new task with `npx practonaut play packs/my-route/world`. Check the prompt and goal
+conditions before sharing. The private file `packs/my-route/oracle.json` contains the exact route
+including detours and intermediate labels. Keep the original export and benchmark folders
+private too. They can contain the same intermediate labels in the session, action log and
+reference files. Share only `world/` with the agent. A command with
+filesystem access can read nearby files, so keep private data out of its accessible directories.
+The built-in oracle run checks your setup and says nothing about a model's ability.
+
+For the draw.io library, run `npx practonaut setup --app drawio` once, then
+`npx practonaut play drawio/connect --mirror required`. In a separate
+folder, save both downloads from the same export. Use the same application when importing.
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.drawio --app drawio --out packs/my-diagram
+npx practonaut tasks validate-pack my-diagram --seed-list 2,5
+npx practonaut bench --pack my-diagram --agent oracle --seed-list 5 --mirror required
+```
+
+The importer checks the live objects in the native drawing against the replayed session.
+Use the [draw.io setup instructions](../README.md) before playing or running a real mirror.
+The import itself needs no running application. A pair of arbitrary XML files has no session history.
+
+For your own world/2 task in either app add `--world <source-folder-or-package>` to `from-session`.
+The source world determines the app. A conflicting `--app` is refused. Use `--task <id>` to change the new task id from the
+pack name. The destination must be new. Use only material you can share under CC0, the licence
+of generated worlds. The converter refuses private source worlds. It also refuses mismatched files,
+unmodeled elements, replay errors, empty attempts and demonstrations over 1,000 active actions.
+
+The exported route starts at the last reset or variant change. It excludes actions you undid.
+The export cannot prove who acted or authenticate a revision, so use a session you controlled.
+Give connected steps and occupied frames unique names so the checker can distinguish
+arrow direction and frame membership. The end state defines a new
+goal even if you were practising a different one. Existing steps you moved or resized must have
+unique labels and reach the demonstrated position and size exactly. Other conditions follow
+the drawing semantics below. A task is written only if the independent checker accepts the
+demonstration, rejects the unchanged start and rejects each generated near miss.
 
 ## 1. From two drawings
 
@@ -65,6 +116,12 @@ model does not have yet, such as creating a frame or leaving a loose arrow end).
 
 Output: `my-task/world/world.json` (a `practonaut.world/2` world, see [world format](world-format.md))
 and `my-task/oracle.json` beside it (reference solution and near misses, omitted from MCP).
+Keep the reference private. On POSIX, the CLI creates or replaces it with owner-only
+permissions (at most `0600`). On Windows, check the permissions of the containing folder.
+An agent running under your account can still read your files. For blind evaluation,
+give it access only to the world and keep the reference outside its filesystem view.
+Use a fresh output directory. With `--force`, each file is replaced separately. If a
+write fails, recreate the pair in a new directory before using it.
 Drawing elements the model does not cover (for example images) are reported as ignored.
 
 **Bench it.** Score any MCP agent on your task, with the oracle as its reference
