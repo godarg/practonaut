@@ -1,6 +1,6 @@
 # PADR-0048 — Co-actor scenario: a scripted colleague edits the board mid-run
 
-Status: proposed · Date: 2026-10-18 · Roadmap 0.3.0, Must 4 (issue #54) · Defines what
+Status: accepted · Date: 2026-12-12 · Roadmap 0.3.0, Must 4 (issue #54) · Defines what
 [PADR-0044](0044-bench-report-v3.md) decision 7 ("Co-actor") leaves to "the scenario record": the
 trigger, what the view shows of the schedule, whether undo and reset may remove the colleague's
 changes and whether the schedule fires again · Refines
@@ -8,10 +8,61 @@ changes and whether the schedule fires again · Refines
 a request, decision 5) and [PADR-0040](0040-challenge-tier-generated-families-and-gate.md) decision
 4 (a new variant counts like a reset on a task with a schedule); adds one failure reason to
 PADR-0044 decision 9; uses the unit `human-edit.practonaut` of
-[PADR-0042](0042-gate-for-families-on-toolchains.md) · Needs first a separate small change: a
-single-task (bench) host refuses every variant request (decision 7) · Revised after three
-independent reviews and a re-review on 2026-10-18 (dispositions at the end) · To be accepted after the
-coordinator's check of this revision, before the code that implements it
+[PADR-0042](0042-gate-for-families-on-toolchains.md) · First draft and independent reviews on 2026-10-18.
+
+The coordinator accepted revision `cd59fba` on 2026-12-12. Its prerequisite, refusing every
+variant change on a single-task host, shipped in `7da2d86` (#63). The four re-review decisions
+below stand. A refusal is classified by the stage at which it occurred. A board-dependent
+refusal stays judgeable. The blind-plan claim is limited to the cases the generator can prove.
+A published status never reverts to pending.
+
+**Implementation order.** The first internal host strand may exercise the contract with test
+fixtures. A scheduled world cannot enter public practice, export, the Player, a benchmark or the
+checker until the corresponding presentation, evidence and independent replay paths are ready.
+There is no public switch. Accepting this design does not admit a family or approve a measurement.
+
+## Addendum accepted 2026-12-12 — one internal close of a scheduled run
+
+**Decision.** The coordinator authorises the host owner of one single-task internal probe to
+finish it once, with a required real mirror. The owner ends input first. No command, HTTP
+route, MCP tool or client parameter provides this operation. This adds no public support,
+gate admission, measurement or new report schema. Decisions 1–3 and 10 continue to apply.
+
+**Reason.** A session-only probe can check the action history. It cannot establish that the
+application actually produced the same board. The ordinary export does not end admission.
+Use its existing read-back and own-export checks behind a separate, one-use host boundary.
+
+**Contract and limits.**
+
+- Consume the right to finish before the first wait. Close request admission, including pending
+  bodies, and stop accepting edits. Require an empty queue, no outstanding operation and the
+  actual final revision the owner observed. A race, late edit, second attempt, expired host
+  deadline, mirror failure or unresolved disagreement cannot produce a successful judgement.
+  A failed close consumes the right as well. Release all resources through the existing close path.
+- Keep the original application bytes. Check the real state on both sides of export, compare its
+  own export with the committed state, replay the session and bind the actual final revision.
+  The host produces evidence only. Keep the public scheduled export refusal in place.
+- Outside the run directory the trusted owner retains one binding of the original package with
+  the schedule, instance, revision, complete mutation log, session, native bytes and outcome.
+  Recheck the session and the unchanged original native file independently in the checker process
+  using the application's own-export reading. Apply decision 10 to the full log and session.
+  Verification, recovery and the gate reader require the same binding. Incomplete evidence
+  earns no pass. A previous judgement cannot be discarded to obtain another attempt.
+- The witness guards against loss or alteration while separately retained. It cannot authenticate
+  a writer who can replace it too. Timed failures remain observable as host statements. The
+  application and independent checker must both confirm shared results before further work.
+
+**Alternatives.** Keeping the session-only probe costs less and remains available for diagnostics,
+but leaves the real board untested. Opening the existing export route is easy to reverse in code,
+but exposes an operation to clients and leaves a race with later changes. A private close keeps
+the extra lifetime management local to the probe.
+
+**Acceptance and stop condition.** In this development phase the host work must yield one
+matching pair per successful attempt in each pinned application and zero successes in the
+negative cases. The evidence work must recheck both applications after recovery and reject
+changed bindings. Reassess on 2026-12-12 at the end of each work item. Stop on any false pass,
+public access, deadline extension or missing evidence. The coordinator reviews each work item
+before integration. Retain the public lock until the remaining milestone checks pass.
 
 ## Context
 
@@ -153,7 +204,7 @@ decide is judged, only machinery after the colleague's own admission is an infra
 draft): not provable as caused by the colleague from the log, and it changes what PADR-0044's cap
 counts. (2) *The family's cap is raised by the number of entries* (chosen).
 
-## Decision (proposed)
+## Decision
 
 1. **The schedule is task content.** World/2 gains an optional, public task field `schedule`: 1–16
    entries `{ after, action }`, `after` an integer from 1 to 1000 (`TASK_LIMITS.actions`), strictly
@@ -331,11 +382,15 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
      | Stage | What fails | Codes | Class |
      |---|---|---|---|
      | `admission` | the colleague's guard: a session closed while the owner's request ran (its revision and step are current, it uses no budget, it holds the lock, its own deadline has just started) | `mirror_unavailable` | judged |
-     | `core` | `Session.act` on the candidate returns a refusal (preconditions are evaluated with the bounded predicate evaluator) | `precondition_failed`, `invalid_argument`, `unmodeled`, `limit_exceeded`, `checker_fuel_exhausted`, `checker_invalid` | judged |
+     | `core` | `Session.act` on the candidate returns a refusal (preconditions are evaluated with the bounded predicate evaluator) | `precondition_failed`, `invalid_argument`, `unmodeled`, `limit_exceeded`, `constraint_refused`, `checker_fuel_exhausted`, `checker_invalid` | judged |
      | `view` | the candidate's error classes cannot be evaluated, or its view would exceed 3 MiB (`src/host/session.ts:238-262`) | `checker_fuel_exhausted`, `checker_invalid`, `result_too_large` | judged |
      | `replay` | the candidate's full replay differs from its history | `replay_mismatch` | infrastructure |
      | `mirror` | apply, read-back, snapshot, recovery or their diagnostics | `real_tool_disagrees`, `mirror_timeout`, `mirror_unavailable`, `diagnostic_limit`, `diagnostic_unavailable` | infrastructure |
      | `deadline` | the colleague's own deadline expired at any check after its admission, a cancelled replay included | `mirror_timeout` | infrastructure |
+
+     With [PADR-0049](0049-drawio-adapter.md) the core can reject a board
+     the application cannot represent. This is a judged `constraint_refused` at `core` only.
+     The addition was agreed at acceptance on 2026-12-12.
 
      The core can return no other code for a colleague action: `stale_base` needs a stale step,
      and the remaining values of the error vocabulary (`src/world/types.ts:93`) belong to the
