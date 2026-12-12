@@ -492,6 +492,32 @@ without a stage remain readable. The [format decision](../adr/0044-bench-report-
 the distinction. The schema alone checks consistency. The public CLI refuses to run, recover
 or re-verify scheduled benchmarks.
 
+**A scripted colleague edits mid-run.** The internal [human-edit generator](../../src/challenge/human-edit.ts)
+builds one scheduled instance at a time for development. It is absent from the public generator
+list. The three difficulties schedule one creation and zero, one or two renames. The new step
+needs an arrow. A blind plan that keeps this step cannot connect it without its id. This control
+excludes recomputing deterministic ids. It cannot prove the agent read the board.
+
+The trusted generator keeps two plans in memory. P0 solves the task without the colleague and
+has a proven minimal length. The private `practonaut.task-oracle/2` sidecar holds the interleaved
+reference R and its near misses. R's owner action count is a **reference length**. The plans stay
+out of the world package and the agent's environment. As elsewhere, local files and processes
+under the same account do not provide isolation against a client with arbitrary system access.
+
+For example, the [seed 41 test](../../tests/integration/human-edit.test.ts) at difficulty 3 in generator 1.1.0 needs eight
+actions without the script. Its reference uses five owner actions and three scripted edits after
+owner changes 1, 3 and 5. The first creation always follows the first change so the owner
+cannot cache its id by creating and undoing the same step before the trigger. The owner has a budget of 53 calls (50 plus three for stale replies).
+The independent checker replays every test route with the schedule before judging the final board.
+A deleted step can be replaced with equal content and pass. Deletion leaves its creation in
+history, whereas undo removes that turn. **Kept** counts surviving turns. It says nothing about
+the continued existence of an object or who supplied its final content.
+
+The internal arithmetic flags machinery faults above 1% of ladder runs, listing stage and code.
+The separate 5% infrastructure rule includes missing, unattested and unrecorded runs. A single
+fault in 78 runs exceeds 1% and by itself stays below 5%. These are diagnostic examples. No
+held-out result or model quality follows from these probes.
+
 An internal [scenario capture](../../src/bench/scenario.ts) exercises the recording contract
 on one task and seed. It validates every scheduled variant before the first change. It binds
 the original package, the world with its schedules, the unexpanded schedule and the task
@@ -1257,7 +1283,7 @@ the plan and the declaration record (an approval of another unit is refused). `l
 `tight-budget` and `human-edit` are refused on a foreign toolchain (`unit_family_toolchain`). This
 Practonaut gates session-level units only: a unit on a foreign toolchain is refused until artifact
 mode ships its toolchain definitions (`toolchain_unavailable`), and `human-edit` until
-its generator exists (`family_unavailable`).
+the internal generator and the public gate are integrated (`family_unavailable`).
 
 **Shape B only.** No agent but Claude through `claude-code` is gate-eligible in 0.3.0
 ([PADR-0046](../adr/0046-vendor-neutral-presets.md) decision 7), so every round is shape B: **Opus

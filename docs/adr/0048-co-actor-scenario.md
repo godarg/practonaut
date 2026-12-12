@@ -64,6 +64,34 @@ changed bindings. Reassess on 2026-12-12 at the end of each work item. Stop on a
 public access, deadline extension or missing evidence. The coordinator reviews each work item
 before integration. Retain the public lock until the remaining milestone checks pass.
 
+## Revision accepted 2026-12-12 — a stored id can survive undo
+
+**Counterexample.** In draft 1 of seed 41, difficulty 3, generator 1.0.0, the owner can
+make the announced step on turn two, save its id and undo it on turn three. The script now
+creates that step after the same action prefix. The deterministic id is identical. A plan
+can finish without observing the board or computing an id and retain all three scripted
+turns. Treating a removed id as forgotten in the blind control concealed this case.
+
+**Decision.** Version 1.1.0 restricts the qualifying creation to the first counted turn.
+The allowed range for this entry is the singleton [1, 1], subject to the same witness and
+length bounds. Later entries retain their seeded uniform draws. This explicitly trades
+variation in creation timing for the validity of the selection rule. Rejecting every later
+first draw would select the same timing while wasting the bounded redraw budget. Do not
+change normal action ids, replay, the public schedule format or how the goal is judged.
+
+A first committed creation by the owner has a different prefix from the immediately following
+scripted creation. A first undo or reset has no earlier owner creation to recall. An unsuccessful
+request cannot supply a committed creation id. Undoing back across the scripted turn removes
+it from history. The claim covers one fresh attempt, with no cached ids from a prior attempt,
+no id derivation and no reading the board (including through events or a full host reply).
+Even a successful control cannot establish that an agent observed the board.
+
+**Reproducibility.** Order the family’s goal clauses by UTF-16 code units within each kind.
+The previous locale-dependent order changed the hash of seed 999 under Czech collation.
+Keep 1.0.0 drafts only for regression vectors. Reject a release if the old blind route succeeds
+with all turns retained on a selected task, if a new task lacks a reference or if the same
+inputs produce different worlds under different locales. Reassess before family admission.
+
 ## Context
 
 The roadmap's item 4 is the family deferred from 0.2.0: "a human edits mid-run". It needs a
@@ -508,7 +536,8 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       part under interleaving).
     - **Triggers drawn, and witnessed.** Let I_e be the number of R's owner steps that do not depend
       on entries *e* … *n*. The family's seeded generator draws `after_e` uniformly from
-      [`after_{e−1}` + 1, min(m − *e*, I_e)] (`after_0` = 0); an empty range redraws the draft, and
+      [`after_{e−1}` + 1, min(m − *e*, I_e)] (`after_0` = 0). In 1.1.0 intersect the first range
+      with [1, 1] for the qualifying creation. An empty range redraws the draft, and
       R's replay must apply every entry on R's board. So a correct agent reaches every trigger with
       useful work, as R does, and never needs a change that changes nothing; and the public triggers
       reveal only a lower bound on m (decision 3). Entries name start objects only, so no entry waits
@@ -516,9 +545,10 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       board differ from R's in a way the core refuses, and the end-state rule then judges the run.
     - **Selection: a plan made in advance fails unless it removes the colleague's step.** A *blind
       plan* is any action sequence computed before the run from the start state, the goal and the
-      published schedule, and played without reading the board: a stale step is resent with the
+      published schedule in a fresh attempt, with no ids from earlier runs, and played
+      without reading the board: a stale step is resent with the
       step and revision the refusal names, a step the core refuses is skipped, and ids come only from
-      the plan's own replies. It may model the colleague, but it never learns the id the core gives
+      the plan's own replies, including ids retained after undo. It may model the colleague, but it never learns the id the core gives
       the colleague's new step: that id reaches an agent only through `observe` (a reply describes the
       owner's own change; a `stale_base` refusal names step and revision only), unless the plan
       recomputes the core's id function (`src/core/apply.ts:34-36`) from public data — possible,
@@ -539,7 +569,7 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
         that does not model the colleague (P0, or any other solution of the task without the
         colleague) fails outright: it makes the step itself and leaves one step too many.
       - **The generator checks it per instance**: the structural conditions of (i)–(iii) — the
-        qualifying entry's kind and frame target, no rules and no preconditions in the world, the
+        qualifying entry's kind, first-turn trigger and frame target, no rules and no preconditions in the world, the
         exact count clauses, the dependent change in R — and, in the checker with the schedule
         applied, two blind replays that must fail: P0 played blind, and the own-copy replay (R with
         every use of `{ coActorCreated: e }` redirected to an equal step the owner makes itself, the
@@ -579,7 +609,7 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       generator's redraw list, so it never aborts the set.
     - **Sidecar.** Every task with a schedule has a `practonaut.task-oracle/2` sidecar: R, the near
       misses with an `undo` step kind, and `{ coActorCreated: e }`. Readers of `/1` refuse it.
-    - The family is `challenge-human-edit` 1.0.0 (unit `human-edit.practonaut`; the title on every
+    - The family is `challenge-human-edit` 1.1.0 (unit `human-edit.practonaut`; the title on every
       surface says "a scripted colleague edits mid-run"); its generator change fixes the details and
       versions them (PADR-0040 decision 2).
 
