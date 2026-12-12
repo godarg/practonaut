@@ -5,6 +5,13 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+
+- Opening the Excalidraw editor no longer triggers a Content Security Policy violation.
+  The editor uses Zod's interpreter from startup, with the same strict script policy.
+- Playwright 1.66.0 (Chromium headless shell 160) and the MCP SDK 2.5.0 replace Playwright 1.64.1
+  and MCP SDK 2.3.1. `practonaut setup` now downloads about 109 to 140 MB depending on the
+  platform, measured for the pinned browser; `setup --help` names that range.
 
 ### Added
 
@@ -155,6 +162,13 @@ All notable changes are recorded here. The format follows
   of steps, even when both drawings look the same.
 - Keyboard focus returns to a visible control after closing a practice dialog.
   The draw.io toolbar includes the visible labels in its accessible names.
+- On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
+  and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
+  when the client's environment names only the client's folder on `PATH`. Before, a preset whose
+  environment spelled `COMSPEC` refused with `bench_client_unavailable` at the client probe.
+- In a narrow run card at large text sizes, the result, task, seed and repeat and a short error
+  code no longer break inside a word in a wide system font (Verdana, DejaVu Sans): the result and
+  the run's details step down to Footnote, the details and the code in regular weight.
 
 - Starting a guided recording keeps the instructions in place while the host responds and
   when you retry after an error. The review step waits for the current recording to stop.

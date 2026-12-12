@@ -1,5 +1,6 @@
 // A 128-character requested model is valid input, even on a narrow phone.
 import test from 'node:test';
+import type { Page } from 'playwright';
 import assert from 'node:assert/strict';
 import { launchBrowser } from '../support/browser.ts';
 import { sessionReport } from '../support/bench-v3.ts';
@@ -7,6 +8,14 @@ import { v3States } from '../support/bench-v3-states.ts';
 import { validateBenchReportV3 } from '../../src/bench/report.ts';
 import { readTokensCss, renderHtml } from '../../src/bench/render.ts';
 import { renderCard } from '../../src/bench/card.ts';
+
+// The reader's system font, and a wide one forced over it: Verdana where installed (macOS, Windows),
+// else DejaVu Sans (the default sans on Ubuntu). A run's disclosure must hold in both at large text sizes.
+const FONTS = { system: '', wide: 'Verdana, "DejaVu Sans", sans-serif' } as const;
+const useFont = (page: Page, font: keyof typeof FONTS) => page.evaluate(family => {
+  if (family) document.documentElement.style.setProperty('--pn-font-sans', family);
+  else document.documentElement.style.removeProperty('--pn-font-sans');
+}, FONTS[font]);
 
 test('a long requested model stays readable and keeps the experimental status on reports and cards', async () => {
   const name = 'M'.repeat(128);
@@ -89,28 +98,37 @@ test('a long requested model stays readable and keeps the experimental status on
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), language);
       // Jump at the larger text size too. No line in the failed run should contain
       // only a separator, and the task must have room to wrap apart from the status.
-      await link.press('Enter');
       const heading = target.locator('summary').first();
-      const titleLines = await heading.evaluate(summary => {
-        const rows = new Map<number, string>();
-        const texts = document.createTreeWalker(summary, NodeFilter.SHOW_TEXT);
-        const range = document.createRange();
-        for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-          const value = node.textContent!;
-          for (let i = 0; i < value.length; i++) {
-            range.setStart(node, i);
-            range.setEnd(node, i + 1);
-            const rect = range.getBoundingClientRect();
-            if (!rect.width || !rect.height) continue;
-            const key = Math.round(rect.top);
-            rows.set(key, (rows.get(key) ?? '') + value[i]);
+      for (const font of ['system', 'wide'] as const) {
+        await useFont(page, font);
+        await link.press('Enter');
+        const titleLines = await heading.evaluate(summary => {
+          const rows = new Map<number, string>();
+          const texts = document.createTreeWalker(summary, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+            const value = node.textContent!;
+            for (let i = 0; i < value.length; i++) {
+              range.setStart(node, i);
+              range.setEnd(node, i + 1);
+              const rect = range.getBoundingClientRect();
+              if (!rect.width || !rect.height) continue;
+              const key = Math.round(rect.top);
+              rows.set(key, (rows.get(key) ?? '') + value[i]);
+            }
           }
+          return [...rows.values()].map(row => row.trim()).filter(Boolean);
+        });
+        const context = font + ' ' + JSON.stringify(titleLines);
+        assert.ok(!titleLines.includes('·'), context);
+        assert.ok(titleLines.some(line => line.includes('connect')), context);
+        assert.ok(titleLines.some(line => line.includes(language === 'de' ? 'bestanden' : 'fail')), context);
+        // The seed and the repeat each stay whole on one line, never broken inside a word.
+        for (const word of language === 'de' ? ['Seed 1', 'Wiederholung 1'] : ['seed 1', 'repeat 1']) {
+          assert.ok(titleLines.some(line => line.replaceAll('\u00a0', ' ').includes(word)), word + ' ' + context);
         }
-        return [...rows.values()].map(row => row.trim()).filter(Boolean);
-      });
-      assert.ok(!titleLines.includes('·'), JSON.stringify(titleLines));
-      assert.ok(titleLines.some(line => line.includes('connect')), JSON.stringify(titleLines));
-      assert.ok(titleLines.some(line => line.includes(language === 'de' ? 'bestanden' : 'fail')), JSON.stringify(titleLines));
+      }
+      await useFont(page, 'system');
       await heading.press('Enter');
       assert.equal(await target.getAttribute('open'), null);
       await heading.press('Enter');
@@ -180,13 +198,14 @@ test('a run disclosure separates the task, seed, repeat, count and status in the
         await page.setContent(renderHtml(report, tokens, language));
         const heading = page.locator('#run-' + id + ' > summary');
         const jump = page.locator('.jump a[href="#run-' + id + '"]');
-        for (const width of [320, 390, 1280, 1366]) for (const size of [100, 200]) {
+        for (const font of ['system', 'wide'] as const) for (const width of [320, 390, 1280, 1366]) for (const size of [100, 200]) {
+          await useFont(page, font);
           await page.setViewportSize({ width, height: 810 });
           await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, size);
           await jump.press('Enter');
           await page.waitForURL(url => url.hash === '#run-' + id);
           const snapshot = await heading.ariaSnapshot();
-          const context = [language, theme, id, width, size, snapshot].join(' ');
+          const context = [language, theme, font, id, width, size, snapshot].join(' ');
           assert.ok(snapshot.includes(label), context);
           const codes = page.locator('#run-' + id + ' .run-body .reasons .id');
           assert.ok(await codes.count() > 0, context);

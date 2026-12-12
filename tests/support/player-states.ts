@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Frame, type Page } from "playwright";
 import { launchBrowser } from "./browser.ts";
+import { HEADLESS_SHELL, headlessShellMegabytes } from "../../src/cli/chromium-download.ts";
 import { startHost } from "../../src/host/server.ts";
 import { validateWorld } from "../../src/world/schema.ts";
 import { TOKEN_HEADER, type DemonstrationStatus, type HostReply, type HostView, type ModelOnlyNotice, type RunningHost } from "../../src/host/protocol.ts";
@@ -58,8 +59,8 @@ export function demonstrationGate(): DemonstrationGate {
     waiting() { return queue.length; },
   };
 }
-/** What `npx practonaut` without Chromium tells the Player. */
-export const MISSING_CHROMIUM: ModelOnlyNotice = { reason: "missing", command: "npx practonaut setup", download: { name: "Chromium headless shell", megabytes: 105 } };
+/** Fixed review platform so captures are comparable across machines. */
+export const MISSING_CHROMIUM: ModelOnlyNotice = { reason: "missing", command: "npx practonaut setup", download: { name: HEADLESS_SHELL.name, megabytes: headlessShellMegabytes("darwin", "arm64") } };
 
 export interface PlayerSession {
   localDirectory: string; host: RunningHost; browser: Browser; context: BrowserContext; page: Page; cdp: CDPSession;
