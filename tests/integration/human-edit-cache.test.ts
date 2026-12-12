@@ -54,7 +54,12 @@ test('a remembered id after create and undo never passes with every scripted tur
   assert.deepEqual(await retainedPasses('1.1.0'), []);
 });
 
-test('the same generation inputs produce the same worlds and private plans across locales', () => {
+// The child's default locale is switched through LANG/LC_ALL, which ICU reads only on POSIX.
+// On Windows ICU takes it from the user profile, so the child could not be made Czech there;
+// the macOS and Linux jobs carry this check.
+test('the same generation inputs produce the same worlds and private plans across locales', {
+  skip: process.platform === 'win32' && 'ICU on Windows takes the default locale from the user profile, not from LANG/LC_ALL',
+}, () => {
   const script = `
     import { humanEditDraft } from './src/challenge/human-edit.ts';
     import { stateHash } from './src/canonical/index.ts';
