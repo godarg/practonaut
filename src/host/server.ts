@@ -288,7 +288,7 @@ interface ProbeAdmission { active: number; sealed: boolean; late: boolean }
 /** Internal owner path. The HTTP listener only sees the ordinary counted controller.
  * No request, including an admitted but incomplete body, may straddle completion. */
 export async function startScenarioProbe(world: World,
-  options: { taskId: string; seed: number; tokenDirectory?: string; checks?: number },
+  options: { taskId: string; seed: number; tokenDirectory?: string; checks?: number; assetDirectory?: string },
   wrap: (controller: PracticeController) => PracticeController, factory?: MirrorFactory) {
   const admission: ProbeAdmission = { active: 0, sealed: false, late: false };
   let owner!: Awaited<ReturnType<typeof createScenarioOwner>>, closed = false;
@@ -296,6 +296,7 @@ export async function startScenarioProbe(world: World,
     taskId: options.taskId, seed: options.seed, singleTask: true, mirror: 'required', taskInfo: {},
     ...(options.checks === undefined ? {} : { checks: options.checks }),
     ...(options.tokenDirectory ? { tokenDirectory: options.tokenDirectory } : {}),
+    ...(options.assetDirectory ? { assetDirectory: options.assetDirectory } : {}),
     async controllerFactory(input, settings) {
       owner = await createScenarioOwner(input, settings ?? {}, factory);
       try {

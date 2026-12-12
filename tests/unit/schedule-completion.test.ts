@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import * as server from '../../src/host/server.ts';
 import { HOST_ROUTES, TOKEN_HEADER, type PracticeController } from '../../src/host/protocol.ts';
 import type { MirrorFactory, PracticeMirror } from '../../src/host/mirror.ts';
@@ -10,6 +13,14 @@ function world() {
   const value = v2World();
   value.tasks[0]!.schedule = [{ after: 1, action: { name: 'rename_step', params: { id: { step: 'Ship' }, label: 'Sent' } } }];
   return value;
+}
+
+/** Player assets the probe's host serves. The unit layer does not build the Player, and the
+ * content of these files does not matter to completion. */
+function stubAssets(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'pn-completion-assets-'));
+  for (const name of ['index.html', 'player.js', 'player.css', 'tokens.css']) writeFileSync(join(directory, name), '');
+  return directory;
 }
 
 async function fixture(changes: Partial<PracticeMirror> = {}) {
@@ -25,7 +36,7 @@ async function fixture(changes: Partial<PracticeMirror> = {}) {
     async close() { closed++; return { outcome: 'closed' }; },
     ...changes,
   });
-  const owner = await server.startScenarioProbe(world(), { taskId: 'T1', seed: 1 }, inner => (controller = inner), factory);
+  const owner = await server.startScenarioProbe(world(), { taskId: 'T1', seed: 1, assetDirectory: stubAssets() }, inner => (controller = inner), factory);
   return { owner, controller, counts: () => ({ exported, closed }) };
 }
 
