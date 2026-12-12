@@ -52,7 +52,7 @@ Node version that ships a recent npm. See npm's
    | `server.json` | `version` and `packages[0].version` |
    | `src/version.ts` | `PACKAGE_VERSION` (what `--version`, MCP `serverInfo`, sessions and bench reports name) |
    | `src/checker/state.ts` | add the version to the known session writers (`toolVersion`); keep the earlier ones, so their sessions stay readable |
-   | `examples/ci/practonaut-bench.yml` | `PRACTONAUT: practonaut@X.Y.Z`, the exact version the CI recipe installs: it names the first version that has the recipe's commands (0.2.0) and is set to the release being cut at each release, never to a `-dev` version (`tests/unit/ci-workflows.test.ts` requires an exact `X.Y.Z`) |
+   | `examples/ci/practonaut-bench.yml` | `PRACTONAUT: practonaut@X.Y.Z`, the exact version the CI recipe installs: it names the first version that has the recipe's commands (0.2.0) and is updated at each stable release, never to a `-dev` version (`tests/unit/ci-workflows.test.ts` requires an exact `X.Y.Z`) |
 
    After a Playwright update since the last release, the headless-shell download size that `setup`
    names must belong to the pinned Playwright: `node tools/measure-headless-shell.ts --write`
@@ -82,7 +82,7 @@ Node version that ships a recent npm. See npm's
    publish job then publishes that tarball with `--provenance` and creates the GitHub release.
 5. Check the result: `npm view practonaut version`, the provenance badge on npmjs.com, and
    `npx -y practonaut@X.Y.Z --help` in an empty directory.
-6. Publish the registry entry (after the npm version exists): `mcp-publisher login github`, then
+6. For stable releases, publish the registry entry (after the npm version exists): `mcp-publisher login github`, then
    `mcp-publisher publish` in the repository root, and check
    `https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.godarg/practonaut`.
 
@@ -94,6 +94,13 @@ version cannot be replaced; publish a new patch version instead.
 Semantic versioning. Before 1.0, a minor version may change APIs and the world format; a new world
 schema major comes with a migration note. The changelog follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+A version with a prerelease suffix, such as `0.3.0-dev.1`, uses the same protected tag workflow
+and manual approval. Give it a dated changelog section and leave the example CI pin and the
+public MCP Registry entry on the stable version. The workflow publishes to npm with `--tag next`
+and marks the GitHub release as a prerelease with `--latest=false`. Check the exact version
+with `npm view practonaut@0.3.0-dev.1 version` and `npx -y practonaut@0.3.0-dev.1 --help`.
+Check `npm view practonaut dist-tags` and the latest GitHub release against the stable version.
 
 ## 5. Try a development build
 
