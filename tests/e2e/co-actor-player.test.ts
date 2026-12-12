@@ -43,6 +43,15 @@ for (const language of ['en', 'de'] as const) {
     assert.deepEqual(await actors.allTextContents(), [en ? 'You' : 'Du', actor]);
     assert.ok(await page.getByTestId('head-actor').isVisible());
     assert.match(await page.getByTestId('head-actor').innerText(), en ? /Colleague/ : /Kollege/);
+    // At 320 px and 200 % text the actor's label wraps inside the card or head that holds it.
+    if (!en) {
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      const spill = await page.evaluate(() => [...document.querySelectorAll('[data-testid=schedule] .pn-chip, [data-testid=history-actor], [data-testid=head-actor] .pn-chip')]
+        .filter(chip => chip.getBoundingClientRect().right > Math.min(innerWidth, chip.closest('.pn-card, .practice-head')!.getBoundingClientRect().right) + 0.5)
+        .map(chip => `${chip.closest('[data-testid]')?.getAttribute('data-testid')}: ${chip.textContent}`));
+      await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+      assert.deepEqual(spill, []);
+    }
     assert.match(await count.innerText(), /1$/);
     assert.match(await page.getByTestId('schedule-done').innerText(), /2/);
     assert.equal(await shape(page, 'done'), 'met');

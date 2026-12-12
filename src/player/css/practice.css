@@ -178,7 +178,7 @@
 @keyframes pn-verdict { from { opacity: 0; transform: translateY(-0.375rem) scale(0.98); } }
 .goal-list.is-new .pn-status--met, .goal-list.is-new .pn-status--unmet { animation: pn-pop var(--pn-duration-slow) var(--pn-ease-settle) both; animation-delay: calc(var(--_i) * var(--pn-duration-instant)); }
 @keyframes pn-pop { from { opacity: 0; transform: scale(0.5); } }
-.history-entry__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pn-space-1) var(--pn-space-2); }
+.history-entry__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pn-space-1) var(--pn-space-2); min-width: 0; overflow-wrap: anywhere; }
 .practice-head__actor { display: inline-flex; align-items: center; gap: var(--pn-space-2); }
 .history-origins-switch { justify-self: start; color: var(--pn-color-text-secondary); }
 .goal-note { color: var(--pn-color-text-secondary); font-size: var(--pn-text-footnote); line-height: var(--pn-leading-footnote); }
@@ -198,6 +198,8 @@
 /* The outcome leads each entry: its shape (§7.3) and a heavier line, then the plan and, where needed,
    what it means; a refusal's code sits in Technical details. The actor is named once, in the meta line. */
 .schedule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2) var(--pn-space-3); }
+/* An actor's label wraps inside its card or head at narrow widths and large text (like .tray-chip). */
+.schedule-meta .pn-chip, .history-entry__head .pn-chip, .practice-head__actor .pn-chip { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .schedule-list { display: grid; gap: var(--pn-space-4); overflow-wrap: anywhere; }
 .schedule-entry { display: grid; grid-template-columns: auto 1fr; gap: var(--pn-space-3); align-items: start; min-width: 0; }
 .schedule-entry .pn-status { margin-top: var(--pn-nudge); }
