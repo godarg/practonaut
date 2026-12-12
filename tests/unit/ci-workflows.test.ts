@@ -8,6 +8,7 @@
 // code, stops on a failed agent before comparing, and gates on instance regressions with the repeats
 // a regression needs.
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -273,4 +274,33 @@ test('only a successful main push offers a smoke-tested development tarball with
   ]);
   assert.equal(artifact['if-no-files-found'], 'error');
   assert.ok(Number(artifact['retention-days']) > 0 && Number(artifact['retention-days']) <= 7);
+});
+
+test('the protected release keeps prereleases off both stable channels', {
+  skip: process.platform === 'win32' && 'the publish job runs Bash on Ubuntu',
+}, () => {
+  const publish = map(map(workflow('.github/workflows/release.yml').jobs).publish);
+  assert.equal(publish.environment, 'release');
+  assert.equal(publish.needs, 'prepare');
+  const commands = list(publish.steps).map(map).map(step => step.run)
+    .filter((run): run is string => typeof run === 'string' && /npm publish|gh release create/.test(run));
+  assert.equal(commands.length, 2);
+  for (const tag of ['v0.3.0-dev.1', 'v0.3.0-rc.2', 'v0.3.0']) {
+    // Record arguments only. No credentials, real publish commands or external executables.
+    const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eu', '-c', [
+      'npm() { echo npm "$@"; }',
+      'gh() { echo gh "$@"; }',
+      ...commands,
+    ].join('\n')], { encoding: 'utf8', env: { PATH: '/dev/null', GITHUB_REF_NAME: tag, TAG: tag, GITHUB_REPOSITORY: 'example/project' } });
+    assert.equal(result.status, 0, result.stderr);
+    const [npm, gh] = result.stdout.trim().split('\n');
+    assert.match(npm!, /^npm publish \.\/release\/practonaut\.tgz .*--provenance/);
+    assert.ok(npm!.includes('--ignore-scripts'));
+    assert.ok(gh!.startsWith('gh release create ' + tag + ' '));
+    assert.ok(gh!.includes('--verify-tag'));
+    const stable = tag === 'v0.3.0';
+    assert.equal(npm!.match(/--tag (\S+)/)?.[1] ?? 'latest', stable ? 'latest' : 'next');
+    assert.equal(gh!.includes('--prerelease'), !stable);
+    assert.equal(gh!.includes('--latest=false'), !stable);
+  }
 });

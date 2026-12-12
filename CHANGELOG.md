@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0-dev.1] - 2026-12-12
+
+This prerelease is available as `practonaut@0.3.0-dev.1` on npm. Use `npx -y practonaut@0.3.0-dev.1 --help`
+to try it. The stable channel remains on 0.2.0. The changes below are relative to 0.2.0.
+
 ### Added
 
 - Development build 0.3.0-dev.1 adds [named task packs](docs/authoring-guide.md#share-a-local-task-pack).
