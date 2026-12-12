@@ -621,9 +621,8 @@ function goalCard(): HTMLElement {
   const matches = !!lastCheck && lastCheck.hash === c.hash && lastCheck.revision === c.revision;
   const stale = !!lastCheck && !matches;
   const result = tagged(card({ title: msg('conditions'), titleId: 'result-title', class: 'inspector-card' }), 'check-result'); result.tabIndex = -1;
-  const kind = !lastCheck || stale ? 'unknown' : lastCheck.passed ? 'pass' : 'fail';
   const verdictIcon = stale ? icon('warning') : statusIcon(lastCheck?.passed ? 'met' : 'unmet');
-  const verdict = lastCheck ? h('div', { class: `verdict ${kind}${stale ? ' stale' : ''}${freshVerdict && matches ? ' is-new' : ''}`, attrs: { role: 'status' } }, verdictIcon, h('p', { text: msg(stale ? 'stale' : demoAttempt() ? (lastCheck.passed ? 'demoPassed' : 'demoNotPassed') : lastCheck.passed ? 'passed' : 'failed') })) : undefined;
+  const verdict = lastCheck ? h('div', { class: `verdict ${stale ? 'unknown stale' : lastCheck.passed ? 'pass' : 'fail'}${freshVerdict && matches ? ' is-new' : ''}`, attrs: { role: 'status' } }, verdictIcon, h('p', { text: msg(stale ? 'stale' : demoAttempt() ? (lastCheck.passed ? 'demoPassed' : 'demoNotPassed') : lastCheck.passed ? 'passed' : 'failed') })) : undefined;
   const arriving = freshVerdict && matches;
   const goals = h('ul', { class: `goal-list${arriving ? ' is-new' : ''}` });
   // A world without sentences for its goal (world/1) states it in the prompt: those sentences are the visible lines, the formula stays behind the switch.

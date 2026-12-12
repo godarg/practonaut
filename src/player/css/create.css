@@ -276,7 +276,9 @@ html:has(> body[data-recording]) { --_bar: calc(var(--pn-target-coarse) + 2 * va
   position: sticky; top: calc(var(--_appbar) + var(--pn-space-2) + var(--_bar) + var(--pn-space-4));
 }
 [data-record-hold] .pn-step__body:has(> .create-record-instructions)::after {
-  content: ""; display: block; height: var(--_record-space);
+  /* Reserve the full gap in the docking frame. Even the reduced-motion transition
+     can finish later and cause the browser to scroll by the height of the gap. */
+  content: ""; display: block; height: var(--_record-space); transition-property: none;
 }
 .create-recording-dock { display: none; }
 body[data-workspace="author"][data-recording] .create-recording-dock {

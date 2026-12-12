@@ -177,3 +177,76 @@ test("create: a refused start keeps the guide in view and retry anchors before t
     assert.deepEqual(s.external, []);
   } finally { await s.close(); }
 });
+
+test("create: a late transition cannot pull the guide past the recording bar", async () => {
+  const s = await startPlayer({ width: 1366, height: 900 });
+  const { page } = s;
+  try {
+    await setLanguage(page, "de");
+    const prepared = CREATE_PROGRESS_STATES.find(state => state.id === "create-plan-prepared");
+    assert.ok(prepared);
+    await prepared.enter(s);
+    const start = page.getByTestId("recovery-start"), stop = page.getByTestId("recovery-stop-visible");
+    const header = page.locator("[data-stage=record] > summary");
+    const position = () => header.evaluate(node => node.getBoundingClientRect().top);
+    await page.getByTestId("recovery-consent").check();
+    await page.getByTestId("recovery-source").selectOption("scripted");
+    await start.click();
+    await stop.click();
+    await stop.waitFor({ state: "detached" });
+    await page.getByTestId("recovery-status").filter({ hasNotText: /Lokale Verarbeitung/ }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await header.click();
+    await start.waitFor();
+    await settle(page);
+    // Reproduce a reader scrolled past the heading, irrespective of how much the
+    // platform and font scrolled when revealing the step.
+    await header.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().bottom));
+    await settle(page);
+    const before = await position();
+    assert.ok(before < 0 && await start.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return box.top >= document.querySelector(".shell-bar")!.getBoundingClientRect().bottom && box.bottom <= innerHeight;
+    }), "start is visible with its heading above the viewport");
+    // An unusually late layout transition followed by the real host refresh. Let the
+    // browser do its own scroll anchoring. Only the order of the two events is controlled.
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    await page.route("**/api/author", async route => { await gate; await route.continue(); }, { times: 1 });
+    const requested = page.waitForRequest("**/api/author");
+    const transitions = await page.evaluateHandle(() => {
+      const held: Animation[] = [];
+      const observer = new MutationObserver(() => {
+        if (!document.body.hasAttribute("data-recording")) return;
+        observer.disconnect();
+        for (const animation of document.getAnimations()) {
+          if (animation instanceof CSSTransition && animation.transitionProperty === "height") {
+            animation.pause();
+            held.push(animation);
+          }
+        }
+      });
+      observer.observe(document.body, { attributes: true, attributeFilter: ["data-recording"] });
+      return held;
+    });
+    try {
+      await start.click();
+      await requested;
+      await stop.waitFor();
+      await settle(page);
+      const visible = await page.evaluate(() => document.querySelector(".create-progress")!.getBoundingClientRect().top
+        >= document.querySelector(".create-recording-bar")!.getBoundingClientRect().bottom);
+      await transitions.evaluate(held => held.forEach(animation => animation.finish()));
+      await settle(page);
+      const late = await position();
+      assert.ok(Math.abs(late - before) <= 2, `390: late transition moved the record step from ${before} to ${late}`);
+      assert.ok(visible, "instructions must clear Stop even before delayed transitions finish");
+    } finally { resume(); await transitions.dispose(); }
+    await page.locator('[data-testid="recovery-stop-visible"]:enabled').waitFor();
+    await settle(page);
+    assert.ok(Math.abs(await position() - before) <= 2, "the host refresh moved the record step");
+    await stop.click();
+    await stop.waitFor({ state: "detached" });
+    assert.deepEqual(s.external, []);
+  } finally { await s.close(); }
+});

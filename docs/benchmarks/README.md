@@ -313,6 +313,10 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
   provider key is kept by name, `unknown` for a template). `model` and `apiKeySource` keep their
   meaning; each now comes from the first run that reports it, and `apiKeySource` is one of Claude
   Code's values (`none`, `ANTHROPIC_API_KEY`, `apiKeyHelper`, `/login managed key`) or `other`.
+  In the development schema, `requestedModel.value` also accepts an ASCII letter or digit followed
+  by up to 127 letters, digits or characters from `._:/@+-`, for example `vendor/model+q4`.
+  Earlier identifiers such as `legacy[1m]` remain valid. A request never proves which model ran.
+  The client output still follows its own validation rules.
 - Per external run: `stdout` (the SHA-256 and size of the whole `agent.stdout`; null when it could
   not be read, and then nothing is derived from it), `client.parser` (the versioned parser that read
   it, `claude-code-stream/1`), `client.tools` (the tools the client offered), `client.billing` (the
@@ -325,6 +329,21 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
   before or after the failure). The note keeps its words.
 - `agentActions`, the agent's own actions in the final history (all of them, until a co-actor can
   edit); mean actions and efficiency count it. The mutation log names each record's `actor`.
+
+**Scheduled edits in the development schema.** A session report can describe a failed edit by
+a scripted colleague. `failure.reason: "co_actor_fault"` requires a scheduled task, a rejected
+edit in `coActor` and a mutation log with room for the triggering changes and their outcomes.
+This is an unjudged infrastructure error. It counts as not passed. The reason grants no budget exemption. Its
+`parser`, `code` and `beforeModelWork` are null. A missing or incomplete log calls for
+`evidence_incomplete` instead.
+
+In a /3 mutation log, the rejected co-actor action can carry a `stage` alongside its code.
+For example, `core` with `constraint_refused` records a structural constraint of the app.
+A failure during `replay`, `mirror` or `deadline` points to infrastructure. The board and view
+can also refuse an edit on their own rules. A `defect` is diagnostic only. Older records
+without a stage remain readable. The [format decision](../adr/0044-bench-report-v3.md) explains
+the distinction. The schema alone checks consistency. This version does not run, recover or
+re-verify scheduled benchmarks.
 
 **From /2 to /3.** Nothing is converted, and nothing needs to be: `report`, `report --verify`,
 `compare`, `--junit`, `--card` and `--badge` read `/1`, `/2` and `/3`, each validated and re-verified by
@@ -913,6 +932,15 @@ another world or instance than the round's own set (`round_instance_refused`). A
 against the round's 100 runs and are named in the gate report, and they share one repeat check per
 model and instance — in the preflight too, before any ladder run: every run but the last ended as an
 infra_error, and the last, judged or void, is the round's own run; a judged one was given to the gate.
+
+The guard checks each held-out start under the same lock that reserves it. A missing registration
+for the declaration, world or task stops the bench with `declaration_unrecorded`. Run `ledger show`
+and check the result of `declare` before proceeding. Once a task is registered as held out, a second
+start of the same model on it after a judged run or a start with no run-end record gives
+`best_of_n` before launching a client, even under another purpose. After `--stop-on-infra`, resume
+with the printed `--tasks` list. Only unstarted tasks and tasks whose prior starts all ended in
+`infra_error` are eligible. This check also protects a run still in progress.
+
 **A start without its run-end record is void**, whatever its run folder holds: counted, not passed,
 counted toward the void rule, never benched again, and named in the gate report; a void pre-probe run
 refuses the pre-probe (recorded as not admitted, so a retune may follow). A round is not declared again
