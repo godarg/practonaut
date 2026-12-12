@@ -143,6 +143,9 @@ All notable changes are recorded here. The format follows
   and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
   when the client's environment names only the client's folder on `PATH`. Before, a preset whose
   environment spelled `COMSPEC` refused with `bench_client_unavailable` at the client probe.
+- In a narrow run card at large text sizes, the result, task, seed and repeat and a short error
+  code no longer break inside a word in a wide system font (Verdana, DejaVu Sans): the result and
+  the run's details step down to Footnote, the details and the code in regular weight.
 
 - Starting a guided recording keeps the instructions in place while the host responds and
   when you retry after an error. The review step waits for the current recording to stop.
