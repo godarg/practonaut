@@ -1,5 +1,7 @@
 /** Phase-2 shared wire contract. Host owns validation and the sole committed Session. */
-import type { Action, ActionDefinition, Anchor, Axis, Effect, Failure, Localized, LogEntry, Rule, State, World } from "../world/types.ts";
+import type { StructuralConstraint } from "../world/constraints.ts";
+import type { Action, ActionDefinition, Effect, Failure, Localized, LogEntry, Rule, State, World } from "../world/types.ts";
+import type { Anchor, Axis } from "../world/types.ts";
 
 export const HOST_ROUTES = {
   bootstrap: "/api/bootstrap", resume: "/api/resume", observe: "/api/observe", act: "/api/act",
@@ -136,7 +138,7 @@ export interface BootstrapReply { token: string; authorToken?: string; view: Hos
 export interface ResumeReply { view: HostView; engineOrigin?: string; authorEnabled?: boolean; modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo }
 export type HostEvent =
   | { type: "ready" | "changed"; view: HostView }
-  | { type: "rejected"; revision: number; hash: string; error: { code: HostErrorCode; message: string } }
+  | { type: "rejected"; revision: number; hash: string; error: { code: HostErrorCode; message: string; details?: { constraint: StructuralConstraint } } }
   | { type: "heartbeat"; revision: number }
   | { type: "demonstration"; status: DemonstrationStatus | null };
 
