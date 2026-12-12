@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening the Excalidraw editor no longer triggers a Content Security Policy violation.
+  The editor uses Zod's interpreter from startup, with the same strict script policy.
+
 ## [0.3.0-dev.1] - 2026-12-12
 
 This prerelease is available as `practonaut@0.3.0-dev.1` on npm. Use `npx -y practonaut@0.3.0-dev.1 --help`
