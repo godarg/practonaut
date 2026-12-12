@@ -1070,3 +1070,16 @@ and directs readers to export their steps in Practice. At 320 px the English cop
 one more line (18 px). The guidance clears the header by 32 px at each width, with no
 clipping or horizontal overflow. The 16 repair views match `617f1ed` byte for byte.
 No visual findings. These static views do not test keyboard navigation.
+
+### Planned changes from a scripted colleague
+
+On 2026-12-12 an independent reviewer inspected 128 Chromium captures of the first version of the
+planned-changes states (PADR-0048): card, head, History, both dialogs, the historical and the
+refused entry, in English and German, both themes, at 320, 390, 1280 and 1366 px. No blocker, one
+major: each entry's description used the history wording, so a pending or refused entry and the
+spoken refusal read as if the colleague had already made the change. Attribution, focus, dialogs
+and wrapping had no further findings. The fix (`b10d9d9`) names the plan as an instruction and puts
+the outcome first. The author looked at 48 new captures of the pending, applied, historical and
+refused card in both languages and themes at 320, 390 and 1280 px, with no axe finding and no
+horizontal overflow. A fresh independent look at the fix, browser zoom and screen reader checks
+remain open.
