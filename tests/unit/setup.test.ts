@@ -20,13 +20,14 @@ test('the named download size belongs to the pinned Playwright and its headless 
   assert.equal(HEADLESS_SHELL.playwright, pinned, `the headless-shell sizes were measured for Playwright ${HEADLESS_SHELL.playwright}, package-lock.json pins ${pinned}: run node tools/measure-headless-shell.ts --write`);
   assert.equal(HEADLESS_SHELL.browserVersion, browsers.browsers.find(entry => entry.name === 'chromium-headless-shell')?.browserVersion);
   // Hand-summed archive sizes (headless shell + ffmpeg, plus winldd on Windows), rounded to whole MB.
-  assert.equal(headlessShellMegabytes('darwin', 'arm64'), 105);
-  assert.equal(headlessShellMegabytes('linux', 'x64'), 128);
+  assert.equal(headlessShellMegabytes('darwin', 'arm64'), 109);
+  assert.equal(headlessShellMegabytes('linux', 'x64'), 140);
+  assert.equal(headlessShellMegabytes('linux', 'arm64'), 136);
   // Windows also fetches Playwright's winldd.
-  assert.equal(headlessShellMegabytes('win32', 'x64'), 126);
+  assert.equal(headlessShellMegabytes('win32', 'x64'), 134);
   // An unknown platform is told the largest measured size, never less.
-  assert.equal(headlessShellMegabytes('freebsd', 'x64'), 128);
-  assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 111 });
+  assert.equal(headlessShellMegabytes('freebsd', 'x64'), 140);
+  assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 116 });
 });
 
 test('doctor counts a cache with only the headless shell as installed, and a headed Chromium alone as missing', async () => {
