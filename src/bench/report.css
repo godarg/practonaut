@@ -154,11 +154,18 @@ td.text code{overflow-wrap:anywhere}
   .run-instance>.run-sep,.run-meta>.run-sep{display:none}
   .run-body{padding-inline:var(--pn-space-2)}
   .run-body>.reasons{padding-left:var(--pn-space-4)}
+  /* A code in a reason is data in regular weight, so a short one keeps its line in a wide font. */
+  .reasons .state .id{font-weight:var(--pn-weight-regular)}
 }
-/* At high text zoom let a reason use the whole row under its list marker. */
+/* At high text zoom let a reason use the whole row under its list marker. The result (with the small
+   status icon) and the task, seed and repeat step down to Footnote, the details in regular weight, so
+   no word breaks inside in a wide font (Verdana, DejaVu Sans). */
 @container (max-width:10rem){
   .run-body>.reasons{padding-left:0;list-style-position:inside}
   .reasons .state .id{display:block;font-size:var(--pn-text-caption);line-height:var(--pn-leading-caption)}
+  .run-title>.result,.run-instance{font-size:var(--pn-text-footnote);line-height:var(--pn-leading-footnote)}
+  .run-title>.result .status-icon{width:var(--pn-icon-sm);height:var(--pn-icon-sm)}
+  .run-instance{font-weight:var(--pn-weight-regular)}
 }
 @container (16rem < width <= 20rem){
   .run>summary{padding-inline:var(--pn-space-3)}
