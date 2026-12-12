@@ -244,7 +244,12 @@ async function request<T>(route: string, payload?: unknown, signal?:AbortSignal,
       const refusal = await response.json().catch(() => undefined) as HostReply<T> | undefined;
       // An unavailable host gives us no authority. Keep the tab closed and let the user
       // request another check. Explicit credential refusals always take precedence.
-      if (response.status >= 500 && (!refusal || (refusal.ok === false && refusal.error?.code === 'mirror_unavailable')))
+      const code = refusal?.ok === false ? refusal.error?.code : undefined;
+      // The rate budget can run out between the practice and author checks. Only
+      // retry the host's temporary failures, never an explicit denial under a 5xx.
+      if ((response.status === 429 && code === 'rate_limited') ||
+          (response.status === 503 && (code === 'mirror_timeout' || code === 'diagnostic_unavailable' || code === 'browser_budget_exhausted')) ||
+          (response.status >= 500 && (!refusal || code === 'mirror_unavailable')))
         return { ok: false, error: { code: 'mirror_unavailable', message: 'Host unavailable' } };
       if (response.status === 403 && refusal?.ok === false && refusal.error?.code === 'author_required') return refusal;
       return { ok: false, error: { code: 'token_invalid', message: 'Session refused' } };

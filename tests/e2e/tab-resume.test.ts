@@ -82,7 +82,8 @@ test('reload during explicit native recording retains completed gestures and doe
  }finally{await browser.close();await host.close();await rm(directory,{recursive:true,force:true});}
 });
 
-for (const interruption of ['practice', 'author', 'invalid-json', 'wrong-session', 'broken-denial', 'author-refused', 'practice-503', 'author-503', 'author-disabled'] as const) {
+for (const interruption of ['practice', 'author', 'invalid-json', 'wrong-session', 'broken-denial', 'author-refused', 'practice-503', 'author-503', 'author-disabled',
+  'practice-limit', 'author-limit', 'practice-timeout', 'author-timeout', 'practice-denied-limit', 'author-denied-timeout'] as const) {
   test(`same-tab recovery handles ${interruption} before granting access`, { timeout: 90_000 }, async () => {
     const dir = await mkdtemp(join(await realpath(tmpdir()), 'pn-tab-retry-'));
     const world = validateWorld(JSON.parse(await readFile('examples/worlds/flow-diagram/world.json', 'utf8')));
@@ -105,6 +106,11 @@ for (const interruption of ['practice', 'author', 'invalid-json', 'wrong-session
       const failAt = interruption.startsWith('author') ? 2 : 1;
       await page.route('**/api/resume', async route => {
         if (++calls !== failAt) return route.continue();
+        if (interruption.endsWith('-limit') || interruption.endsWith('-timeout')) {
+          const limit = interruption.endsWith('-limit');
+          const code = interruption.includes('-denied-') ? 'token_invalid' : limit ? 'rate_limited' : 'mirror_timeout';
+          return route.fulfill({ status: limit ? 429 : 503, json: { ok: false, error: { code, message: 'Refused' } } });
+        }
         if (interruption.endsWith('-503')) return route.fulfill({ status: 503, body: 'temporarily unavailable' });
         if (interruption === 'author-disabled') {
           const response = await route.fetch();
@@ -137,7 +143,7 @@ for (const interruption of ['practice', 'author', 'invalid-json', 'wrong-session
       assert.equal(await page.getByTestId('real-editor').count(), 0);
       assert.equal(await page.getByTestId('mode-author').count(), 0);
       assert.equal(calls, failAt);
-      if (interruption === 'wrong-session' || interruption === 'broken-denial' || interruption === 'author-disabled') {
+      if (interruption.includes('-denied-') || interruption === 'wrong-session' || interruption === 'broken-denial' || interruption === 'author-disabled') {
         assert.equal(await cached(), false);
         assert.equal(await retry.count(), 0);
         return;
