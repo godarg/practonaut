@@ -127,7 +127,7 @@ wiring (it is handed the reference on purpose: its score says nothing about a mo
 the replies. `tests/integration/bench-example-agent.test.ts` runs it as a template.
 
 ```bash
-npm install @modelcontextprotocol/client@2.3.1     # in the folder you copied minimal-agent.mjs to
+npm install @modelcontextprotocol/client@2.5.0     # in the folder you copied minimal-agent.mjs to
 npx practonaut bench --agent "node '$PWD/minimal-agent.mjs' {mcp_config} '$PWD/my-task/oracle.json'" \
   --world my-task/world --oracle my-task/oracle.json --label "minimal agent"
 ```

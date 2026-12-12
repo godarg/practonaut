@@ -83,14 +83,14 @@ npx practonaut setup
 ```
 
 This names the download with its size and then fetches it: Playwright's **Chromium headless
-shell** (about 105 MB on Apple silicon Macs, 111 MB on Intel Macs, 126 to 128 MB on Linux and
+shell** (about 109 MB on Apple silicon Macs, 116 MB on Intel Macs, 136 to 140 MB on Linux and 134 MB on
 Windows; nothing is fetched when Playwright's
 cache already has it). With it, every step you or an agent take is also
 applied to a real, pinned Excalidraw 0.18.1 running in the background and read back before it
 counts (the "mirror"). Without it Practonaut runs **model-only**: tasks work, the terminal and the
 Player say so, and results are not checked against the real app. `--mirror required` refuses to
 start without Chromium; `--mirror off` always runs model-only. `setup` ends by naming the folder the
-headless shell went to and its size on disk (213 MB measured on macOS). All sizes here are decimal megabytes (10^6 bytes).
+headless shell went to and its size on disk (220 MB measured on macOS arm64). All sizes here are decimal megabytes (10^6 bytes).
 
 ### Chromium does not start
 

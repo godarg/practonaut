@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { selfStartEnv } from './client-helper.ts';
 import { loadLibrary } from '../../src/library/index.ts';
 import { MCP_INSTRUCTIONS, MCP_TOOL_NAMES, TOOL_DESCRIPTIONS } from '../../src/mcp/contracts.ts';
 import type { HostReply, HostView, PublicCheck } from '../../src/host/protocol.ts';
@@ -12,8 +13,14 @@ import type { MutationResult } from '../../src/mcp/replies.ts';
 
 const CLI = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
 
+test('self-start preserves test isolation and sandbox policy without forwarding unrelated variables', () => {
+  const expected = { PRACTONAUT_HOME: '/test', PLAYWRIGHT_BROWSERS_PATH: '/browser', PRACTONAUT_CHROMIUM_SANDBOX: 'require' };
+  assert.deepEqual(selfStartEnv({ ...expected, PRACTONAUT_SESSION_TOKEN: 'unrelated', NODE_OPTIONS: 'unrelated' }), expected);
+  assert.throws(() => selfStartEnv({}), /test-home/);
+});
+
 test('mcp --task excalidraw/connect: self-started session, real mirror, observe → act → check_result passes', { timeout: 120_000 }, async () => {
-  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', 'excalidraw/connect', '--seed', '7', '--mirror', 'required'], stderr: 'pipe' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', 'excalidraw/connect', '--seed', '7', '--mirror', 'required'], stderr: 'pipe', env: selfStartEnv() });
   let stderr = ''; transport.stderr?.on('data', chunk => { stderr += String(chunk); });
   const client = new Client({ name: 'self-start-test', version: '1.0.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   const outputs: unknown[] = [];
@@ -22,8 +29,8 @@ test('mcp --task excalidraw/connect: self-started session, real mirror, observe 
     const text = (raw.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')!.text!;
     return JSON.parse(text) as HostReply<T>;
   };
-  await client.connect(transport);
   try {
+    await client.connect(transport);
     assert.equal(client.getInstructions(), MCP_INSTRUCTIONS);
     const tools = (await client.listTools()).tools; outputs.push(tools);
     assert.deepEqual(tools.map(tool => tool.name), [...MCP_TOOL_NAMES]);
