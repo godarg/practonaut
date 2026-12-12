@@ -526,6 +526,12 @@ function schemaIssue(error: z.ZodError, schema: string): BenchReportError {
 }
 
 /** The rules /1 and /2 share: the plan, every run's verdicts and counters, and the summary. */
+// Older recovered sessions can lack the process exit. A known nonzero exit
+// contradicts normal completion regardless of what the independent checker saw.
+function inconsistentExit(run: Pick<BenchRunV1, 'status' | 'agentExitCode'>): boolean {
+  return run.status === 'completed' && run.agentExitCode !== null && run.agentExitCode !== 0;
+}
+
 function checkRuns(report: BenchReportV1 | BenchReportV2): void {
   const mirror = report.environment.mirror;
   // The plan is checked arithmetically and never expanded: settings may name up to 1000 tasks ×
@@ -542,6 +548,7 @@ function checkRuns(report: BenchReportV1 | BenchReportV2): void {
   if (tasks.size !== report.settings.tasks.length || seeds.size !== report.settings.seeds.length) throw new BenchReportError('settings name a task or seed twice');
   const seen = new Set<string>(), ids = new Set<string>(), reference = new Map<string, number | null>();
   for (const run of report.runs as readonly BenchRun[]) {
+    if (inconsistentExit(run)) throw new BenchReportError(cliText('benchReportRunRule', { id: run.id, rule: 'agentExitCode' }));
     if ((reference.has(run.taskId) ? reference.get(run.taskId) : run.referenceActions) !== run.referenceActions) throw new BenchReportError(`run ${run.id} names another reference length for ${run.taskId}`);
     reference.set(run.taskId, run.referenceActions);
     const key = `${run.taskId}\u0000${run.seed}\u0000${run.repeat}`;
@@ -677,6 +684,7 @@ function checkAgentV3(report: BenchReportV3, fail: (message: string) => never): 
  * block, and the failure (decisions 5, 6 and 9). */
 function checkRunBaseV3(report: BenchReportV3, run: BenchRunV3, fail: (message: string) => never): void {
   const kind = report.agent.kind, external = kind !== 'builtin', why = (rule: string): never => fail(cliText('benchReportRunRule', { id: run.id, rule }));
+  if (inconsistentExit(run)) why('agentExitCode');
   if (run.verdictLevel !== report.verdictLevel) fail(cliText('benchReportRunLevel', { id: run.id, given: run.verdictLevel, expected: report.verdictLevel }));
   // Isolation: by kind for built-ins and templates; a preset's from its own evidence.
   const { level, evidence } = run.isolation;

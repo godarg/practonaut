@@ -43,7 +43,9 @@ function real(p: string): string {
  * resolving symlinks on both sides (macOS: /var -> /private/var).
  */
 export function displayPath(p: string): string {
-  if (!isAbsolute(p)) return normalize(p).split("\\").join("/");
+  // Keep the literal directory named "~" distinct from a home alias when copied back.
+  const literal = (name: string): string => name.startsWith("~/") ? "./" + name : name;
+  if (!isAbsolute(p)) return literal(normalize(p).split("\\").join("/"));
   const target = real(p);
   const rel = relative(real(process.cwd()), target);
   if (rel === "") return ".";
@@ -54,7 +56,7 @@ export function displayPath(p: string): string {
     const alias = profilePath(home, target, path);
     if (alias !== undefined) return alias;
   }
-  return isAbsolute(rel) ? rel : rel.split("\\").join("/");
+  return isAbsolute(rel) ? rel : literal(rel.split("\\").join("/"));
 }
 
 /** Both arguments are absolute, resolved paths. Native resolution expands Windows short
@@ -63,4 +65,14 @@ export function profilePath(home: string, target: string, paths: typeof path): s
   const part = paths.relative(home, target);
   if (paths.isAbsolute(part) || part === ".." || part.startsWith(".." + paths.sep)) return undefined;
   return "~/" + part.split(paths.sep).join("/");
+}
+
+/** Accept the CLI's printed home alias in report inputs, including quoted arguments.
+ * Output destinations, named users and arbitrary shell expressions are never expanded. */
+export function reportInput(value: string): string {
+  if (!value.startsWith("~/")) return value;
+  const parts = value.slice(2).split("/");
+  if (parts.length > 1 && parts.at(-1) === "") parts.pop();
+  if (parts.some(part => !part || part === "." || part === ".." || part.includes("\\") || /^[a-z]:/i.test(part))) return value;
+  return path.join(homedir(), ...parts);
 }

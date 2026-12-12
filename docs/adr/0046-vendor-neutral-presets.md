@@ -735,3 +735,22 @@ model requested or probed version. Leave them unknown.
 Before integration the runner tests must recover completed and failed clients with no
 extra start and no extra pass. A missing or mismatched record must block recovery of a
 judged run. Revisit this decision if a future report binds process outcomes independently.
+
+### Recovery amendment for all runners (accepted 2026-12-12)
+
+A command can solve a task, print a successful result event, then exit with an error.
+Inferring the exit status from that line would promote a failed process to a completed
+one during recovery. A process can also succeed without printing a result event.
+
+Extend the private runner record above to every judged run, including built-in agents.
+This supersedes the exception for earlier presets. Keep the existing file name and the
+binding for the three new presets. For command templates include the original argument
+vector in the digest input so that a different command cannot take its place. Store
+only the status and digest. Reject missing or inconsistent status records, including
+on incomplete folders from older builds. Existing reports remain readable. A recorded
+infrastructure error still takes precedence, and a run without a judgement remains
+unjudged. A failed process can leave a solved board, but it cannot earn a successful
+process verdict by printing a result event.
+
+This record helps reconstruct local runs. It cannot authenticate the contents of a
+folder against another process with the same filesystem privileges.

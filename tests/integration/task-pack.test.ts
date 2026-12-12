@@ -56,6 +56,29 @@ test('a named external pack runs in the real app and re-verifies after the sourc
   assert.deepEqual([result.level, result.reverified, result.unjudged, result.references], ['re-verified', 1, 0, 1]);
 });
 
+test('bench --json warns once before starting an external agent, not when recovering a bench', async t => {
+  const { cli, packs, benches } = await authoredPack(t);
+  const script = fileURLToPath(new URL('../support/bench-agent.ts', import.meta.url));
+  const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(script)} solve {mcp_config}`;
+  const args = ['--lang', 'de', 'bench', '--agent', command, '--pack', 'release', '--packs-dir', packs, '--repeats', '2', '--mirror', 'off', '--json'];
+  const result = cli(...args);
+  assert.equal(result.status, 0, result.stderr);
+  const receipt = JSON.parse(result.stdout);
+  assert.deepEqual([receipt.summary.passed, receipt.agentFailures], [2, 0]);
+  assert.doesNotMatch(result.stdout, /bench_unsealed/);
+  const warnings = result.stderr.split('\n').filter(line => line.includes('bench_unsealed'));
+  assert.equal(warnings.length, 1, result.stderr);
+  assert.match(warnings[0]!, /Benutzerkonto.*Referenzlösungen.*MCP/);
+  assert.doesNotMatch(warnings[0]!, /[/\\]|release|link-steps/);
+  assert.ok(result.stderr.indexOf(warnings[0]!) < result.stderr.indexOf('practonaut bench: 2 Läufe'), result.stderr);
+
+  // A complete bench needs no recovery. Its JSON diagnostic must stand alone.
+  const [folder] = await readdir(benches);
+  const recover = cli(...args, '--recover', join(benches, folder!));
+  assert.equal(recover.status, 1, recover.stderr);
+  assert.equal(JSON.parse(recover.stderr).error.code, 'usage');
+});
+
 test('unexpected code in a pack stops validation and bench before any run is created', async t => {
   const { cli, packs, source, benches } = await authoredPack(t);
   await writeFile(join(source, 'setup.js'), 'throw new Error("never execute pack content")');
@@ -75,6 +98,7 @@ for (const inProfile of [false, true]) test(`bench --json separates progress and
   const result = cli('--lang', 'de', 'bench', '--pack', 'release', '--packs-dir', packs, '--agent', 'oracle',
     '--out', out, '--mirror', 'off', '--json');
   assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /bench_unsealed/);
   const receipt = JSON.parse(result.stdout);
   const saved = JSON.parse(await readFile(out, 'utf8'));
   assert.equal(receipt.schema, saved.schema);

@@ -1,0 +1,19 @@
+name: Practonaut comparison
+description: Recheck two benchmark folders and fail on an instance regression or insufficient evidence
+inputs:
+  baseline:
+    description: Trusted baseline folder containing report.json and its run evidence
+    required: true
+  candidate:
+    description: Candidate folder containing report.json and its run evidence
+    required: true
+outputs:
+  outcome:
+    description: clear, regression or invalid
+  instances:
+    description: Number of comparable instances, zero for invalid evidence
+  regressions:
+    description: Number of instance regressions, empty for invalid evidence
+runs:
+  using: node24
+  main: action/compare.mjs

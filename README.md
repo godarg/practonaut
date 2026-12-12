@@ -1,17 +1,18 @@
 # Practonaut
 
-**A local practice gym for AI agents on real apps.** Demonstrate a task once, let any MCP agent
-practise it, and get an independent, reproducible score — one `npx` command, no VM, no Docker.
+**Test an AI agent on diagram editing tasks, then check its work independently.**
+Practonaut runs locally. Compare attempts on the same starting drawing and see which
+goal conditions the agent missed. Try a reference solution without a model account.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-dark.png">
   <img alt="The Practonaut Player while an agent works on the task 'Turn a list into a styled flow': the task, and a board where 'Open' and 'Close' are already ellipses, 'Close' is filled green and one arrow is drawn" src="docs/assets/player-light.png">
 </picture>
 
-A task gives you a starting diagram and a goal. You can edit the diagram one action at a time
-or connect an agent over MCP. With the real app connected, Practonaut reads back each change
-before it counts. A separate checker decides whether the final diagram meets the goal.
-You can follow the agent in your browser and see who made each change in the session history.
+Each task starts with a diagram and a goal. Connect your agent over MCP or try it yourself
+in the browser. The history shows who made each change. With the real application enabled,
+Practonaut reads back the result of each action. A separate checker evaluates the final
+drawing. The report keeps the evidence so you can check it again on another machine.
 Start with [Excalidraw](https://github.com/excalidraw/excalidraw) below. This development build
 also lets you [try the same tasks on draw.io](docs/getting-started.md#drawio-optional-opt-in).
 
@@ -31,8 +32,8 @@ npx practonaut setup           # once: the Chromium headless shell for the real 
 
 **Watch a demonstration** in the Player solves the example task once: actions land on the board,
 the real Excalidraw confirms each one, and the result check judges the end. It is never your
-result; Stop or Escape ends it. Before `setup` everything works model-only: actions are not
-confirmed in the real app, and a banner says so and names the download.
+result; Stop or Escape ends it. Before `setup` the example runs in model-only mode.
+A banner shows what to install to confirm actions in the real app.
 
 ### Get your first score without a model account
 
@@ -46,6 +47,20 @@ npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror required
 Expect one pass. The oracle draws the missing arrow. This tells you the task is solvable.
 For a quick check without Chromium use `--mirror off`. That checks the deterministic model only.
 Keep the whole run folder to [recheck the result](docs/getting-started.md).
+
+### Get a report in one command
+
+With the [development package installed locally](docs/release.md#5-try-a-development-build),
+choose a new filename and run
+
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --html result.html
+```
+
+Open `result.html` to see the action, the goal and the result of the independent check.
+This example checks the deterministic model. After `setup`, use `--mirror required` with
+a new filename to include the actual drawing from Excalidraw. On earlier versions, follow
+the [two-command instructions](docs/getting-started.md#check-the-scoring-path-first).
 
 ### Connect your agent
 
@@ -68,7 +83,7 @@ More in [getting started](docs/getting-started.md).
 
 ## Create your own task
 
-Draw the start and the goal in Excalidraw, then:
+Draw the start and goal in Excalidraw, then run
 
 ```bash
 npx practonaut tasks from-scenes start.excalidraw goal.excalidraw --out my-task
@@ -150,6 +165,9 @@ distinguishable at this n" when an exact McNemar test cannot tell the two apart.
 from the same kind of agent: `oracle` and `random` mark the ends of the score and compare only with a
 built-in, a command template only with a command template; as the baseline for your agent, bench a
 configuration of it that you trust.
+
+Already have two bench folders? The development [GitHub Action](docs/benchmarks/ci-action.md)
+rechecks both and fails on an instance regression or missing evidence. It starts no model.
 
 In CI, [`examples/ci/practonaut-bench.yml`](examples/ci/practonaut-bench.yml) benches your agent with
 your own credentials and fails the job on an instance regression against a committed baseline; `--junit`

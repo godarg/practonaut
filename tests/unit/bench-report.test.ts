@@ -190,3 +190,13 @@ test('summary cards show each figure once: pass^k only from k = 2, the passed co
   assert.match(two, /\.figures\.n5 \.figure:first-child\{grid-column:1\/-1\}/);
   assert.match(two, /\.figures\.n5\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\)\}\.figures\.n5 \.figure\{grid-column:span 2\}\.figures\.n5 \.figure:nth-child\(-n\+2\)\{grid-column:span 3\}/);
 });
+
+test('completed cannot carry a failed process exit, even with a valid checker result', () => {
+  for (const passed of [true, false]) {
+    const evidence = report([run('connect', 1, 1, passed)], 1, ['connect'], [1]);
+    evidence.runs[0]!.agentExitCode = null;
+    assert.doesNotThrow(() => validateBenchReport(evidence), 'older recovery can omit the exit code');
+    evidence.runs[0]!.agentExitCode = 42;
+    assert.throws(() => validateBenchReport(evidence), /agentExitCode/);
+  }
+});

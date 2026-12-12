@@ -16,7 +16,9 @@ import { configurePreset } from './presets/config.ts';
 import { prepareClient, type Installation, type Launch } from './presets/client.ts';
 import { collectRecord } from './presets/records.ts';
 import { RuntimeError } from '../cli/runtime.ts';
-import { cliText } from '../cli/messages.ts';
+import { cliText, getCliLanguage } from '../cli/messages.ts';
+import { readableText } from '../cli/output.ts';
+import { fill, TEXT } from './report-text.ts';
 import { spawn } from 'node:child_process';
 import { constants, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -43,7 +45,7 @@ import { StdioMcpClient, type ClientCall, type McpServerEntry } from './mcp-clie
 import { mutationCounts, MutationRecorder, normaliseCallLog, parseCallLog, parseMutations, readLogHead, RUN_EVIDENCE, timelineOf, MAX_LOG_BYTES } from './evidence.ts';
 import { runOracle, runRandom } from './baselines.ts';
 import { agentArguments, agentEnvironment, BENCH_PROMPT, clientOf, displayCommand, requestedBilling, requestedModelOf, vendorOf, type AgentSpec } from './agents.ts';
-import { readClientEvidence, stdoutTail, type ClientEvidence } from './client-evidence.ts';
+import { readClientEvidence, type ClientEvidence } from './client-evidence.ts';
 import { apiKeySourceValue } from './parsers.ts';
 import { identityCache, instanceIdentities } from './identity.ts';
 import { MCP_TOOL_NAMES } from '../mcp/contracts.ts';
@@ -204,14 +206,15 @@ async function writeRunArtifact(directory: string, name: string, text: string | 
 const PRESET_EXIT = 'preset-exit';
 type JudgedStatus = Exclude<SessionRunV3['status'], 'infra_error'>;
 function presetExitBinding(agent: AgentSpec, run: string, session: string, checker: string, evidence?: ClientEvidence): string {
-  return JSON.stringify([agent.name, run, sha256Hex(session), sha256Hex(checker), evidence?.stdout?.sha256 ?? null]);
+  const identity = agent.kind === 'command' ? [agent.name, agent.command] : agent.name;
+  return JSON.stringify([identity, run, sha256Hex(session), sha256Hex(checker), evidence?.stdout?.sha256 ?? null]);
 }
 function presetExitRecord(binding: string, status: JudgedStatus): string {
   return status + ' ' + sha256Hex(binding + status) + '\n';
 }
 async function recoverPresetExit(home: string, run: string, binding: string, known?: RecordedOutcome): Promise<JudgedStatus> {
   const path = join(home, PRESET_EXIT);
-  const unsafe = () => new BenchReportError(`run ${run}: missing, unsafe or inconsistent ${PRESET_EXIT}. Restore the original folder and use the same preset`);
+  const unsafe = () => new BenchReportError(`run ${run}: missing, unsafe or inconsistent ${PRESET_EXIT}. Restore the original folder and use the same agent and arguments`);
   const entry = await lstat(path).catch(() => null);
   if (!entry || !isPrivateFile(entry)) throw unsafe();
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
@@ -246,6 +249,17 @@ export function scrubPaths(text: string): string {
 export function infraNote(error: unknown): string {
   if (!(error instanceof Error)) return 'infrastructure failure';
   return scrubPaths(`${(error as Error & { code?: string }).code ?? 'error'}: ${error.message}`).slice(0, 256);
+}
+
+/** Each live verdict has one attempt. Add only a fixed phase label to the checker's
+ * bounded, translated runtime errors. An export failure is outside either check. */
+async function checkRunArtifact(phase: 'session' | 'native', world: World, input: string, { seed, taskId }: { seed: number; taskId: string }): Promise<CheckerVerdict> {
+  try {
+    return await checkInProcess(world, input, phase === 'native' ? { seed, taskId, reading: 'own-export' } : { seed, taskId });
+  } catch (error) {
+    if (!(error instanceof RuntimeError)) throw error;
+    throw new RuntimeError(error.code, `[${phase}] ${error.message}`);
+  }
 }
 
 /** The note of a run that could not be judged while the process's browser budget refused a start
@@ -501,24 +515,22 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       // The session names its world by id and version only; the view's adapter id is not session data.
       const session: SessionData = { schema: 'practonaut.session/1', world: { id: view.world.id, version: view.world.version }, seed: view.seed, taskId: view.task.id, toolVersion: PACKAGE_VERSION, log: view.log, state: view.state, hash: view.hash };
       const sessionText = JSON.stringify(session);
-      const sessionRaw = await checkInProcess(world, sessionText, { seed: item.seed, taskId: item.taskId });
+      const sessionRaw = await checkRunArtifact('session', world, sessionText, item);
       let nativeText: string | null = null, nativeRaw: CheckerVerdict | null = null;
       if (options.mirror === 'required') {
         const exported = await inner!.export({ expectedRevision: view.revision });
         if (!exported.ok) throw new Error(`native export failed: ${exported.error.code}`);
         nativeText = exported.value.native.utf8;
         // The app's export from this run's own host, equal to the session state (PADR-0049 6.8).
-        nativeRaw = await checkInProcess(world, nativeText, { seed: item.seed, taskId: item.taskId, reading: 'own-export' });
+        nativeRaw = await checkRunArtifact('native', world, nativeText, item);
       }
       // The judged artifacts stay in the run directory and the report binds their hashes, so
       // `practonaut report --verify` can re-run the checker on them later.
       const checkerText = JSON.stringify({ session: sessionRaw, native: nativeRaw }) + '\n';
       await writeRunArtifact(home, RUN_ARTIFACTS.session, sessionText);
       if (nativeText !== null) await writeRunArtifact(home, nativeFile(world.app.adapterId), nativeText);
-      if (preset && preset.client !== 'claude-code') {
-        const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
-        await writeRunArtifact(home, PRESET_EXIT, presetExitRecord(binding, outcome.status));
-      }
+      const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
+      await writeRunArtifact(home, PRESET_EXIT, presetExitRecord(binding, outcome.status));
       // Recovery takes the presence of checker.json as a completed judgement. For local
       // clients it must not appear until the provider check has run after host shutdown.
       if (preset?.environment === 'local') pendingChecker = checkerText;
@@ -578,15 +590,25 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       await rm(directory, { recursive: true, force: true });
       throw presetRefusal;
     }
+    // A signal during judgement, host shutdown or the guard's last append must still
+    // reach the caller. Preserve the verdict that was already obtained.
+    if (options.signal?.aborted) interrupted = true;
     if (interrupted) break;
+    if (options.progress) {
+      // As in the report table, a missing verdict counts as not passed but is not a judged failure.
+      const language = getCliLanguage(), words = TEXT[language];
+      const result = run.checker === null ? words.statusInfra : run.pass ? 'pass' : 'FAIL';
+      const actions = fill(language, words.actionCount, { n: run.actions });
+      const position = `${String(index + 1).padStart(String(plan.length).length)}/${plan.length}`;
+      const status = run.status === 'completed' ? '' : `  [${run.status}]`;
+      options.progress(`${position}  ${runId.padEnd(28)} ${result}  ${actions}  ${(wallMs / 1000).toFixed(1)} s${status}${run.note ? `  ${readableText(run.note)}` : ''}`);
+    }
     // --stop-on-infra: a usage limit or an API error affects every later run as well; stop here and
     // write the partial report so the operator can resume with the remaining tasks.
     if ((presetRefusal || options.stopOnInfra || preset?.environment === 'local') && run.status === 'infra_error' && index < plan.length - 1) {
       stopped = { run: runId, remaining: [...new Set(plan.slice(index).map(value => value.taskId))] };
-      options.progress?.(`${String(index + 1).padStart(String(plan.length).length)}/${plan.length}  ${runId.padEnd(28)} [infra_error]  ${run.note ?? ''}`);
       interrupted = true; break;
     }
-    options.progress?.(`${String(index + 1).padStart(String(plan.length).length)}/${plan.length}  ${runId.padEnd(28)} ${run.pass ? 'pass' : 'FAIL'}  ${run.actions} ${new Intl.PluralRules('en').select(run.actions) === 'one' ? 'action' : 'actions'}  ${(wallMs / 1000).toFixed(1)} s${run.status === 'completed' ? '' : `  [${run.status}]`}${run.note ? `  ${run.note}` : ''}`);
   }
   if (!runs.length) {
     // Refused before the first client started: no run, no report, and no empty bench folder left.
@@ -594,7 +616,7 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
     return { report: null, directory, interrupted, planned: plan.length };
   }
   const report = await assembleReport({ options, ...(installation ? { installation } : {}), mirror: options.mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: interrupted && runs.length < plan.length, ...(stopped ? { stopped } : {}) });
-  return { report, directory, interrupted, planned: plan.length, ...(refused ? { refused } : {}) };
+  return { report, directory, interrupted: interrupted || !!options.signal?.aborted, planned: plan.length, ...(refused ? { refused } : {}) };
 }
 
 /** One /3 session run from what the runner counted and read (PADR-0044): the /2 fields, the agent's own
@@ -680,7 +702,7 @@ async function assembleReport(input: {
  * report before it is written); a run without it is an infra_error, "interrupted" (or the limit or
  * API error its client reported). Its counters come from the host-side mutation log, its client
  * figures, isolation evidence and failure from the agent's own bound output; the agent's exit status
- * comes from the runner record for PADR-0046 presets, otherwise from the legacy result event. The report is
+ * comes from the runner record (PADR-0046). A result line cannot establish it. The report is
  * dated by the last file the bench wrote, so a bench resumed before the recovery still merges after it.
  *
  * It writes bench/3 at session level (PADR-0044 decision 11) and refuses what it cannot rebuild as
@@ -767,16 +789,8 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
       if (!Array.isArray(session?.log)) throw new Error(`${RUN_ARTIFACTS.session} holds no session`);
       if (nativeText !== null) native = true;
       const trace = await file(home, RUN_EVIDENCE.trace), board = await file(home, RUN_EVIDENCE.board);
-      const preset = definitionOf(options.agent);
-      let status: JudgedStatus;
-      if (preset && preset.client !== 'claude-code') {
-        const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
-        status = await recoverPresetExit(home, runId, binding, known);
-      } else {
-        if (entries.some(entry => entry.name === PRESET_EXIT)) throw new BenchReportError(`run ${runId}: use the original preset for recovery`);
-        const tail = external ? await stdoutTail(join(home, 'agent.stdout')) : '';
-        status = !external ? 'completed' : /"type"\s*:\s*"result"/.test(tail) ? (/"is_error"\s*:\s*true/.test(tail) ? 'agent_failed' : 'completed') : 'timeout';
-      }
+      const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
+      const status = await recoverPresetExit(home, runId, binding, known);
       const checker = { session: verdictOf(raw.session, item.taskId), native: raw.native === null ? null : verdictOf(raw.native, item.taskId) };
       const artifacts = { session: sha256Hex(sessionText), native: nativeText === null ? null : sha256Hex(nativeText), checker: sha256Hex(checkerText),
         ...(trace !== null && logs ? { trace: sha256Hex(trace) } : { trace: null, traceError: logs ? 'interrupted' : 'log_unwritten' }), board: board === null ? null : sha256Hex(board) };

@@ -146,6 +146,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
+  with its paired results and a `gate` reason. Exit codes stay the same. For automated
+  checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.
 - On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
   and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
   when the client's environment names only the client's folder on `PATH`. Before, a preset whose
