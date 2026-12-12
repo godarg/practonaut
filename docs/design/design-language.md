@@ -1022,3 +1022,13 @@ and left a separator on its own line. Narrow cards now give each detail a line a
 for the disclosure arrow. All 32 views passed with no findings. The two examples share a task,
 seed and repeat, with zero actions in the earlier run and one in the later run. The review
 covered the visible section after scrolling. Browser zoom and screen reader checks remain open.
+
+### Reuse from either library
+
+On 2026-12-12 an independent Codex reviewer inspected all 32 Chromium captures on
+`0c41505`. The two Create entry points were checked in English and German, in both
+themes, at 320, 390, 1280 and 1366 px. The default introduction names both libraries
+and directs readers to export their steps in Practice. At 320 px the English copy takes
+one more line (18 px). The guidance clears the header by 32 px at each width, with no
+clipping or horizontal overflow. The 16 repair views match `617f1ed` byte for byte.
+No visual findings. These static views do not test keyboard navigation.
