@@ -391,6 +391,10 @@ The CI after-run follows once this branch is on `main` (a maintainer step).
 - The two timing-sensitive files
   (`tests/e2e/timing/`: initial-module deadline, font readiness; product deadlines of 8–10 s)
   run serially after the concurrent batch: under four parallel browsers they missed their windows.
+  The input probes wait for two actual Excalifont requests. They keep both responses pending
+  until the input snapshot (including paste and drop) and the original 1.5 s delay have both
+  completed. The pending Tab probe holds them through both directions. The product deadlines,
+  timeout cases and checks of the delivered font files are unchanged.
   One measured product observation stays open: fonts released after the Player's 10 s editor
   deadline do not make the timed-out document ready (one font face stays unloaded; cause not
   isolated). The Player stays failed and Retry builds a working document, which the test pins.
