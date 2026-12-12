@@ -1102,17 +1102,21 @@ moved into the catalogue. The author looked at 144 captures of all eight states 
 both languages and themes at 320, 390 and 1366 px. Six states also had 200 % text in the light
 theme. At 100 % text nothing overflowed, and no label left its card at either size. At 200 % text
 on 320 and 390 px the shell bar still overflows, as before, and narrow columns break “Technische
-Details” and the actor label inside words. A fresh independent look at this fix, browser zoom and
-screen reader checks remain open.
+Details” and the actor label inside words. A fresh independent reviewer passed this fix on
+`aba30cb` with three low findings: the announcement of an applied entry that has left History
+still says “Applied as action N”, the counted-changes line sits beside the actor chip, and the
+known shell-bar overflow at 200 % text. Browser zoom and screen reader checks remain open.
 
 ### Failed run details in wide fonts
 
 On 2026-12-12 the Ubuntu job for #111 broke “bestanden” and “Wiederholung” inside the word at
 320 px and 200% text, and wrapped the code “unchanged-start” at its hyphen. Ubuntu sets the
 report in a wider system font than macOS. In a card narrower than 10 rem the result, task, seed
-and repeat now step down to Footnote with the small status icon; the details and the code in a
-reason use regular weight from 20 rem down. The end-to-end checks repeat the disclosure in a wide
+and repeat now step down to Footnote with the small status icon and the details use regular
+weight; from 20 rem down the code in a reason uses regular weight. The end-to-end checks repeat the disclosure in a wide
 font (Verdana, else DejaVu Sans). The author rendered 64 Chromium views before and after (both
 languages and themes, system and wide font, 320 and 390 px at 200% text, 390 and 1280 px at
-100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. The
-independent review is still open.
+100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. An
+independent reviewer passed the change with low findings: at 200 % text the result is now smaller
+than the reason below it, and above 200 % text or at 100 % text on narrow phones long words may
+still hyphenate, as §10.5 allows for prose.
