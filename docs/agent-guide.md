@@ -145,7 +145,9 @@ input's own text.
 
 **Scripted colleague (internal scenarios only).** The public CLI does not start scheduled
 tasks yet. On an internal scenario host, both forms of `observe` include the schedule's owner
-change count and entries with their action, trigger, description and status. A colleague may
+change count and entries with their action, trigger, description and status. The description
+names the planned action as an instruction (for example "Rename step “Ship” to “Sent”."), in the
+same words the Player shows; only the status says whether it was applied or refused. A colleague may
 have committed just after your own edit. After `stale_base`, call `observe` again. Undo would
 take back the latest change, including the colleague's. Reset discards those edits without
 repeating them. You cannot claim the colleague's role or request an entry.

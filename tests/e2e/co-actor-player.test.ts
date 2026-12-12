@@ -207,7 +207,41 @@ test('two scheduled edits at the same history number are distinguished by entry,
   assert.match(await page.getByTestId('schedule-past').innerText(), /2/);
   assert.match(await page.getByTestId('schedule-done').innerText(), /2/);
   const items = page.getByTestId('schedule').getByRole('listitem');
-  assert.match(await items.nth(0).innerText(), /Sent.*earlier/is);
-  assert.match(await items.nth(1).innerText(), /Inspect.*Applied as action 2/s);
+  assert.match(await items.nth(0).innerText(), /^Applied earlier as action 2\..*Rename step “Ship” to “Sent”/s);
+  assert.match(await items.nth(1).innerText(), /^Applied as action 2\..*Rename step “Check” to “Inspect”/s);
   assert.equal((await s.observe()).step, 2);
 });
+
+// A plan is not yet a history entry. While an entry is pending or refused, neither the card nor the
+// spoken status may describe the colleague's change as done; the outcome comes before the plan.
+for (const language of ['en', 'de'] as const) {
+  test(`a pending or refused entry reads as a plan, with its outcome first (${language})`, async t => {
+    const s = await startSchedulePlayer({ width: 390 });
+    t.after(() => s.close());
+    const { page } = s;
+    await setLanguage(page, language);
+    const en = language === 'en';
+    const plan = en ? /Rename step “Ship” to “Sent”\./ : /Schritt „Ship“ in „Sent“ umbenennen\./;
+    const done = en ? /Renamed/ : /umbenannt/;
+    const item = page.getByTestId('schedule').getByRole('listitem').first();
+    assert.match(await item.innerText(), en ? /^Pending\s+Scripted colleague, planned change 1/ : /^Ausstehend\s+Skriptgesteuerter Kollege, geplante Änderung 1/);
+    assert.match(await item.innerText(), plan);
+    assert.doesNotMatch(await item.innerText(), done);
+    await page.locator('[data-object-id="c"]').first().focus();
+    await page.keyboard.press('Delete');
+    await page.getByTestId('schedule-refused').waitFor();
+    const spoken = page.getByTestId('schedule-live');
+    await spoken.filter({ hasText: /precondition_failed/ }).waitFor({ state: 'attached' });
+    const announcement = await spoken.textContent() ?? '';
+    assert.match(announcement, en ? /^Not applied\. The host refused this change\. precondition_failed\. / : /^Nicht ausgeführt\. Der Host hat diese Änderung abgelehnt\. precondition_failed\. /);
+    assert.match(announcement, plan);
+    assert.doesNotMatch(announcement, done);
+    assert.match(await item.innerText(), en ? /^Not applied.*precondition_failed\.\s+Scripted colleague/s : /^Nicht ausgeführt.*precondition_failed\.\s+Skriptgesteuerter Kollege/s);
+    assert.match(await item.innerText(), plan);
+    assert.doesNotMatch(await item.innerText(), done);
+    assert.equal(await page.getByTestId('rejection').count(), 0);
+    const view = await s.observe();
+    assert.equal(view.schedule?.entries[0]?.status, 'refused');
+    assert.deepEqual(s.external, []);
+  });
+}

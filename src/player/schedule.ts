@@ -39,7 +39,7 @@ export function retainOutcomes(previous: HostView | undefined, incoming: HostVie
 function status(entry: Entry, lang: Language, past = false): string {
   const words = scheduleWords[lang];
   if (entry.status === 'pending') return words.pending;
-  if (entry.status === 'refused') return words.refused + ' ' + entry.code;
+  if (entry.status === 'refused') return words.refused + ' ' + entry.code + '.';
   return (past ? words.past : words.done).replace('{step}', String(entry.step));
 }
 
@@ -54,8 +54,9 @@ export function announceOutcomes(live: HTMLElement, previous: HostView | undefin
   const changes = view.schedule.entries.flatMap((entry, index) => {
     if (entry.status === 'pending' || earlier.entries[index]?.status !== 'pending') return [];
     const landed = view.history.find(item => item.actor.kind === 'co-actor' && item.actor.entry === index);
-    const description = landed ? scheduleWords[lang].actor + '. ' + landed.description[lang] : entry.description[lang];
-    return [description + ' ' + status(entry, lang)];
+    // An applied change has its history text. Otherwise the outcome comes first, then the plan.
+    return [landed ? scheduleWords[lang].actor + '. ' + landed.description[lang] + ' ' + status(entry, lang)
+      : status(entry, lang) + ' ' + entry.description[lang]];
   });
   if (changes.length) live.textContent = changes.join(' ');
   else if (previous.revision !== view.revision && live.textContent) live.textContent = '';
@@ -67,9 +68,10 @@ export function scheduleCard(schedule: PublicSchedule, history: HostView['histor
   schedule.entries.forEach((entry, index) => {
     // Undo can reuse a step number. Only the actor's entry index identifies this action.
     const past = entry.status === 'done' && entry.after < schedule.changes && !history.some(item => item.actor.kind === 'co-actor' && item.actor.entry === index);
+    // The outcome leads, so a planned description is never read as a change that happened.
     list.append(h('li', {},
-      h('p', { class: 't-subhead', text: entry.description[lang] }),
-      h('p', { class: 't-footnote t-secondary', text: status(entry, lang, past), testid: 'schedule-' + (past ? 'past' : entry.status) })));
+      h('p', { class: 't-footnote t-secondary', text: status(entry, lang, past), testid: 'schedule-' + (past ? 'past' : entry.status) }),
+      h('p', { class: 't-subhead', text: entry.description[lang] })));
   });
   return card({ title: words.title, titleId: 'schedule-title', class: 'inspector-card', testid: 'schedule' },
     h('p', { class: 't-subhead t-tabular', text: words.count + ' · ' + schedule.changes, testid: 'schedule-count' }),

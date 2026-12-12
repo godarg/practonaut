@@ -144,6 +144,23 @@ test('same-task variants preserve the count without limits, other tasks start fr
   assert.equal(host.view().schedule?.entries[0]?.status, 'pending');
 });
 
+test('each entry is described as a plan in both languages, for the agent and the Player, and keeps that wording when refused', async t => {
+  const host = await createScenarioController(scripted(rename(), { after: 2, action: { name: 'move_step', params: { id: { step: 'Ship' }, x: 300, y: 200 } } }), { mirror: 'off' });
+  t.after(() => host.close());
+  const expected = [
+    { en: 'Scripted colleague, planned change 1, after your change 1: Rename step “Ship” to “Sent”.',
+      de: 'Skriptgesteuerter Kollege, geplante Änderung 1, nach deiner Änderung 1: Schritt „Ship“ in „Sent“ umbenennen.' },
+    { en: 'Scripted colleague, planned change 2, after your change 2: Move step “Ship” to 300, 200.',
+      de: 'Skriptgesteuerter Kollege, geplante Änderung 2, nach deiner Änderung 2: Schritt „Ship“ nach 300, 200 verschieben.' },
+  ];
+  assert.deepEqual(host.view().schedule?.entries.map(entry => entry.description), expected);
+  ok(await host.act({ expectedRevision: 0, action: { name: 'delete_step', params: { id: 'c' } } }));
+  const view = host.view();
+  assert.deepEqual(view.schedule?.entries.map(entry => entry.status), ['refused', 'pending']);
+  assert.deepEqual(view.schedule?.entries.map(entry => entry.description), expected);
+  assert.ok(publicViewSchema.safeParse(view).success);
+});
+
 test('deleting the target refuses only the entry, once, at the same revision and without a rejection event', async t => {
   const host = await createScenarioController(scripted(rename()), { mirror: 'off' });
   t.after(() => host.close());

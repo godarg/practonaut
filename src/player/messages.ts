@@ -135,3 +135,43 @@ export const actionTemplates = {
   detached: 'nicht angebunden',
  },
 } as const;
+/** A planned change that has not happened yet (PADR-0048): the same fields as the history
+ * templates, phrased as an instruction, so a pending or refused entry never reads as done. */
+export const actionPreviewTemplates = {
+ en: {
+  ...actionTemplates.en,
+  add_step: 'Add step “{label}” at {x}, {y}.',
+  rename_step: 'Rename step “{oldLabel}” to “{label}”.',
+  move_step: 'Move step “{label}” to {x}, {y}.',
+  connect: 'Connect “{from}” → “{to}”.',
+  reconnect_start: 'Rewire arrow start: “{oldFrom}” → “{oldTo}” becomes “{from}” → “{to}”.',
+  reconnect_end: 'Rewire arrow end: “{oldFrom}” → “{oldTo}” becomes “{from}” → “{to}”.',
+  disconnect: 'Delete arrow “{from}” → “{to}”.',
+  delete_step: 'Delete step “{label}”.',
+  resize_step: 'Resize step “{label}” to {width} × {height}.',
+  set_style: 'Style step “{label}”: {shape}, {stroke} line, {fillText}.',
+  rename_frame: 'Rename frame “{oldName}” to “{name}”.',
+  group_steps: 'Group “{label}” with “{other}”.',
+  ungroup: 'Ungroup “{label}” and its group.',
+  set_frame: 'Move step “{label}” into frame “{frame}”.',
+  set_frame_none: 'Take step “{label}” out of its frame.',
+ },
+ de: {
+  ...actionTemplates.de,
+  add_step: 'Schritt „{label}“ bei {x}, {y} hinzufügen.',
+  rename_step: 'Schritt „{oldLabel}“ in „{label}“ umbenennen.',
+  move_step: 'Schritt „{label}“ nach {x}, {y} verschieben.',
+  connect: '„{from}“ → „{to}“ verbinden.',
+  reconnect_start: 'Pfeilanfang umhängen: „{oldFrom}“ → „{oldTo}“ wird „{from}“ → „{to}“.',
+  reconnect_end: 'Pfeilende umhängen: „{oldFrom}“ → „{oldTo}“ wird „{from}“ → „{to}“.',
+  disconnect: 'Pfeil „{from}“ → „{to}“ löschen.',
+  delete_step: 'Schritt „{label}“ löschen.',
+  resize_step: 'Größe von „{label}“ auf {width} × {height} ändern.',
+  set_style: 'Schritt „{label}“ gestalten: {shape}, Linie {stroke}, {fillText}.',
+  rename_frame: 'Rahmen „{oldName}“ in „{name}“ umbenennen.',
+  group_steps: '„{label}“ mit „{other}“ gruppieren.',
+  ungroup: 'Gruppe von „{label}“ auflösen.',
+  set_frame: 'Schritt „{label}“ in den Rahmen „{frame}“ legen.',
+  set_frame_none: 'Schritt „{label}“ aus seinem Rahmen nehmen.',
+ },
+} as const;

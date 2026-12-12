@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Session } from '../core/session.ts';
 import { evaluate } from '../predicate/index.ts';
 import { selectVariant } from '../world/variant.ts';
-import { actionTemplates } from '../player/messages.ts';
+import { actionPreviewTemplates, actionTemplates } from '../player/messages.ts';
 import { styleNames } from '../world/style-names.ts';
 import { sha256Hex, stateHash } from '../canonical/index.ts';
 import { isLayoutPredicate, type Action, type Effect, type Localized, type Predicate, type Task, type World, type State, type Value } from '../world/types.ts';
@@ -51,7 +51,7 @@ export interface PracticeSessionOptions extends ServeOptions {
   /** Stops the mirror's start (a closing author host stopping a practice host it was starting). */
   signal?: AbortSignal;
 }
-function actionDescription(action: Action, before: State, after: State): Localized {
+function actionDescription(action: Action, before: State, after: State, table: typeof actionTemplates | typeof actionPreviewTemplates = actionTemplates): Localized {
   const p = action.params;
   const object = before.objects[String(p.id ?? '')];
   const added = action.name === 'add_step' ? Object.values(after.objects).find(candidate => !before.objects[candidate.id]) : undefined;
@@ -59,7 +59,7 @@ function actionDescription(action: Action, before: State, after: State): Localiz
   const newArrow = action.name === 'reconnect_end' && arrow ? after.objects[arrow.id] : undefined;
   const key = action.name === 'reconnect_end' && p.end === 'start' ? 'reconnect_start' : action.name === 'set_frame' && p.frameId === null ? 'set_frame_none' : action.name;
   const render = (language: 'en' | 'de'): string => {
-    const templates = actionTemplates[language];
+    const templates = table[language];
     const style = (value: unknown): string => typeof value === 'string' && Object.hasOwn(styleNames[language], value) ? styleNames[language][value as keyof typeof styleNames.en] : String(value ?? '');
     const name = (id: string | null | undefined, state = before): string => {
       const candidate = id ? state.objects[id] : undefined;
@@ -263,7 +263,7 @@ async function controller(input: World, options: PracticeSessionOptions, factory
   let session = new Session(original, options.seed ?? 0, options.taskId ?? original.tasks[0]!.id);
   const forSession = (candidate: Session, previous?: PublicSchedule['entries']) => {
     const fixed = scheduleFor?.(candidate.taskId, selectVariant(original, candidate.seed)) ?? [];
-    let entries = fixed.length ? publicEntries(fixed, candidate.state, actionDescription) : [];
+    let entries = fixed.length ? publicEntries(fixed, candidate.state, (action, before, after) => actionDescription(action, before, after, actionPreviewTemplates)) : [];
     previous?.forEach((item, i) => {
       if (item.status === 'done') entries = setStatus(entries, i, { status: 'done', step: item.step });
       if (item.status === 'refused') entries = setStatus(entries, i, { status: 'refused', code: item.code });
