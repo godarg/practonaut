@@ -2,9 +2,9 @@
 
 An adapter connects Practonaut to one real application at a pinned version
 ([PADR-0007](adr/0007-adapter-contract.md)). It is project code with tests, never part of a world
-package: worlds are data, adapters are trusted code reviewed in this repository. Today there is one
-adapter, Excalidraw 0.18.1, in `src/adapters/excalidraw/`. This guide says what an adapter must do,
-how it is accepted, and what a second application would touch in the code.
+package. Worlds contain data only. This checkout has two adapters. Practonaut bundles the Excalidraw 0.18.1 engine.
+The [draw.io adapter](adapters/drawio.md) uses a separate, optional download of draw.io 32.4.1.
+This guide covers the adapter contract, conformance tests and the code involved in adding an app.
 
 If you want to propose an application, open an **Adapter request** issue first. A short spike
 answering the questions in section 4 saves everyone time.
@@ -44,10 +44,11 @@ An adapter version is accepted for an app version when, against the **real** pin
 - runs are repeated at least three times and agree on the declared set.
 
 Expected states in these tests are written independently of the adapter (by hand or from the real
-app). `npm run test:adapter` runs the Excalidraw suite headless and offline after bootstrap; see
-`tests/adapter/`.
+app). After bootstrap, `npm run test:adapter` runs the Excalidraw suite headless and offline.
+For draw.io, [set up its runtime](adapters/drawio.md#setup) and run the
+[separate conformance suite](testing.md) with `PN_DRAWIO_REQUIRED=1`.
 
-## 3. What a second application touches
+## 3. Where to add an application
 
 Adapters are chosen by the world's `app.adapterId` through one registry
 ([PADR-0045](adr/0045-adapter-registry-and-browser-shell.md)). Three tables name them, and
@@ -55,19 +56,19 @@ Adapters are chosen by the world's `app.adapterId` through one registry
 (`src/world/apps.ts`), the registry (`src/adapters/registry.ts`) and the checker's format table
 (`src/checker/formats.ts`). A world naming anything else is refused by name before anything starts
 (`E_ADAPTER_UNKNOWN`, `E_ADAPTER_VERSION_UNSUPPORTED`, `E_ADAPTER_SCHEMA_UNSUPPORTED`;
-[world format](world-format.md) §1.4). A second application is a reviewed change across these
-places, each with tests:
+[world format](world-format.md) §1.4). Each new application needs a review and tests across
+the following parts of the project.
 
-| Place | Today | For a second app |
+| Place | Today | For a new app |
 |---|---|---|
-| `src/world/apps.ts` | `excalidraw` at `0.18.1`, for world/1 and world/2 | the adapter id, its pinned app versions and the world schemas it runs; the world JSON Schemas follow (`npm run schema:write`) |
-| `src/adapters/registry.ts` | `excalidraw`: bundled runtime, `full` read-back, `createExcalidrawAdapter` | an entry with versions, schemas, runtime kind (`bundled` in the npm package, or `downloaded` unmodified by an explicit setup step), read-back comparison (`full` if the app keeps deleted objects, `live` if not) and factory |
+| `src/world/apps.ts` | `excalidraw` at `0.18.1`, for world/1 and world/2; `drawio` at `32.4.1`, world/2 only | the adapter id, its pinned app versions, the world schemas it runs, its display name (EN/DE, never from a world) and the structural constraints it declares (`src/world/constraints.ts`); the world JSON Schemas follow (`npm run schema:write`) |
+| `src/adapters/registry.ts` | `excalidraw`: bundled runtime, `full` read-back, sandbox `linux-fallback`, editor workspaces; `drawio`: downloaded runtime with its check, `live` read-back, sandbox `required`, board workspace only | an entry with versions, schemas, runtime kind (`bundled` in the npm package, or `downloaded` unmodified by an explicit `setup --app <id>` with a runtime check before any browser starts), read-back comparison (`full` if the app keeps deleted objects, `live` if not), sandbox policy, whether the Player's editor workspaces apply, and factory |
 | `src/adapters/browser/` | the shared shell: one Chromium start on a slot of the process's browser budget, one close contract (a deadline in, an outcome out; PADR-0050), launch and start deadlines and abort, the network boundary (HTTP routing over named origins, every WebSocket closed, a content security policy on every served response, no WebRTC UDP, a sink proxy that refuses every connection the browser opens itself, no host resolution; `tests/adapter/browser-shell-network.test.ts`), operations that end on timeout and roll back on a fresh page, PNG capture, artifact hashes | reuse it; only what is about the app goes into the adapter's folder |
-| `src/adapters/<app>/` | Excalidraw: read, write, projection, integrity, SVG, engine build, recorder | new folder implementing `MirrorAdapter`; pinned app version; bundled assets with license texts, or the download rule of PADR-0045 |
-| `src/checker/formats.ts` | `excalidraw`: the strict parser for world/1 exports, the tolerant scene parser for world/2 | an export parser for the new native format, written independently of the adapter |
+| `src/adapters/<app>/` | Excalidraw: read, write, projection, integrity, SVG, engine build, recorder; draw.io: verified download, archive in memory with an allowlist, embed-protocol relay, writer, full write check, integrity ([adapter page](adapters/drawio.md)) | new folder implementing `MirrorAdapter`; pinned app version; bundled assets with license texts, or the download rule of PADR-0045 |
+| `src/checker/formats.ts` | `excalidraw`: the strict parser for world/1 exports, the tolerant scene parser for world/2; `drawio`: the `.drawio` reader (`src/checker/drawio.ts`) | an export parser for the new native format, written independently of the adapter |
 | `src/core`, `src/world` | diagram actions (steps, arrows, frames, styles) | the new app's actions, each with a replay test and an independently derived golden hash |
 | `tools/build-engine.ts` | builds the offline Excalidraw bundle | a reproducible offline build of the new app, if it is bundled |
-| `tasks/<app>/` | Excalidraw task library | a small task library with reference solutions and near misses |
+| `tasks/<app>/` | Excalidraw and draw.io libraries with matching task identities | a small task library with reference solutions and near misses |
 
 The deterministic core never learns about the app: it only sees semantic state and actions.
 The checker must keep parsing exports itself; it may not import the adapter or the core.
