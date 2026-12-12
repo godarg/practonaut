@@ -191,7 +191,10 @@ npx practonaut tasks from-scenes start.excalidraw goal.excalidraw --out my-task
 npx practonaut play my-task/world
 ```
 
-Or demonstrate a change in the **Create** view. See the [authoring guide](authoring-guide.md).
+In the Player, **Create** opens the two-drawing workflow. To keep the steps of your own solution,
+use the real mirror and export both files in **Practice** after editing an Excalidraw library task.
+To reopen a saved repair project, run `npx practonaut play --legacy-repair` and choose **Create → Saved projects**.
+See the [authoring guide](authoring-guide.md).
 
 ## Where things are stored
 

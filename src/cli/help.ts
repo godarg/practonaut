@@ -110,6 +110,7 @@ Options:
                                 fails without Chromium; off is model-only (never practice evidence)
   --checks <n>                  checks allowed per attempt, 0 to 1000 (a task's own limit can only be
                                 lowered); the Player shows how many remain
+  --legacy-repair               show the three-step repair guide and saved projects in Create
   --no-open                     print the link without opening a browser
   --require-offline             refuse to start when outbound network probes succeed
 
@@ -129,6 +130,8 @@ Optionen:
                                 ohne Chromium; off ist nur Modell (nie ein Übungsbeleg)
   --checks <n>                  erlaubte Prüfungen je Versuch, 0 bis 1000 (das eigene Limit einer Aufgabe
                                 kann nur gesenkt werden); der Player zeigt, wie viele übrig sind
+  --legacy-repair               unter „Erstellen“ die bisherige Reparatur mit drei Schritten
+                                und gespeicherte Projekte öffnen
   --no-open                     Link ausgeben, ohne einen Browser zu öffnen
   --require-offline             Start verweigern, wenn ausgehende Netzproben gelingen
 

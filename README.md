@@ -83,7 +83,13 @@ More in [getting started](docs/getting-started.md).
 
 ## Create your own task
 
-Draw the start and goal in Excalidraw, then run
+To reuse your own steps, run `npx practonaut play excalidraw/connect --mirror required` after
+`setup`. Connect the two boxes and export both files in **Practice**. Run the
+`tasks from-session` command from the export panel in the folder containing both files.
+If you launched the Player with `npx`, prefix the command with `npx` as well.
+The command checks your steps and keeps them as a private reference for the new task.
+
+To specify the result with two drawings, draw the start and the goal in Excalidraw, then run
 
 ```bash
 npx practonaut tasks from-scenes start.excalidraw goal.excalidraw --out my-task
@@ -92,9 +98,9 @@ npx practonaut play my-task/world
 
 The difference becomes the goal (steps, labels, shapes, colours, frames, groups, arrows). Practonaut
 only writes the task if the goal passes its own check, the start fails, a generated reference
-solution passes and generated near misses fail. The same works in the Player under **Create**, where
-you can also record a demonstration in the real editor and have the rule confirmed by a second
-recording. See the [authoring guide](docs/authoring-guide.md).
+solution passes and generated near misses fail. The same works in the Player under **Create**.
+For earlier repair projects, start `npx practonaut play --legacy-repair` and open **Create → Saved
+projects**. See the [authoring guide](docs/authoring-guide.md).
 
 ### Try a pack before drawing your own
 

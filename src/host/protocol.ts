@@ -133,9 +133,14 @@ export interface DemonstrationStatus {
 export interface DemonstrationRequest extends RevisionRequest { confirmed: true }
 /** Present in a session that offers the demonstration: the tasks that have one and its status. */
 export interface DemonstrationInfo { tasks: string[]; status: DemonstrationStatus | null }
-export interface BootstrapReply { token: string; authorToken?: string; view: HostView; engineOrigin?:string; authorEnabled?:boolean; modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo }
+export interface BootstrapReply extends ResumeReply { token: string; authorToken?: string }
 /** Same-session reload metadata, authenticated by the existing header credential. */
-export interface ResumeReply { view: HostView; engineOrigin?: string; authorEnabled?: boolean; modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo }
+export interface ResumeReply {
+  view: HostView; engineOrigin?: string; authorEnabled?: boolean; legacyRepair?: boolean;
+  modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo;
+  /** Player hint for a compatible source. Never expose a local source path or grant access to it. */
+  sourceActionLimit?: number;
+}
 export type HostEvent =
   | { type: "ready" | "changed"; view: HostView }
   | { type: "rejected"; revision: number; hash: string; error: { code: HostErrorCode; message: string; details?: { constraint: StructuralConstraint } } }

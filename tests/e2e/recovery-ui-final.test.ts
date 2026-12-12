@@ -15,7 +15,7 @@ const artifacts='.local/recovery-ui-final-renders';
 async function setup(){
  const directory=await mkdtemp(join(await realpath(tmpdir()),'pn-ui-final-'));
  const world=validateWorld(JSON.parse(readFileSync('examples/worlds/flow-diagram/world.json','utf8')));
- const host=await startHost(world,{phase3:true,taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')});
+ const host=await startHost(world,{phase3:true,legacyRepair:true,taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')});
  const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1280,height:1000},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();const allowed=new Set([host.origin]),external:string[]=[];
  await context.route('**/*',async route=>{const url=new URL(route.request().url());if(!allowed.has(url.origin)){external.push(url.origin);await route.abort();return;}if(url.pathname==='/api/bootstrap'){const response=await route.fetch(),reply=await response.json();if(reply.ok&&reply.value.engineOrigin)allowed.add(reply.value.engineOrigin);await route.fulfill({response});}else await route.continue();});
  await page.goto(host.url);await page.getByTestId('phase3-status').filter({hasText:/ready/}).waitFor();await mkdir(artifacts,{recursive:true});

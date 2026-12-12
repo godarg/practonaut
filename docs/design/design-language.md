@@ -420,8 +420,10 @@ a step lifting when picked up, the pending connection's dashes flowing, the reco
 Not allowed: entrance animations on a plain re-render, parallax, animated backgrounds, confetti,
 infinite animation other than recording, skeleton shimmer and a pending connection.
 Because the player re-renders by replacing nodes, an entrance animation runs only for what *just
-happened* (a flag consumed by the render), never for every render. `prefers-reduced-motion` sets all
-durations to 0.01 ms.
+happened* (a flag consumed by the render), never for every render. With `prefers-reduced-motion`,
+animations run once for 0.01 ms and transitions are off. Giving all elements a nonzero transition
+duration would start transitions even for inherited text colours. Nested headings could then keep
+the previous theme's colour for several frames against the new background.
 
 ## 9. Component catalogue
 
@@ -597,7 +599,15 @@ canvas.
 
 ### 10.4 Create
 
-A guided flow, not a form. Left: the **guide** (hero and a vertical stepper of six steps: Plan,
+The invitation in **Practice** describes the route the button opens. It follows the selected
+route when both are available. Tabs without author access have no invitation.
+
+The default **Create** view opens **Draw start and goal** directly. Two short notes above the
+drawing guide explain how to reuse steps via the **Practice** export and how to reopen saved
+repair projects. These are instructions, with no automatic recording or command execution.
+
+**Repair guide** (`--legacy-repair`, [PADR-0033](../adr/0033-product-direction-measurement-you-can-act-on.md)).
+Left: the **guide** (hero and a vertical stepper of six steps: Plan,
 Record, Review, Confirm, Goal, Finish). Right: the **engine** panel with the real editor, sticky.
 Each step is a card with a numbered marker that becomes a check when done and a ring when current;
 only the current step is open, completed steps collapse to a one-line summary and stay editable;
@@ -610,11 +620,11 @@ diagram** drawn from the recorded snapshots, with loose arrow ends visible, inst
 Rules show their evidence mark. Technical details (JSON, hashes, gesture indices) sit in
 disclosures titled "Technical details" and are not needed in the normal path.
 
-**Two ways, one place.** At the top of the guide two equal cards offer the ways to create:
+**With the compatibility switch**, two equal cards offer the ways to create:
 **Draw start and goal** and **Record a demonstration** (`aria-pressed` on the chosen card; a
-running recording keeps the record way; a new session opens on the record way, where saved projects
-live). The chosen way's guide follows below; neither way is a
-fallback hidden under the other.
+new compatibility session opens on the recording guide, where saved projects live).
+A running recording always keeps its Stop control and review path, including on reload when the
+host omits the switch metadata. The chosen guide follows below.
 
 **Drawing way (stepper).** The same `stepper()` with three steps: **Start**, **Goal**,
 **Exercise**. Start: "Start an empty drawing" (secondary) opens the real editor in author mode
@@ -956,6 +966,21 @@ derive rules. Round 2 on `5f64118` passed with zero blockers, zero majors and on
 The bar has its own row, the source label fits and empty takes explain how to retry. The global
 theme selector still shortens “Dunkel” at 320 px. Manual assistive technology and zoom checks
 were outside this review.
+
+### Practice, export and the way into Create
+
+On 2026-12-12 an independent Codex reviewer (@Brand) inspected 320 views on `b505255`.
+They covered creation, reconnecting, keyboard focus and the export guides for both apps,
+including the choice of original world. The review found no blockers, one major and no
+minors. Practice promised a repair demonstration even when Create opened two drawings.
+The invitation now describes the selected route. Practice-only tabs omit the invitation.
+The second review on `aa71678` passed with no findings across 176 views, including the
+invitation and destination before and after a manual switch from repair to drawing.
+A third review on `93805aa` passed with no findings across 32 views. When an editor font
+failed to load, the Create button was disabled. After a successful retry the button was
+active with its full focus ring visible. All rounds covered German and English, light and
+dark, at 320, 390, 1280 and 1366 px.
+These images do not establish timing, screen-reader behaviour or browser zoom support.
 
 ### Narrow theme selector and board colours
 
