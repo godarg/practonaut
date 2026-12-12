@@ -139,6 +139,11 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
+  and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
+  when the client's environment names only the client's folder on `PATH`. Before, a preset whose
+  environment spelled `COMSPEC` refused with `bench_client_unavailable` at the client probe.
+
 - Starting a guided recording keeps the instructions in place while the host responds and
   when you retry after an error. The review step waits for the current recording to stop.
 
