@@ -1,12 +1,44 @@
 # Create your own task
 
-There are two ways to make a task. Both end with a world that a person or any MCP agent can
+Each method produces a world that a person or any MCP agent can
 practise and that the independent checker can score.
 
 | Way | You provide | Good for |
 |---|---|---|
+| **One practice export** | the two files from the same session | retaining the actual sequence as a private reference |
 | **Two drawings** | a start and a goal drawing | most diagram edits: add, remove, rename, restyle, group, frame, connect |
 | **Demonstration** | you perform the change in the real editor, twice | teaching a behaviour from observed evidence (bounded: one repair workflow) |
+
+## From one practice session
+
+Start with `npx practonaut play excalidraw/connect`. Connect the two boxes in the direction
+the task asks for. In the export panel, prepare the exercise state once and download both
+`practonaut-session.json` and `practonaut.excalidraw`. Keep them together. In that folder, run
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.excalidraw --out packs/my-route
+npx practonaut tasks validate-pack my-route --seed-list 2,5
+npx practonaut bench --pack my-route --agent oracle --seed-list 5 --mirror required
+```
+
+Open the new task with `npx practonaut play packs/my-route/world`. Check the prompt and goal
+conditions before sharing. The private file `packs/my-route/oracle.json` contains the exact route
+including detours and intermediate labels. Share only `world/` with the agent. A command with
+filesystem access can read nearby files, so keep private data out of its accessible directories.
+The built-in oracle run checks your setup and says nothing about a model's ability.
+
+For your own Excalidraw world/2 task add `--world <source-folder-or-package>` to `from-session`.
+By default the source is the bundled library. Use `--task <id>` to change the new task id from the
+pack name. The destination must be new. Use only material you can share under CC0, the licence
+of generated worlds. The converter refuses private source worlds. It also refuses mismatched files,
+unmodeled elements, replay errors, empty attempts and demonstrations over 1,000 active actions.
+
+The exported route starts at the last reset or variant change. It excludes actions you undid.
+The export cannot prove who acted, so use a session you controlled. The end state defines a new
+goal even if you were practising a different one. Existing steps you moved or resized must have
+unique labels and reach the demonstrated position and size exactly. Other conditions follow
+the drawing semantics below. A task is written only if the independent checker accepts the
+demonstration, rejects the unchanged start and rejects each generated near miss.
 
 ## 1. From two drawings
 

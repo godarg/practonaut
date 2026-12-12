@@ -1,6 +1,50 @@
 import { invocationName } from './invocation.ts';
 /** User-authored CLI copy. Machine fields/codes and upstream diagnostic details are data. */
 export const CLI_CATALOG = {
+  "tasksSessionUsage": {
+    "en": "usage: {cli} tasks from-session <session.json> <drawing.excalidraw> --out packs/<name> [--world <source>] [--task <id>] [--json]. Use a new pack name with 1–64 letters, digits, underscores or hyphens, starting with a letter or digit.",
+    "de": "Verwendung: {cli} tasks from-session <sitzung.json> <zeichnung.excalidraw> --out packs/<Name> [--world <Quelle>] [--task <ID>] [--json]. Neuer Paketname mit 1–64 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen. Mit Buchstabe oder Ziffer beginnen."
+  },
+  "tasksSessionFiles": {
+    "en": "Choose the two files from one export. Both must be regular files of up to 4 MiB each.",
+    "de": "Die beiden Dateien desselben Exports auswählen. Beide müssen reguläre Dateien mit jeweils höchstens 4 MiB sein."
+  },
+  "tasksSessionPair": {
+    "en": "The files or the source world do not match. Export both again together. For your own world, include --world <source>.",
+    "de": "Die Dateien oder die Ausgangswelt passen nicht zusammen. Beide Dateien erneut zusammen exportieren. Für eine eigene Welt --world <Quelle> angeben."
+  },
+  "tasksSessionWorld": {
+    "en": "Use an Excalidraw world/2 source with a CC0 licence.",
+    "de": "Eine Excalidraw-Ausgangswelt im Format world/2 mit CC0-Lizenz verwenden."
+  },
+  "tasksSessionEmpty": {
+    "en": "The goal must differ from the start. Make a change and export both files again.",
+    "de": "Das Ziel muss sich vom Start unterscheiden. Eine Änderung vornehmen und beide Dateien erneut exportieren."
+  },
+  "tasksSessionUnmodeled": {
+    "en": "The drawing contains unsupported elements. Remove them and export again.",
+    "de": "Die Zeichnung enthält nicht unterstützte Elemente. Diese entfernen und erneut exportieren."
+  },
+  "tasksSessionLimit": {
+    "en": "Split the demonstration into shorter tasks with at most 1000 actions per task.",
+    "de": "Die Demonstration in kürzere Aufgaben mit höchstens 1000 Aktionen pro Aufgabe teilen."
+  },
+  "tasksSessionReplay": {
+    "en": "Could not replay this export. Check the original world and export both files again.",
+    "de": "Dieser Export lässt sich nicht wiedergeben. Ausgangswelt prüfen und beide Dateien erneut exportieren."
+  },
+  "tasksSessionExists": {
+    "en": "{path} already exists. Choose a new pack directory.",
+    "de": "{path} existiert bereits. Einen neuen Paketordner wählen."
+  },
+  "tasksSessionParent": {
+    "en": "Choose a regular parent directory for the new pack. Links are refused.",
+    "de": "Einen regulären übergeordneten Ordner für das neue Paket wählen. Links sind unzulässig."
+  },
+  "tasksSessionNext": {
+    "en": "Keep oracle.json private. Practise with {cli} play {path}\n",
+    "de": "Behalte oracle.json für dich. Übe mit {cli} play {path}\n"
+  },
   "tasksInitUsage": {
     "en": "usage: {cli} tasks init <name> [--json]. Try first-flow. Use 1–64 letters (A–Z, a–z), digits, underscores or hyphens, starting with a letter or digit. Avoid reserved device names.",
     "de": "Verwendung: {cli} tasks init <Name> [--json]. Beispiel: first-flow. 1–64 Zeichen aus Buchstaben (A–Z, a–z), Ziffern, Unterstrichen oder Bindestrichen. Mit Buchstabe oder Ziffer beginnen. Keine reservierten Gerätenamen."
@@ -86,8 +130,8 @@ export const CLI_CATALOG = {
     "de": "Öffnen: {cli} play {id}\n"
   },
   "tasksUsage": {
-    "en": "usage: {cli} tasks list | init <name> | validate-pack <name> | show <task-id> [--oracle] | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
-    "de": "Verwendung: {cli} tasks list | init <Name> | validate-pack <Name> | show <Aufgaben-ID> [--oracle] | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
+    "en": "usage: {cli} tasks list | init <name> | validate-pack <name> | show <task-id> [--oracle] | from-session <session.json> <drawing.excalidraw> --out <dir> | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
+    "de": "Verwendung: {cli} tasks list | init <Name> | validate-pack <Name> | show <Aufgaben-ID> [--oracle] | from-session <sitzung.json> <zeichnung.excalidraw> --out <Ordner> | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
   },
   "tasksScenesUsage": {
     "en": "usage: {cli} tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir> [--task <id>] [--layout relative] [--align] [--tolerance <px>] [--force] [--json]",
