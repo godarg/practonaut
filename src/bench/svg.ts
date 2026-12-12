@@ -28,7 +28,7 @@ const IDENT = /^[A-Za-z0-9_-]{1,64}$/;
 
 export class SvgRefused extends Error { constructor(reason: string) { super(`board.svg refused: ${reason}`); this.name = 'SvgRefused'; } }
 
-interface Element { name: string; attributes: Array<[string, string]>; children: Array<Element | string> }
+interface Element { name: string; attributes: Array<[string, string]>; children: Array<Element | string>; stepLabel?: true }
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 function decode(text: string): string {
@@ -136,12 +136,14 @@ function serialise(node: Element, prefix: string, root: boolean, ids = true): st
     return kept === null ? [] : [` ${key}="${kept}"`];
   }).join('');
   const children = node.children.map(child => typeof child === 'string' ? (TEXT_ELEMENTS.has(node.name) ? escapeText(readableText(child)) : '') : serialise(child, prefix, false, ids)).join('');
-  return root ? children : `<${node.name}${attributes}>${children}</${node.name}>`;
+  // Only the report can assign this role. The SVG's own class and cell data stay outside the allowlist.
+  const role = node.stepLabel ? ' class="sch-label"' : '';
+  return root ? children : `<${node.name}${attributes}${role}>${children}</${node.name}>`;
 }
 
 /** One text of the export (a label's lines, a frame's name) with where it lies, and its markup again
  * (ids left out) so the report can draw it once more over its own marks. */
-export interface EngineText { box: Box; markup: string }
+export interface EngineText { box: Box; markup: string; stepLabel?: true }
 /** An export, read: its viewBox and its allowlisted content (ids prefixed), not yet placed, the
  * smallest font size of its text in board units (Excalidraw draws a frame's name at 14) or null, and
  * where its texts and outlines (unfilled rectangles: frames) lie in its own units. The
@@ -198,7 +200,7 @@ function exportGeometry(root: Element, prefix: string): Pick<EngineSvg, 'texts' 
       // The report draws the text in its own font, so the box also covers that font's estimate.
       const boxes = [...(own && own.width > 0 ? [own] : []), ...lines.map(line => estimate(line, x, y, node)).filter((box): box is Box => box !== null)];
       const box = boxes.length ? boxes.reduce((a, b) => { const left = Math.min(a.x, b.x), top = Math.min(a.y, b.y); return { x: left, y: top, width: Math.max(a.x + a.width, b.x + b.width) - left, height: Math.max(a.y + a.height, b.y + b.height) - top }; }) : null;
-      if (box) texts.push({ box, markup: `<g transform="translate(${numeral(dx)} ${numeral(dy)})">${serialise(node, prefix, false, false)}</g>` });
+      if (box) texts.push({ box, ...(lines.every(line => line.stepLabel) ? { stepLabel: true } : {}), markup: `<g transform="translate(${numeral(dx)} ${numeral(dy)})">${serialise(node, prefix, false, false)}</g>` });
       return;
     }
     if (node.name === 'text') { const box = estimate(node, x, y); if (box) texts.push({ box, markup: `<g transform="translate(${numeral(dx)} ${numeral(dy)})">${serialise(node, prefix, false, false)}</g>` }); return; }
@@ -230,7 +232,20 @@ function smallestText(node: Element): number | null {
   visit(node);
   return smallest;
 }
-export function readEngineSvg(text: string, prefix: string): EngineSvg {
+/** draw.io's text inherits its font from a group, including for frame titles. Identify step
+ * labels by the nearest cell AND its judged text, never by paint, size or position. */
+function markStepLabels(node: Element, steps: ReadonlyMap<string, string>, expected?: string): void {
+  if (node.name === 'text') {
+    if (expected && node.children.every(child => typeof child === 'string') && node.children.join('') === expected) node.stepLabel = true;
+    return;
+  }
+  if (node.name !== 'svg' && node.name !== 'g') return;
+  const cell = node.attributes.find(([key]) => key === 'data-cell-id');
+  const label = cell ? steps.get(cell[1]) : expected;
+  for (const child of node.children) if (typeof child !== 'string') markStepLabels(child, steps, label);
+}
+
+export function readEngineSvg(text: string, prefix: string, drawioSteps?: ReadonlyMap<string, string>): EngineSvg {
   if (Buffer.byteLength(text, 'utf8') > MAX_SVG_BYTES) throw new SvgRefused('too large');
   if (!IDENT.test(prefix)) throw new SvgRefused('an invalid id prefix');
   const root = parse(text);
@@ -243,6 +258,7 @@ export function readEngineSvg(text: string, prefix: string): EngineSvg {
   const first = root.children.find((child): child is Element => typeof child !== 'string' && ELEMENTS.has(child.name) && child.name !== 'defs');
   const value = (node: Element, key: string): number => Number(node.attributes.find(([name]) => name === key)?.[1] ?? NaN);
   if (first?.name === 'rect' && value(first, 'x') === x && value(first, 'y') === y && value(first, 'width') === width && value(first, 'height') === height && first.children.length === 0) root.children.splice(root.children.indexOf(first), 1);
+  if (drawioSteps) markStepLabels(root, drawioSteps);
   return { box: { x, y, width, height }, content: serialise(root, prefix, true), smallestText: smallestText(root), ...exportGeometry(root, prefix) };
 }
 function numeral(value: number): string { return String(Math.round(value * 100) / 100); }

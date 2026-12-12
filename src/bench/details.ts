@@ -390,13 +390,15 @@ export async function loadReportDetails(input: ReportInput, folder: string | nul
       const read = await bound(folder, run.id, RUN_EVIDENCE.board, board, MAX_SVG_BYTES);
       if ('text' in read) {
         try {
-          const svg = readEngineSvg(read.text, `run${index}-engine`);
+          const prefix = `run${index}-engine`;
           if (drawio) {
             // draw.io's export lies at the board's coordinates less its own top-left corner: the judged
             // steps' shapes in it give the shift (PADR-0049), so the pair shares one viewBox.
-            const live = Object.values(state.objects).flatMap(object => object.type === 'step' && !object.deleted ? [{ id: object.id, x: object.x, y: object.y }] : []);
+            const live = Object.values(state.objects).filter((object): object is Step => object.type === 'step' && !object.deleted);
+            const svg = readEngineSvg(read.text, prefix, new Map(live.map(step => [step.id, step.label])));
             engine = { read: svg, box: drawioPlacement(read.text, live) };
           } else {
+            const svg = readEngineSvg(read.text, prefix);
             let scene: Box | null = null;
             if (run.artifacts.native) { const native = await bound(folder, run.id, nativeName, run.artifacts.native); if ('text' in native) { try { scene = sceneBounds(native.text); } catch { scene = null; } } }
             engine = { read: svg, box: scene ? { x: scene.x - (svg.box.width - scene.width) / 2, y: scene.y - (svg.box.height - scene.height) / 2, width: svg.box.width, height: svg.box.height } : null };
@@ -463,28 +465,40 @@ export async function loadReportDetails(input: ReportInput, folder: string | nul
     // difference lies, as long as a phone's window there shows one of its steps (else the other end).
     if (target && placed) {
       const steps = (of: State): Box[] => Object.values(of.objects).flatMap(object => object.type === 'step' && !object.deleted ? [object] : []);
-      detail.opening = { final: openingSide(finalView, sizeWidth, steps(state), firstDifference(target, state), floor, PHONE_WINDOW - (detail.fit ? DRAWIO_PADDING : 0)), target: openingSide(targetView!, sizeWidth, steps(target), firstDifference(state, target), floor) };
+      // A sliver of a wide step can be visible while its name is out of sight. Where draw.io's
+      // label bounds are known, prefer an end that fits a whole label, in board coordinates.
+      const shift = engine?.box ? engine.box.x - engine.read.box.x : 0;
+      const labels = drawio && engine ? engine.read.texts.flatMap(text => text.stepLabel ? [{ ...text.box, x: text.box.x + shift }] : []) : [];
+      detail.opening = {
+        final: openingSide(finalView, sizeWidth, steps(state), firstDifference(target, state), floor, detail.fit ? DRAWIO_PHONE_WINDOW : PHONE_WINDOW, labels),
+        target: openingSide(targetView!, sizeWidth, steps(target), firstDifference(state, target), floor),
+      };
     }
   }
   return { folder: 'read', runs, explanations };
 }
 
-/** The CSS px a report picture shows at once on a 320 px phone (the page's gutters and the frame's
- * border taken off). */
+/** The nominal opening window used by the schematic and Excalidraw reports. */
 export const PHONE_WINDOW = 280;
 const DRAWIO_PADDING = 2 * 8; // space-2 around the native export only (.board-picture)
+// At 320 px: space-4 page gutters, space-4 run-body padding, hairline and the export's own padding.
+// Checked against the actual bare scroller in Chromium (drawio-report-steps.test.ts).
+export const DRAWIO_PHONE_WINDOW = 320 - 2 * (16 + 16 + 1) - DRAWIO_PADDING;
 /**
  * The end a scrolling picture opens at: the end whose half holds `difference` (the x of its first
  * difference from the other picture), when a phone's window there shows at least one of `steps`; else
- * the other end when that one does; else the start. A picture at its smallest width (its size class's
- * floor) shows PHONE_WINDOW px of it, less the padding on draw.io's picture ground.
+ * the other end when that one does; else the start. Prefer a complete step label if only one
+ * end has one. The native draw.io picture has its own padded opening window.
  */
-export function openingSide(view: Box, sizeWidth: number, steps: readonly Box[], difference: number | null, pictureFloor = PICTURE_FLOOR, phoneWidth = PHONE_WINDOW): 'start' | 'end' {
+export function openingSide(view: Box, sizeWidth: number, steps: readonly Box[], difference: number | null, pictureFloor = PICTURE_FLOOR, phoneWidth = PHONE_WINDOW, labels: readonly Box[] = []): 'start' | 'end' {
   const floor = pictureMinWidth(sizeWidth, pictureFloor);
   const window = phoneWidth * view.width / floor;
   const shows = (left: number): boolean => steps.some(step => step.x < left + window && step.x + step.width > left);
   const start = shows(view.x), end = shows(view.x + view.width - window);
   const prefer = difference !== null && difference > view.x + view.width / 2 ? 'end' : 'start';
+  const fits = (left: number): boolean => labels.some(label => label.x >= left && label.x + label.width <= left + window);
+  const labelAtStart = start && fits(view.x), labelAtEnd = end && fits(view.x + view.width - window);
+  if (labelAtStart !== labelAtEnd) return labelAtStart ? 'start' : 'end';
   if (prefer === 'end' ? end : start) return prefer;
   return prefer === 'end' ? 'start' : end ? 'end' : 'start';
 }

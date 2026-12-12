@@ -129,6 +129,14 @@ td.text code{overflow-wrap:anywhere}
 .run-title{display:flex;flex-wrap:wrap;align-items:center;gap:var(--pn-space-1) var(--pn-space-3);font-size:var(--pn-text-body);line-height:var(--pn-leading-body);font-weight:var(--pn-weight-semibold);min-width:0}
 .run-meta{color:var(--pn-color-text-secondary);font-size:var(--pn-text-footnote);line-height:var(--pn-leading-footnote)}
 .run-body{padding:0 var(--pn-space-5) var(--pn-space-5);min-width:0}
+/* Leave room for a complete step label in the native picture on narrow screens. */
+.run{container-type:inline-size}
+@container (max-width:16rem){
+  .run-body{padding-inline:var(--pn-space-2)}
+}
+@container (16rem < width <= 20rem){
+  .run-body{padding-inline:var(--pn-space-4)}
+}
 .run-body>h3:first-child{margin-top:var(--pn-space-1)}
 .reasons,.legend{margin:0;padding-left:var(--pn-space-5);display:grid;gap:var(--pn-space-2)}
 .reasons li,.legend li{min-width:0}
@@ -216,7 +224,8 @@ td.text code{overflow-wrap:anywhere}
 .sch-line-green{stroke:var(--pn-color-content-line-green)}
 .sch-line-blue{stroke:var(--pn-color-content-line-blue)}
 .sch-line-orange{stroke:var(--pn-color-content-line-orange)}
-.sch-label{fill:var(--pn-color-text);font:var(--pn-weight-regular) var(--pn-text-title3) var(--pn-font-mono)}
+/* Step labels in a native draw.io picture retain the app’s own type and ink. */
+:where(.schematic) .sch-label{fill:var(--pn-color-text);font:var(--pn-weight-regular) var(--pn-text-title3) var(--pn-font-mono)}
 .sch-label--on-fill{fill:var(--pn-color-content-text)}
 .sch-edge{stroke:var(--pn-color-content-line-black);stroke-width:2;fill:none;stroke-linecap:round}
 .sch-tip{fill:var(--pn-color-content-line-black)}
