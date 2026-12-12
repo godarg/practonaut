@@ -1087,3 +1087,20 @@ the outcome first. The author looked at 48 new captures of the pending, applied,
 refused card in both languages and themes at 320, 390 and 1280 px, with no axe finding and no
 horizontal overflow. A fresh independent look at the fix, browser zoom and screen reader checks
 remain open.
+
+### Planned changes: refusal wording and outcome order
+
+On 2026-12-12 an independent reviewer looked again at the planned-changes fix on `b10d9d9`.
+The verdict was block, with one medium and five low findings. A refused entry showed the host's
+code in the card and spoke it aloud. Each outcome was smaller and lighter than its plan, so the
+four outcomes looked alike. Every entry restated the actor with a label that History and the head
+did not use. The strings sat outside the catalogue, and the German Undo title read stiffly. The
+captures covered four of the eight states. The fix (`0f6577b`, `0614102`) states a refusal in
+everyday words and keeps its code behind Technical details. Each entry now begins with a status
+shape and a semibold outcome. The card names the actor once with the History chip, and all strings
+moved into the catalogue. The author looked at 144 captures of all eight states on `0614102` in
+both languages and themes at 320, 390 and 1366 px. Six states also had 200 % text in the light
+theme. At 100 % text nothing overflowed, and no label left its card at either size. At 200 % text
+on 320 and 390 px the shell bar still overflows, as before, and narrow columns break “Technische
+Details” and the actor label inside words. A fresh independent look at this fix, browser zoom and
+screen reader checks remain open.
