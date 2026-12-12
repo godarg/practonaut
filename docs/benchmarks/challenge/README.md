@@ -31,12 +31,10 @@ through foreign MCP servers, judged in artifact mode) and new family types, each
 ([PADR-0042](../../adr/0042-gate-for-families-on-toolchains.md), accepted with its amendment); its
 round files go to `0.3.0/` next to this page (below).
 
-**What it means.** With these generators and difficulties, the current Claude models solve the
-families completely; they do not yet give a signal between Opus, Sonnet and Haiku. "Does not pass"
-on discrimination is not evidence that the models are equal: with 26 instances the exact McNemar
-test has a power of about 0.42 for a 20-point difference. Harder variants (more defects, longer
-horizons, fewer checks, combined families) need new development runs and a new round, which the
-release budget does not cover: after these rounds 470 of the 500 model runs of 0.2.0 are spent.
+**What it means.** Opus and Sonnet solved every held-out instance. Haiku missed two in
+tight-budget. The [technical findings](findings.md) show each interval, the paired differences
+and how to reproduce the arithmetic. The sample leaves open how the models would compare on
+harder instances.
 
 **Deviations, all recorded before the affected verdict.** The gate pair was fixed as Opus vs Haiku
 by capability order before any ladder run (the roadmap first said "named from the development
