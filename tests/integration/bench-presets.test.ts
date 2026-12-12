@@ -44,6 +44,8 @@ for (const name of ['codex', 'codex-oss', 'opencode-local']) test(name + ': one 
     else await fakeCodex(p.bin);
     const b = p.bench(name);
     assert.equal(b.status, 0, b.stderr);
+    assert.match(b.stderr, /bench_unsealed.*OS user.*reference solutions.*MCP/);
+    assert.ok(b.stderr.indexOf('bench_unsealed') < b.stderr.indexOf('practonaut bench: 1 run'), b.stderr);
     assert.match(b.stdout, /Experimental parser/);
     assert.match(b.stdout, /Requested model \(unverified\) “test\+v1”/);
     assert.match(b.stdout, /Tool isolation unverified/);

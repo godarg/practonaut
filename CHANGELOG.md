@@ -139,6 +139,10 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
+  with its paired results and a `gate` reason. Exit codes stay the same. For automated
+  checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.
+
 - Starting a guided recording keeps the instructions in place while the host responds and
   when you retry after an error. The review step waits for the current recording to stop.
 

@@ -200,10 +200,39 @@ test('CLI: the verdicts by exit code; incomparable and --fail-on-regression exit
     const incomplete = cli(baseline, hidden, '--fail-on-regression');
     assert.equal(incomplete.status, 2, incomplete.stdout); assert.match(incomplete.stderr, /the candidate is incomplete: 1 instance is missing, cut short or holds a run that was not judged \(T seed 1\).*\[compare_incomplete\]/);
     assert.equal(cli(baseline, hidden).status, 0, 'without the gate it is a report, not a failure');
+    const short = write('single.json', report(instances([[true]])));
+    for (const [left, right, status, gate] of [
+      [baseline, candidate, 2, 'instance_regression'], [baseline, hidden, 2, 'compare_incomplete'],
+      [baseline, baseline, 0, 'clear'], [short, short, 0, 'insufficient_repeats'],
+    ] as const) {
+      const result = cli(left, right, '--fail-on-regression', '--json');
+      assert.equal(result.status, status, result.stderr);
+      const receipt = JSON.parse(result.stdout);
+      assert.equal(receipt.ok, status === 0);
+      assert.equal(receipt.gate, gate);
+      assert.ok(receipt.comparison.pairs.length);
+      if (status === 2) assert.equal(JSON.parse(result.stderr).error.code, gate);
+    }
+    const partial = write('partial.json', report(instances([[true, true, true], [true, true, true]]), value => {
+      value.runs = value.runs.slice(0, 3);
+      value.interrupted = { plannedRuns: 6 };
+    }));
+    const missingBaseline = cli(partial, baseline, '--fail-on-regression', '--json');
+    assert.equal(missingBaseline.status, 0, missingBaseline.stderr);
+    const limited = JSON.parse(missingBaseline.stdout);
+    assert.equal(limited.comparison.notCompared.length, 1);
+    assert.equal(limited.gate, 'insufficient_repeats');
+    const descriptive = JSON.parse(cli(baseline, candidate, '--json').stdout);
+    assert.equal(descriptive.ok, true);
+    assert.equal(Object.hasOwn(descriptive, 'gate'), false);
+    assert.equal(descriptive.comparison.regressions.length, 1);
     // The page names each side by its label or file name.
     const named = readFileSync(join(dir, 'c.html'), 'utf8');
     assert.match(named, /<h1>&lt;b&gt;baseline&lt;\/b&gt;\\u\{202e\} \(baseline\) → b \(candidate\)<\/h1>/);
     const other = write('d.json', report(instances([[true, true, true], [true, true, true]]), value => { value.settings.maxActions = 10; value.environment.mirror = 'off'; }));
+    const original = readFileSync(other);
+    assert.equal(cli(baseline, other, '--html', other).status, 1);
+    assert.deepEqual(readFileSync(other), original);
     const refused = cli(baseline, other, '--html', join(dir, 'refused.html'));
     assert.equal(refused.status, 2); assert.match(refused.stderr, /the action budget differs \(50 on the baseline, 10 on the candidate\).*\[compare_incomparable\]/);
     // With --html the refusal is a page that names every difference.

@@ -42,6 +42,13 @@ test('a bench report is valid JUnit XML: one suite per task in plan order, one t
   assert.equal(root.name, 'testsuites');
   const suites = childElements(root, 'testsuite');
   assert.deepEqual(suites.map(suite => [attribute(suite, 'name'), attribute(suite, 'id'), attribute(suite, 'package')]), [['connect', '0', 'flows'], ['restyle', '1', 'flows']]);
+  for (const suite of suites) {
+    const properties = childElements(childElements(suite, 'properties')[0]!, 'property');
+    const values = (name: string) => properties.filter(node => attribute(node, 'name') === name).map(node => attribute(node, 'value'));
+    assert.deepEqual(values('practonaut.app'), ['excalidraw 0.18.1']);
+    assert.deepEqual(values('practonaut.toolchain'), ['practonaut']);
+    assert.deepEqual(values('practonaut.verdictLevel'), ['session']);
+  }
   // Seeds in the plan's order (3 before 1), then repeats.
   assert.deepEqual(childElements(suites[0]!, 'testcase').map(testcase => attribute(testcase, 'name')), ['connect seed 3 repeat 1', 'connect seed 3 repeat 2', 'connect seed 1 repeat 1', 'connect seed 1 repeat 2']);
   // The instance (task × seed) is the class, so a CI view groups the repeats of an instance.
