@@ -146,6 +146,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
+  with its paired results and a `gate` reason. Exit codes stay the same. For automated
+  checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.
 - `bench --recover` no longer refuses a bench whose agent had ended because Windows had given the
   agent's recorded process id to another process ("its agent (process N) still runs"), and no longer
   tells the user to `taskkill` a process it has not identified. `agent.pid` now records the agent's

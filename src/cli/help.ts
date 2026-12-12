@@ -226,7 +226,8 @@ Werkzeuge: observe, list_actions, act, undo, reset, explain_result, check_result
                         [--world <dir|.pnworld>] [--tasks all|<id,id,…>] [--oracle <file,…>]
                         [--seeds <n> | --seed-list <seed,seed,…>] [--repeats <k>] [--timeout <seconds>]
                         [--max-actions <n>] [--checks <n>] [--mirror auto|required|off] [--out <report.json>]
-                        [--keep-env <name,…>] [--label <text>] [--junit <out.xml>] [--fail-on-agent-error]
+                        [--keep-env <name,…>] [--label <text>] [--html <new.html>] [--junit <out.xml>]
+                        [--verdict <new.json>] [--fail-on-agent-error]
                         [--stop-on-infra] [--recover <bench folder>] [--json]
 
 Runs every task × seed × repeat in its own session and its own run folder. The agent
@@ -235,8 +236,10 @@ configuration) and {prompt}, and is started without a shell (the prompt is also 
 reference solution, random acts at random; neither uses a language model. Scoring uses only the host's
 history and a separate checker after the agent stops. Defaults: the task library, all tasks, seeds 1…n with
 --seeds (1), 1 repeat, 300 s, 50 actions.
---json sends one summary to stdout when a report is written. Check interrupted, summary.infraErrors
-and agentFailures before using the score. Progress goes to stderr.
+--json sends one summary to stdout once the report and requested exports are written.
+Check interrupted, summary.infraErrors and agentFailures before using the score. Progress goes
+to stderr. If a recheck or export fails after saving the report, stdout stays empty. The error
+on stderr includes recovery.report, recovery.runsDirectory and recovery.resume.
 --pack loads a world and its references from ./packs/<name>. Use the pack's own task IDs without a
 library prefix. Omit --world and --oracle.
 --world runs your own world. --oracle supplies a reference solution (oracle.json beside the world).
@@ -253,6 +256,10 @@ codex-oss (Responses) and opencode-local (Chat Completions) require --model and 
 --model demo --endpoint http://127.0.0.1:8080/v1. Use a numeric loopback address and omit --keep-env.
 Both stop on the first infrastructure error. Check where your server forwards requests before starting.
 All three use experimental parsers. Model identity, charges and tool restrictions remain unverified.
+--html rechecks the run artifacts and saves a static report. Open the new file in your browser.
+    practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --html result.html
+--verdict rechecks the run artifacts and writes a new self-reported JSON file for deterministic graders.
+Only a complete bench with all runs passing and ending normally earns pass. Use a fresh path for each bench.
 --junit also writes the runs as JUnit XML for CI test views: one test case per run, a run that did not pass
 as a failure naming its unmet conditions and error classes, a run without a verdict as an error.
 --fail-on-agent-error exits 2 (agent_failed) after writing everything when a run's agent failed or could not
@@ -262,6 +269,7 @@ without a tool call, is an infra_error and is not judged. --stop-on-infra stops 
 partial report naming the remaining tasks and exits 75: wait until the limit window is over, then resume.
 --recover <bench folder> with the bench's own arguments rebuilds the report of a bench that was killed (kill -9,
 power loss, a second Ctrl+C) from its run folders, verified like report --verify, and names the tasks to resume.
+Keep preset-exit in every judged run folder. With --recover, put --junit outside the bench folder.
 Ctrl+C stops after the running agent and writes a partial report. A second Ctrl+C kills the agent's process group
 (on Windows its tree), waits up to 5 s for its proven end and exits without a report; a third exits at once.
 Writes practonaut.bench/3 at session level (schemas/bench.v3.json); see docs/benchmarks/README.md.`,
@@ -271,7 +279,8 @@ Writes practonaut.bench/3 at session level (schemas/bench.v3.json); see docs/ben
                         [--world <Ordner|.pnworld>] [--tasks all|<id,id,…>] [--oracle <Datei,…>]
                         [--seeds <n> | --seed-list <Seed,Seed,…>] [--repeats <k>] [--timeout <Sekunden>]
                         [--max-actions <n>] [--checks <n>] [--mirror auto|required|off] [--out <bericht.json>]
-                        [--keep-env <Name,…>] [--label <Text>] [--junit <out.xml>] [--fail-on-agent-error]
+                        [--keep-env <Name,…>] [--label <Text>] [--html <neu.html>] [--junit <out.xml>]
+                        [--verdict <neu.json>] [--fail-on-agent-error]
                         [--stop-on-infra] [--recover <Bench-Ordner>] [--json]
 
 Fährt jede Aufgabe × Seed × Wiederholung in eigener Sitzung und eigenem Laufordner. Der
@@ -280,8 +289,11 @@ MCP-Konfiguration) und {prompt} und startet ohne Shell (der Prompt kommt auch ü
 Referenzlösung, random handelt zufällig; beide ohne Sprachmodell. Bewertet wird nur aus der Host-Historie und
 mit einem getrennten Prüfer nach dem Ende des Agenten. Standard: die Aufgabenbibliothek, alle Aufgaben, mit
 --seeds die Seeds 1…n (1), 1 Wiederholung, 300 s, 50 Aktionen.
---json gibt beim Schreiben des Berichts eine Zusammenfassung auf stdout aus. Vor der Auswertung
-interrupted, summary.infraErrors und agentFailures prüfen. Fortschrittsmeldungen gehen an stderr.
+--json gibt eine Zusammenfassung auf stdout aus, sobald der Bericht und alle angeforderten
+Exporte geschrieben sind. Prüfen Sie vor der Auswertung interrupted, summary.infraErrors und
+agentFailures. Fortschrittsmeldungen gehen an stderr. Scheitert nach dem Speichern die Nachprüfung
+oder der Export, bleibt stdout leer. Der Fehler auf stderr enthält recovery.report,
+recovery.runsDirectory und recovery.resume.
 --pack lädt Welt und Referenzen aus ./packs/<Name>. Verwenden Sie die Aufgaben-IDs des Pakets ohne
 Bibliothekspräfix. Lassen Sie --world und --oracle weg.
 --world lädt Ihre eigene Welt. --oracle gibt eine Referenzlösung an (oracle.json neben der Welt).
@@ -299,6 +311,11 @@ codex-oss (Responses) und opencode-local (Chat Completions) brauchen --model und
 --model demo --endpoint http://127.0.0.1:8080/v1. Geben Sie eine numerische Loopback-Adresse an und lassen
 Sie --keep-env weg. Beide stoppen beim ersten Infrastrukturfehler. Prüfen Sie vorab, wohin Ihr Server Anfragen leitet.
 Die drei experimentellen Parser können Modell, Kosten und Werkzeugbeschränkungen nicht bestätigen.
+--html prüft die Laufdaten erneut und speichert einen statischen Bericht. Öffnen Sie die neue Datei im Browser.
+    practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --html result.html
+--verdict prüft die Laufdaten erneut und schreibt eine neue JSON-Datei für deterministische Auswertungen.
+Das Ergebnis gilt als selbst gemeldet. Nur vollständig und fehlerfrei bestandene Läufe ergeben pass.
+Wählen Sie für jede Auswertung einen neuen Pfad.
 --junit schreibt die Läufe zusätzlich als JUnit-XML für Testansichten in CI: ein Testfall je Lauf, ein nicht
 bestandener Lauf als failure mit den nicht erfüllten Bedingungen und Fehlerklassen, ein Lauf ohne Urteil als error.
 --fail-on-agent-error endet nach dem Schreiben mit Exit 2 (agent_failed), wenn der Agent eines Laufs scheiterte
@@ -309,12 +326,13 @@ beim ersten an, schreibt einen Teilbericht mit den übrigen Aufgaben und endet m
 fortsetzen.
 --recover <Bench-Ordner> mit den Argumenten des Benchs baut den Bericht eines beendeten Benchs (kill -9, Stromausfall,
 zweites Strg+C) aus seinen Laufordnern neu, geprüft wie report --verify, und nennt die Aufgaben zum Fortsetzen.
+In jedem bewerteten Laufordner preset-exit behalten. Bei --recover die --junit-Datei außerhalb des Bench-Ordners ablegen.
 Strg+C beendet nach dem laufenden Agenten mit Teilbericht. Ein zweites Strg+C beendet die Prozessgruppe des Agenten
 (unter Windows seinen Prozessbaum), wartet bis zu 5 s auf das belegte Ende und beendet ohne Bericht; ein drittes sofort.
 Schreibt practonaut.bench/3 auf Sitzungsebene (schemas/bench.v3.json); siehe docs/benchmarks/README.md.`,
   },
   report: {
-    en: `Usage: practonaut report <bench.json> [--verify] [--runs <dir>] [--html <out.html>] [--junit <out.xml>]
+    en: `Usage: practonaut report <bench.json> [--verify [--verdict <new.json>]] [--runs <dir>] [--html <out.html>] [--junit <out.xml>]
                          [--card <out>] [--badge <out.svg>] [--json]
 
 Checks a bench report (practonaut.bench/3, /2 or /1) for consistency (every pass and aggregate is re-derived from
@@ -329,13 +347,14 @@ binds, every reference against the stored world, the independent checker on the 
 export, and the condition trace; a /1 report is re-judged against the bundled task library. Any difference:
 exit 2, with bench_world_changed, bench_artifact_changed, bench_reference_invalid or bench_report_invalid. The
 output shows the world's content hash; validate --json prints it for a world package.
+--verify --verdict writes a self-reported verdict for deterministic graders. Choose a new file each time.
 --junit writes the runs as JUnit XML (one test case per run; a run without a verdict is an error).
 --card writes a 1280 × 640 result card: <out>-light.svg, <out>-dark.svg and both as PNG (drawn with the
 Chromium from practonaut setup). --badge writes a one-line SVG badge, light or dark as the reader's system
 prefers. Both carry the fraction with its 95 % interval, n, the verification status (consistency-checked
 unless --verify re-judged the runs), the isolation level, the mirror and any run without a verdict; the same
 report gives the same bytes.`,
-    de: `Verwendung: practonaut report <bench.json> [--verify] [--runs <Ordner>] [--html <out.html>] [--junit <out.xml>]
+    de: `Verwendung: practonaut report <bench.json> [--verify [--verdict <neu.json>]] [--runs <Ordner>] [--html <out.html>] [--junit <out.xml>]
                               [--card <Ziel>] [--badge <out.svg>] [--json]
 
 Prüft einen Bench-Bericht (practonaut.bench/3, /2 oder /1) auf Stimmigkeit (jedes Bestehen und jede Kennzahl wird
@@ -351,6 +370,8 @@ Prüfer auf Sitzung und nativem Export und der Bedingungsverlauf; ein /1-Bericht
 Aufgabenbibliothek nachgerechnet. Jede Abweichung: Exit 2, mit bench_world_changed, bench_artifact_changed,
 bench_reference_invalid oder bench_report_invalid. Die Ausgabe zeigt den Inhalts-Hash der Welt; validate --json
 gibt ihn für ein Weltpaket aus.
+--verify --verdict schreibt ein selbst gemeldetes Prüfergebnis für deterministische Auswertungen.
+Wählen Sie für jede Auswertung eine neue Datei.
 --junit schreibt die Läufe als JUnit-XML (ein Testfall je Lauf; ein Lauf ohne Urteil ist ein error).
 --card schreibt eine Ergebniskarte mit 1280 × 640 Pixeln: <Ziel>-light.svg, <Ziel>-dark.svg und beide als PNG
 (gezeichnet mit dem Chromium aus practonaut setup). --badge schreibt ein einzeiliges SVG-Badge, hell oder dunkel,

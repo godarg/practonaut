@@ -545,17 +545,29 @@ export const CLI_CATALOG = {
     "en": "practonaut bench: the {agent} preset does not pass {names} to the agent (a provider key would switch it from its login to API billing); --keep-env <name> passes one on\n",
     "de": "practonaut bench: die Voreinstellung {agent} gibt {names} nicht an den Agenten weiter (ein Anbieterschlüssel würde ihn von seiner Anmeldung auf API-Abrechnung umstellen); --keep-env <Name> gibt einen weiter\n"
   },
+  "benchUnsealed": {
+    "en": "practonaut bench: warning bench_unsealed: The agent runs as your OS user. File or shell tools could read reference solutions in packs, the library or previous runs. Allow only Practonaut’s MCP tools or block access to those files.\n",
+    "de": "practonaut bench: Warnung bench_unsealed: Der Agent läuft unter Ihrem Benutzerkonto. Mit Datei- oder Shellzugriff könnte er Referenzlösungen aus Paketen, der Bibliothek oder früheren Läufen lesen. Erlauben Sie nur die MCP-Werkzeuge von Practonaut oder sperren Sie den Zugriff auf diese Dateien.\n"
+  },
   "benchStart": {
     "en": "practonaut bench: {runs} {runs:run|runs} with agent {agent}, {mode}\n",
     "de": "practonaut bench: {runs} {runs:Lauf|Läufe} mit Agent {agent}, {mode}\n"
+  },
+  "benchExportRecovery": {
+    "en": "Saved report: {path}\nRun directory: {logs}\nCheck the saved evidence before resuming: {cli} report <report.json> --verify --runs <directory>",
+    "de": "Gespeicherter Bericht: {path}\nLaufordner: {logs}\nPrüfen Sie vor dem Fortsetzen die gespeicherten Daten: {cli} report <bericht.json> --verify --runs <Ordner>"
+  },
+  "benchMissingVerdicts": {
+    "en": "Missing verdicts for {tasks}. Check the report before resuming with the same task source.",
+    "de": "Für {tasks} fehlen Urteile. Prüfen Sie den Bericht und verwenden Sie beim Fortsetzen dieselbe Aufgabenquelle."
   },
   "benchWritten": {
     "en": "\nReport: {path}\nRun logs and artifacts: {logs}\nRender it: {cli} report <report.json> --html <out.html>   Re-judge it: {cli} report <report.json> --verify --runs {logs}\n",
     "de": "\nBericht: {path}\nLaufprotokolle und Artefakte: {logs}\nDarstellen: {cli} report <bericht.json> --html <out.html>   Nachrechnen: {cli} report <bericht.json> --verify --runs {logs}\n"
   },
   "reportUsage": {
-    "en": "report needs one bench report: {cli} report <bench.json> [--verify [--runs <dir>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]",
-    "de": "report braucht einen Bench-Bericht: {cli} report <bench.json> [--verify [--runs <Ordner>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]"
+    "en": "report needs one bench report: {cli} report <bench.json> [--verify [--runs <dir>] [--verdict <new.json>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]",
+    "de": "report braucht einen Bench-Bericht: {cli} report <bench.json> [--verify [--runs <Ordner>] [--verdict <neu.json>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]"
   },
   "benchInterrupting": {
     "en": "\npractonaut bench: stopping — ending the agent, closing its session, writing a partial report … (press Ctrl+C again to stop without a report)\n",
@@ -716,6 +728,38 @@ export const CLI_CATALOG = {
   "reportHtml": {
     "en": "HTML: {path}\n",
     "de": "HTML: {path}\n"
+  },
+  "outputConflict": {
+    "en": "Choose separate paths for the report and each export. This path is used twice: {path}",
+    "de": "Wählen Sie getrennte Pfade für den Bericht und jeden Export. Dieser Pfad wird zweimal verwendet: {path}"
+  },
+  "benchHtmlNew": {
+    "en": "bench --html needs a new file in an existing folder. Choose a fresh path instead of {path}.",
+    "de": "bench --html braucht eine neue Datei in einem vorhandenen Ordner. Wählen Sie einen neuen Pfad statt {path}."
+  },
+  "benchJunitRecover": {
+    "en": "Choose a --junit file in an existing directory outside the bench folder you are recovering.",
+    "de": "Wählen Sie für --junit eine Datei in einem vorhandenen Verzeichnis außerhalb des wiederherzustellenden Bench-Ordners."
+  },
+  "benchHtmlRecover": {
+    "en": "Recover the report first, then run report <bench.json> --verify --html <page.html>.",
+    "de": "Stellen Sie zuerst den Bericht wieder her. Nutzen Sie danach report <bench.json> --verify --html <seite.html>."
+  },
+  "verdictNew": {
+    "en": "--verdict needs a new, separate file in an existing directory. Choose a fresh path for this run instead of {path}.",
+    "de": "--verdict braucht eine eigene neue Datei in einem vorhandenen Ordner. Wählen Sie für diesen Lauf einen neuen Pfad statt {path}."
+  },
+  "verdictVerify": {
+    "en": "To export a verdict, recheck the run artifacts with report <bench.json> --verify --verdict <new.json>.",
+    "de": "Prüfen Sie vor dem Export die Laufdaten erneut mit report <bench.json> --verify --verdict <neu.json>."
+  },
+  "verdictRecover": {
+    "en": "Recover the report first, then run report <bench.json> --verify --verdict <new.json>.",
+    "de": "Stellen Sie zuerst den Bericht wieder her. Nutzen Sie danach report <bench.json> --verify --verdict <neu.json>."
+  },
+  "reportVerdict": {
+    "en": "Wrote a self-reported verdict to {path}\n",
+    "de": "Selbst gemeldetes Prüfergebnis in {path} gespeichert\n"
   },
   "reportJunit": {
     "en": "JUnit XML: {path}\n",

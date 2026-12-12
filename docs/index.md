@@ -7,6 +7,7 @@
 | [Getting started](getting-started.md) | install, first task in the browser, the real-engine mirror, first agent, first bench |
 | [Agent guide](agent-guide.md) | connecting MCP agents, the seven tools, practice vs. bench |
 | [Benchmarks](benchmarks/README.md) | `practonaut bench` and `report`: options, agents, scoring, isolation, report format |
+| [GitHub Action](benchmarks/ci-action.md) | recheck two existing bench folders and fail CI on a regression or missing evidence |
 | [Historical draw.io measurements](benchmarks/drawio/README.md) | three conformance runs and a comparison of both libraries with real mirrors on commit `43e7416` |
 | [Challenge tier, round 1](benchmarks/challenge/README.md) | the ladder gate of the five candidate families: [repair](benchmarks/challenge/repair-round1.md), [injection](benchmarks/challenge/injection-round1.md), [long-horizon](benchmarks/challenge/long-horizon-round1.md), [limited-checks](benchmarks/challenge/limited-checks-round1.md), [tight-budget](benchmarks/challenge/tight-budget-round1.md); none passes |
 | [Authoring guide](authoring-guide.md) | making tasks from two drawings or from a demonstration |
@@ -63,6 +64,7 @@
 · [0050](adr/0050-browser-close-is-a-bounded-request.md) A browser close is a bounded request on top of Playwright's own forced end (accepted).
 · [0051](adr/0051-local-task-packs.md) Named local task packs (proposed).
 · [0052](adr/0052-session-to-task.md) Turn an exported practice session into a task (proposed).
+· [0053](adr/0053-deterministic-grader-verdicts.md) Verdict files for deterministic graders (proposed).
 · [0054](adr/0054-native-practice.md) Reuse a draw.io practice export in its original application (proposed).
 
 [Archive](adr/archive/README.md): [0009](adr/archive/0009-release-and-publication.md) · [0021](adr/archive/0021-supported-unsealed-evaluation.md) · [0027](adr/archive/0027-private-player-bootstrap-handoff.md).

@@ -149,5 +149,9 @@ else {
   const view = observed.value;
   const reply = await client.call('act', { name: 'connect', params: { from: 'a', to: 'b' }, baseStep: view.step, expectedRevision: view.revision });
   await client.close();
+  if (mode === 'result-crash') {
+    writeFileSync(1, JSON.stringify({ type: 'result', is_error: false }) + '\n');
+    process.exit(7);
+  }
   process.exit(mode === 'crash' ? 7 : reply.ok ? 0 : 4);
 }

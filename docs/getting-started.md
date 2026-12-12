@@ -4,21 +4,35 @@ You need Node.js 22.18 or newer. macOS, Linux and Windows work; everything runs 
 
 ## Check the scoring path first
 
-In a fresh directory, run `npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off`.
-One pass means the supplied reference connected the steps in the deterministic model.
-The reference sets a baseline. To measure your agent, run it on the same task and mirror setting.
+With the development build installed locally, run this from your project directory.
+The example uses a built-in reference solution and needs neither Chromium nor a model login.
 
-Copy the report path printed at the end into the next command in place of `PATH`.
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --html result.html
+```
+
+Open `result.html` in your browser. Expand the run under **Run details** to inspect the goal
+and the action that connected the steps. Look for **1/1 passed** and **re-verified from
+the artifacts**. This checks the scoring path in the deterministic model.
+Rechecking a model-only run cannot establish what the real application would do. After setup, use
+`--mirror required` with a new filename to check the real application too. Run your own agent
+with the same task and mirror setting to see how it performs.
+
+Choose a new file each time. If your installed version does not support `bench --html`, omit
+that option and use the printed report path in place of `PATH` below. This also lets you create
+another view of a saved run without calling the agent again.
+
+Replace `PATH` below with the report path printed at the end. Keep the quotes around paths
+with spaces. The development build accepts a leading `~/` inside the quotes. With older
+versions, replace it with the path to your home directory followed by a slash.
 
 ```bash
 npx practonaut report "PATH" --verify --html result.html
 ```
 
-Open `result.html` to see the goal and the steps. Check the verification level and the mirror
-setting separately. Rechecking a model-only run does not add real-app evidence. If verification
-cannot find a file, keep the full bench folder together. If you used `bench --out`, add
-`--runs` with the original run folder. Treat infrastructure errors as missing evidence and
-resolve them before comparing agents.
+Keep the full bench folder together. If you used `bench --out`, add `--runs` with the original
+run folder when rechecking the report. Resolve infrastructure errors before comparing agents.
+They indicate missing evidence.
 
 To [create a local pack](authoring-guide.md#share-a-local-task-pack) from a working example,
 install the development archive locally and run `npx practonaut tasks init first-flow`.

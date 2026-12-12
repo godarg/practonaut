@@ -1,11 +1,11 @@
 import { configurePreset, refuse } from '../bench/presets/config.ts';
 import { definitionOf } from '../bench/presets/registry.ts';
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { lstat, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { cliText, getCliLanguage } from './messages.ts';
 import { RuntimeError } from './runtime.ts';
 import { checksOption, fallbackNotice, resolveMirror } from './serve.ts';
-import { displayPath, safeJson, safeText } from './output.ts';
+import { displayPath, reportInput, safeJson, safeText } from './output.ts';
 import { LIBRARIES, libraryPrefix, loadLibraryOf, type LibraryApp } from '../library/index.ts';
 import { AgentTemplateError, agentEnvironment, ENV_NAME, resolveAgent, type AgentSpec } from '../bench/agents.ts';
 import { killRunningAgents, libraryWorld, recoverBench, runBench, type StartGuard } from '../bench/run.ts';
@@ -16,9 +16,11 @@ import { toView, type BenchReportView } from '../bench/view.ts';
 import { libraryBenchWorld, libraryReferences, ownBenchWorld, ownReferences, readOracleFile, resolveWorldTasks, seedVariants, validateOwnReferences, type BenchReference, type BenchWorld } from '../bench/world.ts';
 import type { World } from '../world/types.ts';
 import { detailWords, readTokensCss, renderHtml, renderTable, type VerificationDetail } from '../bench/render.ts';
-import { loadReportDetails } from '../bench/details.ts';
+import { loadReportDetails, type ReportDetails } from '../bench/details.ts';
+import { REGRESSION_REPEATS } from '../bench/stats.ts';
 import { compareReports, CompareError, refusalHint } from '../bench/compare.ts';
 import { renderCompareHtml, renderCompareTable, renderIncomparableHtml } from '../bench/render-compare.ts';
+import { renderVerdict } from '../bench/verdict.ts';
 import { renderJunit } from '../bench/junit.ts';
 import { renderBadge, renderCard } from '../bench/card.ts';
 import { renderCardPngs } from '../bench/card-png.ts';
@@ -29,7 +31,7 @@ import { parseJsonEntry } from '../package/json.ts';
 import { inlineOptionValues } from './options.ts';
 import { prepareTaskPack, type PackLocation } from '../bench/task-pack.ts';
 
-const VALUED = ['--model', '--endpoint', '--pack', '--packs-dir', '--agent', '--tasks', '--seeds', '--seed-list', '--repeats', '--timeout', '--max-actions', '--mirror', '--out', '--keep-env', '--world', '--oracle', '--label', '--checks', '--recover', '--junit'];
+const VALUED = ['--model', '--endpoint', '--pack', '--packs-dir', '--agent', '--tasks', '--seeds', '--seed-list', '--repeats', '--timeout', '--max-actions', '--mirror', '--out', '--keep-env', '--world', '--oracle', '--label', '--checks', '--recover', '--html', '--junit', '--verdict'];
 function flags(given: string[], valued: string[], booleans: string[] = []): { flags: Record<string, string>; positional: string[]; booleans: Set<string> } {
   const args = inlineOptionValues(given, valued);
   const out: Record<string, string> = {}, positional: string[] = [], seen = new Set<string>();
@@ -79,6 +81,9 @@ export interface BenchArguments {
   recover?: string;
   /** `--junit <file>`: the runs as JUnit XML as well (junit.ts). */
   junit?: string;
+  /** Recheck this bench and save the complete static page in a fresh file. */
+  html?: string;
+  verdict?: string;
   /** `--fail-on-agent-error`: exit 2 (`agent_failed`) when a run's agent failed or could not start. */
   failOnAgentError: boolean;
   /** Print a machine-readable summary on stdout after writing the report. */
@@ -133,6 +138,8 @@ export function parseBenchArguments(args: string[]): BenchArguments {
     ...(parsed.flags['--checks'] !== undefined ? { checks: checksOption(parsed.flags['--checks']) } : {}),
     ...(parsed.booleans.has('--stop-on-infra') ? { stopOnInfra: true } : {}),
     ...(parsed.flags['--recover'] !== undefined ? { recover: parsed.flags['--recover'] } : {}),
+    ...(parsed.flags['--html'] ? { html: parsed.flags['--html'] } : {}),
+    ...(parsed.flags['--verdict'] ? { verdict: parsed.flags['--verdict'] } : {}),
     ...(parsed.flags['--junit'] ? { junit: parsed.flags['--junit'] } : {}), failOnAgentError: parsed.booleans.has('--fail-on-agent-error'),
   };
 }
@@ -185,23 +192,92 @@ export function seedVariantNotice(world: World, tasks: readonly string[], seeds:
 
 async function writeAtomic(path: string, text: string | Uint8Array): Promise<void> {
   const temporary = `${path}.tmp-${process.pid}`;
-  try { await writeFile(temporary, text, { flag: 'wx', mode: 0o644 }); await rename(temporary, path); }
-  catch (error) { await rm(temporary, { force: true }); throw new RuntimeError('usage', cliText('writeFailed', { path: safeText(displayPath(path)), code: (error as NodeJS.ErrnoException).code ?? 'error' })); }
+  let owned = false;
+  try {
+    const file = await open(temporary, 'wx', 0o644);
+    owned = true;
+    try { await file.writeFile(text); } finally { await file.close(); }
+    await rename(temporary, path);
+  } catch (error) {
+    if (owned) await rm(temporary, { force: true });
+    throw new RuntimeError('usage', cliText('writeFailed', { path: safeText(displayPath(path)), code: (error as NodeJS.ErrnoException).code ?? 'error' }));
+  }
 }
 
-// A receipt describes the saved evidence, including partial runs. It is never a pass verdict.
-function writeBenchReceipt(report: BenchReport, out: string, directory: string, verification: Verified, options: BenchArguments): void {
-  const view = toView(report), progress = taskProgress(report);
+// Preflight the complete output set before an expensive run or the first export. Compare
+// directory entries as well as existing targets (the input report may itself be a link).
+// This is an argument check. It cannot stop another process replacing paths afterwards.
+async function separateFiles(paths: Array<string | undefined>): Promise<void> {
+  const files = paths.filter((p): p is string => !!p);
+  if (files.length < 2) return;
+  const seen = new Set<string>();
+  for (const path of files) {
+    const parent = await realpath(dirname(path)).catch(() => resolve(dirname(path)));
+    const entry = join(parent, basename(path));
+    const target = await realpath(path).catch(() => entry);
+    const names = [entry, target].map(name => {
+      if (process.platform === 'win32') return name.toLowerCase().replace(/[. ]+$/, '');
+      return process.platform === 'darwin' ? name.normalize('NFC').toLowerCase() : name;
+    });
+    if (names.some(name => seen.has(name))) {
+      throw new RuntimeError('usage', cliText('outputConflict', { path: safeText(displayPath(path)) }));
+    }
+    for (const name of names) seen.add(name);
+  }
+}
+
+// Refuse stale files (including dangling symlinks) before incurring the cost of a bench.
+// Exclusive creation below is authoritative even if another writer races this preflight.
+async function checkFreshPath(path: string, message: 'verdictNew' | 'benchHtmlNew'): Promise<void> {
+  const unavailable = () => new RuntimeError('usage', cliText(message, { path: safeText(displayPath(path)) }));
+  try { await lstat(path); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && await stat(dirname(path)).then(info => info.isDirectory(), () => false)) return;
+    throw unavailable();
+  }
+  throw unavailable();
+}
+
+async function writeNew(path: string, text: string): Promise<void> {
+  try { await writeFile(path, text, { flag: 'wx', mode: 0o600 }); }
+  catch (error) { throw new RuntimeError('usage', cliText('writeFailed', { path: safeText(displayPath(path)), code: (error as NodeJS.ErrnoException).code ?? 'error' })); }
+}
+
+async function writeVerdict(path: string, view: BenchReportView, verified: Verified, json: boolean): Promise<void> {
+  if (verified.level !== 're-verified') throw new RuntimeError('usage', cliText('verdictVerify'));
+  await writeNew(path, renderVerdict(view, verified));
+  if (!json) process.stdout.write(cliText('reportVerdict', { path: safeText(displayPath(path)) }));
+}
+
+// A late export failure can still point to the saved report. Never include a verdict,
+// verification claim or requested export path in this diagnostic.
+export interface BenchRecovery {
+  report: string; runsDirectory: string;
+  resume: { source: 'library' | 'pack' | 'world'; adapterId: string; remaining: string[]; partiallyJudged: string[] };
+}
+
+function savedReport(view: BenchReportView, out: string, directory: string, options: BenchArguments): BenchRecovery {
+  const progress = taskProgress(view);
   const prefix = options.library ? LIBRARIES[options.library].prefix : '';
   const qualify = (id: string) => prefix + id;
-  process.stdout.write(safeJson({
-    schema: report.schema, verdictLevel: view.verdictLevel, mirror: report.environment.mirror,
-    report: displayPath(out), runsDirectory: displayPath(directory), verification,
-    summary: report.summary, interrupted: report.interrupted ?? null,
+  return {
+    report: displayPath(out), runsDirectory: displayPath(directory),
     resume: {
       source: options.library ? 'library' : options.pack ? 'pack' : 'world', adapterId: view.environment.app.adapterId,
       remaining: progress.remaining.map(qualify), partiallyJudged: progress.partiallyJudged.map(qualify),
     },
+  };
+}
+
+// A receipt describes the saved evidence, including partial runs. It is never a pass verdict.
+function writeBenchReceipt(report: BenchReport, out: string, directory: string, verification: Verified, options: BenchArguments): void {
+  const view = toView(report), saved = savedReport(view, out, directory, options);
+  process.stdout.write(safeJson({
+    schema: report.schema, verdictLevel: view.verdictLevel, mirror: report.environment.mirror,
+    report: saved.report, runsDirectory: saved.runsDirectory, verification,
+    ...(options.html ? { html: displayPath(options.html) } : {}),
+    summary: report.summary, interrupted: report.interrupted ?? null,
+    resume: saved.resume,
     agentFailures: report.runs.filter(run => run.status === 'agent_failed').length,
   }) + '\n');
 }
@@ -209,8 +285,17 @@ function writeBenchReceipt(report: BenchReport, out: string, directory: string, 
 /** practonaut bench --agent <preset|builtin|command> … : runs the grid, writes a validated report.
  * `extra.guard`: a start guard for every client start (the project's release ledger, reached through
  * `node tools/challenge.ts bench`; the command itself takes none). */
-export async function commandBench(args: string[], extra: { guard?: StartGuard } = {}): Promise<number> {
+export async function commandBench(args: string[], extra: { guard?: StartGuard; onExportError?: (saved: BenchRecovery) => void } = {}): Promise<number> {
   const options = parseBenchArguments(args);
+  await separateFiles([options.out, options.html, options.junit, options.verdict]);
+  if (options.html) {
+    if (options.recover) throw new RuntimeError('usage', cliText('benchHtmlRecover'));
+    await checkFreshPath(options.html, 'benchHtmlNew');
+  }
+  if (options.verdict) {
+    if (options.recover) throw new RuntimeError('usage', cliText('verdictRecover'));
+    await checkFreshPath(options.verdict, 'verdictNew');
+  }
   let agent;
   if (options.agent === 'gemini-cli') refuse('bench_gemini_deferred');
   try { agent = configurePreset(resolveAgent(options.agent), options.model, options.endpoint, options.keepEnv); } catch (error) { if (error instanceof AgentTemplateError) throw new RuntimeError('usage', error.message); throw error; }
@@ -220,13 +305,14 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   if (withheld.length && definitionOf(agent)?.environment === 'claude') process.stderr.write(cliText('benchWithheld', { agent: agent.name, names: withheld.map(safeText).join(', ') }));
   // World, tasks and references are settled (and an own oracle checked) before anything starts.
   const prepared = await prepareBench(options, agent);
-  if (options.recover !== undefined) return recoverCommand(options, agent, prepared, extra.guard);
+  if (options.recover !== undefined) return recoverCommand(options, agent, prepared, extra.guard, extra.onExportError);
   const mirror = await resolveMirror(options.mirror, undefined, prepared.world.world);
   process.stderr.write(fallbackNotice(mirror));
   // Seeds that pick the same variant would inflate n without a board of their own: said, not refused.
   const notice = seedVariantNotice(prepared.world.world, prepared.tasks, options.seeds);
   if (notice) process.stderr.write(notice);
   if (prepared.world.source === 'own') process.stderr.write(cliText('benchWorldOwn', { world: safeText(prepared.world.world.id), version: safeText(prepared.world.world.version), refs: prepared.references.size, tasks: prepared.tasks.length }));
+  if (agent.kind !== 'builtin') process.stderr.write(cliText('benchUnsealed'));
   process.stderr.write(cliText('benchStart', { runs: prepared.tasks.length * options.seeds.length * options.repeats, agent: agent.name, mode: mirror.mode === 'required' ? 'real-engine' : cliText('modelOnly') }));
   // Ctrl+C, SIGTERM and SIGHUP stop the bench in order: the running agent (its whole process group or
   // tree) is ended, its session host closes and removes its token file, and the runs that finished
@@ -260,15 +346,26 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   const out = options.out ?? join(directory, 'report.json');
   await writeAtomic(out, JSON.stringify(report, null, 2) + '\n');
   const view = toView(report);
-  // The report's numbers come from the runs; why each failed comes from the bench folder (PADR-0039).
-  const details = options.json && !options.junit ? undefined : await loadReportDetails(view, directory, detailWords(getCliLanguage())).catch(() => undefined);
-  // The JUnit file names the same reasons as the table (unmet conditions from the bench folder).
-  if (options.junit) await writeAtomic(options.junit, renderJunit(view, getCliLanguage(), 'consistency-checked', details));
+  let verification: Verified, details: ReportDetails | undefined;
+  try {
+    verification = options.html || options.verdict ? await verifyReport(report, directory) : { level: 'consistency-checked' };
+    // The report's numbers come from the runs; why each failed comes from the bench folder (PADR-0039).
+    details = options.json && !options.junit && !options.html ? undefined : await loadReportDetails(view, directory, detailWords(getCliLanguage())).catch(() => undefined);
+    // The JUnit file names the same reasons as the table (unmet conditions from the bench folder).
+    if (options.junit) await writeAtomic(options.junit, renderJunit(view, getCliLanguage(), detailOf(verification), details));
+    if (options.html) await writeNew(options.html, renderHtml(view, await readTokensCss(), getCliLanguage(), detailOf(verification), details));
+    if (options.verdict) await writeVerdict(options.verdict, view, verification, !!options.json);
+  } catch (error) {
+    // Preserve the original error and its exit code. The CLI adds recovery data only on
+    // stderr, and only after the atomic report write above has succeeded.
+    extra.onExportError?.(savedReport(view, out, directory, options));
+    throw error;
+  }
   const stopped = report.interrupted && 'stopped' in report.interrupted ? report.interrupted.stopped : undefined;
   if (options.json) {
-    writeBenchReceipt(report, out, directory, { level: 'consistency-checked' }, options);
+    writeBenchReceipt(report, out, directory, verification, options);
   } else {
-    process.stdout.write('\n' + renderTable(view, getCliLanguage(), details));
+    process.stdout.write('\n' + renderTable(view, getCliLanguage(), details, detailOf(verification)));
     // Runs lost to a full browser budget (PADR-0050): the judged set can depend on machine load.
     const budgetRuns = report.runs.filter(run => run.status === 'infra_error' && (run.note ?? '').startsWith('browser_budget_exhausted')).length;
     if (budgetRuns > 0) process.stdout.write(cliText('benchBudgetRuns', { n: budgetRuns }));
@@ -281,12 +378,17 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
       } else process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, resume: resumeHint(options, progress) }));
     }
     process.stdout.write(cliText('benchWritten', { path: safeText(displayPath(out)), logs: safeText(displayPath(directory)) }));
+    if (options.html) process.stdout.write(cliText('reportHtml', { path: safeText(displayPath(options.html)) }));
     if (options.junit) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(options.junit)) }));
   }
   // A start the guard refused ends the bench after the runs that finished, whose report is written.
   if (result.refused) throw result.refused;
   if (stopped || report.runs.some(run => run.note?.startsWith('bench_local_provider_mismatch'))) return EXIT_STOPPED;
   if (result.interrupted) return EXIT_INTERRUPTED;
+  return checkAgentFailures(report, options);
+}
+
+function checkAgentFailures(report: BenchReport, options: BenchArguments): number {
   // An agent that failed (a missing or expired login, a crash) leaves runs that were judged on the board
   // it left: in CI they would read as instance regressions. With the flag the bench fails by name
   // instead, after the report, the JUnit file and the bench folder are written.
@@ -300,7 +402,7 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
 /** The validated grid contains at most one run per (task, seed, repeat). Count judgments
  * once, including failed goals. An interruption on the very last run can leave no
  * report.interrupted field at all and still be missing a judgment. */
-function taskProgress(report: BenchReport): { remaining: string[]; partiallyJudged: string[] } {
+function taskProgress(report: BenchReport | BenchReportView): { remaining: string[]; partiallyJudged: string[] } {
   const { tasks, seeds, repeats } = report.settings;
   const planned = seeds.length * repeats;
   const judged = new Map<string, number>();
@@ -330,11 +432,21 @@ function resumeHint(options: BenchArguments, { remaining, partiallyJudged }: Ret
  * a folder whose artifacts do not re-judge to what they hold is refused by name. Through a start guard
  * (the project's release ledger), the guard first records the run-end records the folders prove.
  */
-async function recoverCommand(options: BenchArguments, agent: AgentSpec, prepared: Awaited<ReturnType<typeof prepareBench>>, guard?: StartGuard): Promise<number> {
+async function recoverCommand(options: BenchArguments, agent: AgentSpec, prepared: Awaited<ReturnType<typeof prepareBench>>, guard?: StartGuard, onExportError?: (saved: BenchRecovery) => void): Promise<number> {
   const folder = options.recover!;
   // The report goes into the bench folder, where the challenge gate's spend scan reads it.
   if (options.out !== undefined) throw new RuntimeError('usage', cliText('benchRecoverOut'));
   if (existsSync(join(folder, 'report.json'))) throw new RuntimeError('usage', cliText('benchRecoverReport', { folder: safeText(displayPath(folder)) }));
+  // The XML may replace an earlier export, never a file in the folder being rebuilt.
+  if (options.junit) {
+    const parent = await realpath(dirname(options.junit)).catch(() => null);
+    const root = await realpath(folder).catch(() => null);
+    if (!parent || !root) throw new RuntimeError('usage', cliText('benchJunitRecover'));
+    const key = (name: string) => process.platform === 'darwin' ? name.normalize('NFC').toLowerCase() : name;
+    const rel = relative(key(root), key(parent));
+    if (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep))
+      throw new RuntimeError('usage', cliText('benchJunitRecover'));
+  }
   let recovered: Awaited<ReturnType<typeof recoverBench>>;
   let verified: VerificationResultV3;
   try {
@@ -347,15 +459,27 @@ async function recoverCommand(options: BenchArguments, agent: AgentSpec, prepare
   // The ledger first: a recovery whose records cannot be appended writes no report and can be repeated.
   const ledgered = guard?.recover && agent.kind !== 'builtin' ? await guard.recover(basename(resolve(folder)), report.runs) : null;
   await writeAtomic(join(folder, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  if (options.junit) {
+    const view = toView(report);
+    try {
+      const language = getCliLanguage();
+      const details = await loadReportDetails(view, folder, detailWords(language)).catch(() => undefined);
+      await writeAtomic(options.junit, renderJunit(view, language, detailOf({ level: 're-verified', ...verified }), details));
+    } catch (error) {
+      onExportError?.(savedReport(view, join(folder, 'report.json'), folder, options));
+      throw error;
+    }
+  }
   if (options.json) {
     if (ledgered) process.stderr.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));
     writeBenchReceipt(report, join(folder, 'report.json'), folder, { level: 're-verified', ...verified }, options);
-    return 0;
+    return checkAgentFailures(report, options);
   }
+  if (options.junit) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(options.junit)) }));
   const judged = report.runs.filter(run => run.status !== 'infra_error').length;
   process.stdout.write(cliText('benchRecovered', { runs: report.runs.length, judged, unjudged: report.runs.length - judged, path: safeText(displayPath(join(folder, 'report.json'))), resume: resumeHint(options, taskProgress(report)) }));
   if (ledgered) process.stdout.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));
-  return 0;
+  return checkAgentFailures(report, options);
 }
 /** EX_TEMPFAIL: the bench stopped at an infra_error run (`--stop-on-infra`); resume later. */
 const EXIT_STOPPED = 75;
@@ -407,10 +531,9 @@ export function cardPaths(out: string, folder = false): { light: { svg: string; 
   return { light: { svg: `${base}-light.svg`, png: `${base}-light.png` }, dark: { svg: `${base}-dark.svg`, png: `${base}-dark.png` } };
 }
 /** `--card`: both themes as SVG, then as PNG through Chromium; nothing is written unless all four exist. */
-async function writeCard(out: string, report: BenchReportView, language: ReturnType<typeof getCliLanguage>, verification: VerificationDetail): Promise<string[]> {
+async function writeCard(paths: ReturnType<typeof cardPaths>, report: BenchReportView, language: ReturnType<typeof getCliLanguage>, verification: VerificationDetail): Promise<string[]> {
   if (!(await chromiumCheck(true)).ok) throw new RuntimeError('browser_runtime_missing', cliText('cardChromiumMissing'));
-  const folder = await stat(out).then(info => info.isDirectory(), () => false);
-  const tokens = await readTokensCss(), paths = cardPaths(out, folder);
+  const tokens = await readTokensCss();
   const svgs = { light: renderCard(report, tokens, 'light', language, verification), dark: renderCard(report, tokens, 'dark', language, verification) };
   let drawn: Awaited<ReturnType<typeof renderCardPngs>>;
   try { drawn = await renderCardPngs([svgs.light, svgs.dark]); }
@@ -425,11 +548,21 @@ async function writeCard(out: string, report: BenchReportView, language: ReturnT
  * [--card <out>] [--badge <out.svg>] [--json]: validates, optionally re-judges, then renders with the run
  * details from the bench folder. */
 export async function commandReport(args: string[]): Promise<number> {
-  const parsed = flags(args, ['--html', '--runs', '--junit', '--card', '--badge'], ['--json', '--verify']);
+  const parsed = flags(args, ['--html', '--runs', '--junit', '--card', '--badge', '--verdict'], ['--json', '--verify']);
   if (parsed.positional.length !== 1) throw new RuntimeError('usage', cliText('reportUsage'));
-  const path = parsed.positional[0]!, report = await readReport(path), view = toView(report);
+  const card = parsed.flags['--card'];
+  const paths = card ? cardPaths(card, await stat(card).then(info => info.isDirectory(), () => false)) : undefined;
+  const verdict = parsed.flags['--verdict'];
+  const path = reportInput(parsed.positional[0]!);
+  await separateFiles([path, parsed.flags['--junit'], parsed.flags['--html'], parsed.flags['--badge'],
+    verdict, paths?.light.svg, paths?.light.png, paths?.dark.svg, paths?.dark.png]);
+  if (verdict) {
+    if (!parsed.booleans.has('--verify')) throw new RuntimeError('usage', cliText('verdictVerify'));
+    await checkFreshPath(verdict, 'verdictNew');
+  }
+  const report = await readReport(path), view = toView(report);
   // The bench folder: what --verify re-judges and where the run details come from.
-  const runs = parsed.flags['--runs'] ?? dirname(path);
+  const runs = parsed.flags['--runs'] ? reportInput(parsed.flags['--runs']) : dirname(path);
   // Without --verify only the report's own arithmetic is checked.
   const verification: Verified = parsed.booleans.has('--verify') ? await verifyReport(report, runs) : { level: 'consistency-checked' };
   const language = getCliLanguage();
@@ -463,9 +596,8 @@ export async function commandReport(args: string[]): Promise<number> {
     if (!parsed.booleans.has('--json')) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(junit)) }));
   }
   // The card and the badge depend on the report, the language and the verification level only.
-  const card = parsed.flags['--card'];
-  if (card) {
-    const written = await writeCard(card, view, language, detailOf(verification));
+  if (paths) {
+    const written = await writeCard(paths, view, language, detailOf(verification));
     if (!parsed.booleans.has('--json')) process.stdout.write(cliText('reportCard', { paths: written.map(path => safeText(displayPath(path))).join(', ') }));
   }
   const badge = parsed.flags['--badge'];
@@ -473,6 +605,7 @@ export async function commandReport(args: string[]): Promise<number> {
     await writeAtomic(badge, renderBadge(view, await readTokensCss(), language, detailOf(verification)));
     if (!parsed.booleans.has('--json')) process.stdout.write(cliText('reportBadge', { path: safeText(displayPath(badge)) }));
   }
+  if (verdict) await writeVerdict(verdict, view, verification, parsed.booleans.has('--json'));
   if (parsed.booleans.has('--json')) process.stdout.write(safeJson({ ok: true, schema: report.schema, verdictLevel: view.verdictLevel, verification, summary: report.summary }) + '\n');
   return 0;
 }
@@ -491,7 +624,14 @@ export async function inOrder<T>(pending: readonly Promise<T>[]): Promise<T[]> {
 export async function commandCompare(args: string[]): Promise<number> {
   const parsed = flags(args, ['--html'], ['--json', '--verify', '--fail-on-regression']);
   if (parsed.positional.length !== 2) throw new RuntimeError('usage', cliText('compareUsage'));
-  const [baselinePath, candidatePath] = parsed.positional as [string, string];
+  const baselinePath = reportInput(parsed.positional[0]!), candidatePath = reportInput(parsed.positional[1]!);
+  const html = parsed.flags['--html'];
+  // Comparing a report with itself is valid. Neither side may be the output,
+  // even when an incomparable pair would produce a refusal page.
+  if (html) {
+    await separateFiles([baselinePath, html]);
+    await separateFiles([candidatePath, html]);
+  }
   const baseline = await readReport(baselinePath), candidate = await readReport(candidatePath);
   const level = async (report: BenchReport, path: string): Promise<VerificationDetail> => parsed.booleans.has('--verify') ? detailOf(await verifyReport(report, dirname(path))) : { level: 'consistency-checked' };
   // Each side goes by its label, else its file name (the page title says which is which).
@@ -502,7 +642,6 @@ export async function commandCompare(args: string[]): Promise<number> {
   const [baselineLevel, candidateLevel] = await inOrder([level(baseline, baselinePath), level(candidate, candidatePath)]) as [VerificationDetail, VerificationDetail];
   const sides = { baseline: { report: views.baseline, verification: baselineLevel, name: named(views.baseline, baselinePath) }, candidate: { report: views.candidate, verification: candidateLevel, name: named(views.candidate, candidatePath) } };
   const language = getCliLanguage();
-  const html = parsed.flags['--html'];
   let comparison;
   // A regression gate compares one world with itself under one reading of results (PADR-0044 decisions 3, 4).
   const options = { regressionGate: parsed.booleans.has('--fail-on-regression') };
@@ -521,18 +660,29 @@ export async function commandCompare(args: string[]): Promise<number> {
   // Each side as report --json names its verification: the level, the parsers not shipped here and
   // whether a preset was checked (a side whose client values are claims never reads as re-derived).
   const sideJson = (schema: string, view: BenchReportView, verification: VerificationDetail): Record<string, unknown> => ({ schema, verdictLevel: view.verdictLevel, verification: verification.level, ...(verification.notRederived?.length ? { notRederived: verification.notRederived } : {}), ...(verification.preset ? { preset: verification.preset } : {}) });
-  if (parsed.booleans.has('--json')) process.stdout.write(safeJson({ ok: true, baseline: sideJson(baseline.schema, views.baseline, sides.baseline.verification), candidate: sideJson(candidate.schema, views.candidate, sides.candidate.verification), comparison }) + '\n');
+  if (html) await writeAtomic(html, renderCompareHtml(sides.baseline, sides.candidate, comparison, await readTokensCss(), language));
+  // The comparison remains available to CI on exit 2. A completed calculation
+  // with too few judged repeats must not be reported as a clear regression check.
+  const gate = !options.regressionGate ? undefined
+    : comparison.regressions.length ? 'instance_regression'
+    : comparison.incomplete.length ? 'compare_incomplete'
+    : !comparison.regressionSignal || comparison.pairs.some(pair =>
+      (pair.baseline?.judged ?? 0) < REGRESSION_REPEATS || (pair.candidate?.judged ?? 0) < REGRESSION_REPEATS)
+      ? 'insufficient_repeats' : 'clear';
+  if (parsed.booleans.has('--json')) process.stdout.write(safeJson({
+    ok: gate !== 'instance_regression' && gate !== 'compare_incomplete',
+    ...(gate === undefined ? {} : { gate }),
+    baseline: sideJson(baseline.schema, views.baseline, sides.baseline.verification),
+    candidate: sideJson(candidate.schema, views.candidate, sides.candidate.verification), comparison,
+  }) + '\n');
   else process.stdout.write(renderCompareTable(sides.baseline, sides.candidate, comparison, language));
-  if (html) {
-    await writeAtomic(html, renderCompareHtml(sides.baseline, sides.candidate, comparison, await readTokensCss(), language));
-    if (!parsed.booleans.has('--json')) process.stdout.write(cliText('reportHtml', { path: safeText(displayPath(html)) }));
-  }
-  if (parsed.booleans.has('--fail-on-regression')) {
+  if (html && !parsed.booleans.has('--json')) process.stdout.write(cliText('reportHtml', { path: safeText(displayPath(html)) }));
+  if (gate !== undefined) {
     const named = (pairs: typeof comparison.regressions): string => pairs.map(pair => `${safeText(pair.taskId)} seed ${pair.seed}`).join(', ');
-    if (comparison.regressions.length) throw new RuntimeError('instance_regression', cliText('compareRegression', { n: comparison.regressions.length, list: named(comparison.regressions) }));
+    if (gate === 'instance_regression') throw new RuntimeError(gate, cliText('compareRegression', { n: comparison.regressions.length, list: named(comparison.regressions) }));
     // A candidate instance that is missing, cut short or not judged could hide a regression: the gate
     // fails on it by its own name, never passes it as "no regression".
-    if (comparison.incomplete.length) throw new RuntimeError('compare_incomplete', cliText('compareIncomplete', { n: comparison.incomplete.length, list: named(comparison.incomplete) }));
+    if (gate === 'compare_incomplete') throw new RuntimeError(gate, cliText('compareIncomplete', { n: comparison.incomplete.length, list: named(comparison.incomplete) }));
   }
   return 0;
 }
