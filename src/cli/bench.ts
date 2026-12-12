@@ -185,11 +185,18 @@ async function writeAtomic(path: string, text: string | Uint8Array): Promise<voi
 }
 
 // A receipt describes the saved evidence, including partial runs. It is never a pass verdict.
-function writeBenchReceipt(report: BenchReport, out: string, directory: string, verification: Verified): void {
+function writeBenchReceipt(report: BenchReport, out: string, directory: string, verification: Verified, options: BenchArguments): void {
+  const view = toView(report), progress = taskProgress(report);
+  const prefix = options.library ? LIBRARIES[options.library].prefix : '';
+  const qualify = (id: string) => prefix + id;
   process.stdout.write(safeJson({
-    schema: report.schema, verdictLevel: toView(report).verdictLevel, mirror: report.environment.mirror,
+    schema: report.schema, verdictLevel: view.verdictLevel, mirror: report.environment.mirror,
     report: displayPath(out), runsDirectory: displayPath(directory), verification,
     summary: report.summary, interrupted: report.interrupted ?? null,
+    resume: {
+      source: options.library ? 'library' : options.pack ? 'pack' : 'world', adapterId: view.environment.app.adapterId,
+      remaining: progress.remaining.map(qualify), partiallyJudged: progress.partiallyJudged.map(qualify),
+    },
     agentFailures: report.runs.filter(run => run.status === 'agent_failed').length,
   }) + '\n');
 }
@@ -246,16 +253,20 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   if (options.junit) await writeAtomic(options.junit, renderJunit(view, getCliLanguage(), 'consistency-checked', details));
   const stopped = report.interrupted && 'stopped' in report.interrupted ? report.interrupted.stopped : undefined;
   if (options.json) {
-    writeBenchReceipt(report, out, directory, { level: 'consistency-checked' });
+    writeBenchReceipt(report, out, directory, { level: 'consistency-checked' }, options);
   } else {
     process.stdout.write('\n' + renderTable(view, getCliLanguage(), details));
     // Runs lost to a full browser budget (PADR-0050): the judged set can depend on machine load.
     const budgetRuns = report.runs.filter(run => run.status === 'infra_error' && (run.note ?? '').startsWith('browser_budget_exhausted')).length;
     if (budgetRuns > 0) process.stdout.write(cliText('benchBudgetRuns', { n: budgetRuns }));
-    // Tasks without a judged run for every planned seed and repeat: what a resumed bench takes.
-    const judged = (task: string): boolean => report.settings.seeds.every(seed => Array.from({ length: report.settings.repeats }, (_, index) => index + 1).every(repeat => report.runs.some(run => run.taskId === task && run.seed === seed && run.repeat === repeat && run.status !== 'infra_error')));
-    if (stopped) process.stdout.write(cliText('benchStopped', { run: stopped.run, note: safeText(report.runs.at(-1)!.note ?? 'infra_error'), runs: report.runs.length, planned: report.interrupted!.plannedRuns, tasks: resumeTasks(options, stopped.remaining) }));
-    else if (result.interrupted) process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, resume: resumeHint(options, report.settings.tasks.filter(task => !judged(task))) }));
+    if (result.interrupted) {
+      const progress = taskProgress(report);
+      if (stopped) {
+        const note = safeText(report.runs.at(-1)!.note ?? 'infra_error');
+        if (progress.partiallyJudged.length) process.stdout.write(`\n${stopped.run} — ${note}\n${resumeHint(options, progress)}\n`);
+        else process.stdout.write(cliText('benchStopped', { run: stopped.run, note, runs: report.runs.length, planned: result.planned, tasks: resumeTasks(options, progress.remaining) }));
+      } else process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, resume: resumeHint(options, progress) }));
+    }
     process.stdout.write(cliText('benchWritten', { path: safeText(displayPath(out)), logs: safeText(displayPath(directory)) }));
     if (options.junit) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(options.junit)) }));
   }
@@ -273,13 +284,30 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   }
   return 0;
 }
+/** The validated grid contains at most one run per (task, seed, repeat). Count judgments
+ * once, including failed goals. An interruption on the very last run can leave no
+ * report.interrupted field at all and still be missing a judgment. */
+function taskProgress(report: BenchReport): { remaining: string[]; partiallyJudged: string[] } {
+  const { tasks, seeds, repeats } = report.settings;
+  const planned = seeds.length * repeats;
+  const judged = new Map<string, number>();
+  for (const run of report.runs) {
+    if (run.checker !== null) judged.set(run.taskId, (judged.get(run.taskId) ?? 0) + 1);
+  }
+  const remaining = tasks.filter(task => (judged.get(task) ?? 0) < planned);
+  return { remaining, partiallyJudged: remaining.filter(task => judged.has(task)) };
+}
+
 /** Report IDs belong to one world. Only the CLI needs a prefix to select a non-default library. */
 function resumeTasks(options: BenchArguments, remaining: readonly string[]): string {
   const prefix = options.library === 'drawio' ? LIBRARIES[options.library].prefix : '';
   return remaining.map(id => prefix + id).join(',');
 }
 
-function resumeHint(options: BenchArguments, remaining: readonly string[]): string {
+function resumeHint(options: BenchArguments, { remaining, partiallyJudged }: ReturnType<typeof taskProgress>): string {
+  if (partiallyJudged.length) return cliText('benchPartialResume', {
+    tasks: resumeTasks(options, remaining), partial: resumeTasks(options, partiallyJudged),
+  });
   return remaining.length ? cliText('benchResume', { tasks: resumeTasks(options, remaining) }) : cliText('benchComplete');
 }
 
@@ -302,17 +330,17 @@ async function recoverCommand(options: BenchArguments, agent: AgentSpec, prepare
     recovered = await recoverBench({ agent, tasks: prepared.tasks, world: prepared.world, references: prepared.references, seeds: options.seeds, repeats: options.repeats, timeoutSeconds: options.timeoutSeconds, maxActions: options.maxActions, mirrorRequested: options.mirror, mirror: 'off', keepEnv: options.keepEnv, ...(options.label !== undefined ? { label: options.label } : {}), ...(options.checks !== undefined ? { checks: options.checks } : {}) }, folder, recorded);
     verified = await verifyBenchV3(recovered.report, folder, libraryWorld);
   } catch (error) { if (error instanceof BenchReportError) throw new RuntimeError(error.code, cliText('benchRecoverRefused', { folder: safeText(displayPath(folder)), reason: error.message })); throw error; }
-  const { report, remaining } = recovered;
+  const { report } = recovered;
   // The ledger first: a recovery whose records cannot be appended writes no report and can be repeated.
   const ledgered = guard?.recover && agent.kind !== 'builtin' ? await guard.recover(basename(resolve(folder)), report.runs) : null;
   await writeAtomic(join(folder, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   if (options.json) {
     if (ledgered) process.stderr.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));
-    writeBenchReceipt(report, join(folder, 'report.json'), folder, { level: 're-verified', ...verified });
+    writeBenchReceipt(report, join(folder, 'report.json'), folder, { level: 're-verified', ...verified }, options);
     return 0;
   }
   const judged = report.runs.filter(run => run.status !== 'infra_error').length;
-  process.stdout.write(cliText('benchRecovered', { runs: report.runs.length, judged, unjudged: report.runs.length - judged, path: safeText(displayPath(join(folder, 'report.json'))), resume: resumeHint(options, remaining) }));
+  process.stdout.write(cliText('benchRecovered', { runs: report.runs.length, judged, unjudged: report.runs.length - judged, path: safeText(displayPath(join(folder, 'report.json'))), resume: resumeHint(options, taskProgress(report)) }));
   if (ledgered) process.stdout.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));
   return 0;
 }

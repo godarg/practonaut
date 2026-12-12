@@ -80,6 +80,40 @@ Both paths use the CLI display convention. Expand an initial `~/` to your home d
 scripts. Pass the file to `report --verify`, adding `--runs` with that directory if you used
 `--out` to store the report elsewhere.
 
+### Review unfinished work
+
+Use the `resume` object on a `bench --json` receipt, including after `--recover`, an
+infrastructure stop or an interrupt. For example, suppose a two-seed draw.io bench lost
+its second run of `connect` and never started `decision`. The receipt includes this field.
+
+```json
+{
+  "resume": {
+    "source": "library",
+    "adapterId": "drawio",
+    "remaining": ["drawio/connect", "drawio/decision"],
+    "partiallyJudged": ["drawio/connect"]
+  }
+}
+```
+
+- `remaining` lists tasks in plan order with at least one missing verdict. A failed goal
+  counts as judged. A missing run or an infrastructure error does not. When every planned
+  run has a verdict both arrays are empty. Even with `interrupted: null`, the last run
+  can lack a verdict. If no report was written, there is no receipt.
+- `partiallyJudged` is the subset that already has at least one verdict. **Never send
+  the whole list straight back to an agent.** Inspect the saved report's `settings.seeds`,
+  `settings.repeats` and `runs` by task, seed and repeat. Repeating an entire task can
+  duplicate costs or invalidate a comparison. Check the original run conditions and any
+  ledger or budget restrictions first. These fields describe missing judgments, not
+  permission to run or a command to execute.
+- `source` tells you how to interpret the list. For `library`, each task includes
+  `excalidraw/` or `drawio/`. A bare `connect` would select Excalidraw by default.
+  For `pack` and `world`, keep the original `--pack` and `--packs-dir` or `--world`
+  and any `--oracle` arguments. The IDs are local to that source. `adapterId` identifies
+  the application. Neither the saved report nor the existing `interrupted.stopped.remaining`
+  field gains prefixes. Use the latter only in the context of its original world.
+
 Refused before any run starts, by name: `--oracle` without `--world`; an oracle file that is not
 one, belongs to another world or to a task that is not benched, or two for one task; an oracle the
 checker does not accept (`bench_oracle_invalid`, exit 2); the `oracle` agent on a task without a
@@ -373,21 +407,21 @@ outside it is referenced, so it can be moved, archived or handed over:
 hash, every run with a reference length). A bench stopped with Ctrl+C, SIGTERM or SIGHUP ends the running agent
 with its whole process group (on Windows its process tree), closes the session and writes the runs
 that finished as a partial report (`interrupted.plannedRuns`, exit 130); the run in progress is
-listed as an `infra_error` with the note `interrupted` and not judged, and the output names the tasks
-to bench again (`--tasks …`). That can take a few seconds (an agent that ignores SIGTERM gets a 3-second grace
+listed as an `infra_error` with the note `interrupted` and left unjudged. The output names tasks
+with [unfinished work](#review-unfinished-work). That can take a few seconds (an agent that ignores SIGTERM gets a 3-second grace
 period); a second Ctrl+C stops at once: the running agent's process group is killed and no report
 is written (exit 130). With `--stop-on-infra` the bench stops itself after the first `infra_error`
 run — a usage limit hits every later run too — and writes the partial report with
 `interrupted.stopped` (that run and the remaining tasks; exit 75): wait until the client's limit
-window is over, then bench the remaining tasks (`--tasks …`).
+window is over, then check which seeds and repeats still need a verdict.
 
 A bench killed before it wrote its report (kill -9, power loss, out of memory, a second Ctrl+C)
 leaves its run folders. `bench <the bench's own arguments> --recover <bench folder>` rebuilds the
 partial report from them into that folder (`recovered: true`): in plan order, every run whose folder
 holds the checker's output is listed as judged and re-verified exactly as `report --verify` does (a
 folder whose artifacts or evidence were changed is refused, naming the run), every other run as an
-`infra_error` (`interrupted`, or the limit its client reported), and the output names the tasks to
-bench again. It refuses while the killed bench's agent still runs (`agent.pid` in the run folder:
+`infra_error` (`interrupted`, or the limit its client reported), and the output identifies tasks
+that still lack verdicts. It refuses while the killed bench's agent still runs (`agent.pid` in the run folder:
 end its process group first, on Windows its process tree with `taskkill /T /F /PID <pid>`), a folder that already holds a report, and run folders outside the
 plan of the given arguments. The world and the references enter the folder only then, as with any
 report.

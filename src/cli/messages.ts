@@ -487,6 +487,10 @@ export const CLI_CATALOG = {
     "en": "To resume, bench the remaining tasks: --tasks {tasks}",
     "de": "Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}"
   },
+  "benchPartialResume": {
+    "en": "Tasks still missing verdicts include {tasks}. Some runs of {partial} have already been judged. Check the report for missing seeds and repeats before restarting. Rerunning the whole grid could duplicate paid work.",
+    "de": "Für folgende Aufgaben fehlen noch Urteile – {tasks}. Einige Läufe von {partial} wurden bereits bewertet. Prüfen Sie im Bericht, welche Seeds und Wiederholungen fehlen. Ein vollständiger Neustart könnte erneut Kosten verursachen."
+  },
   "benchComplete": {
     "en": "All planned runs have been judged.",
     "de": "Alle geplanten Läufe wurden bewertet."
