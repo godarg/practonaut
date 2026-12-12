@@ -177,6 +177,7 @@ export function instanceOutcome(runs: ReadonlyArray<{ taskId: string; seed: numb
 
 function isolationText(report: BenchReportView, t: Words): string {
   if (report.agent.isolation === null) return t.isolationUnrecorded;
+  if (report.agent.isolation === 'template-unrestricted' && experimentalParser(report)) return t.isolationUnknown;
   return { 'builtin-baseline': t.isolationBuiltin, 'tool-restricted-preset': t.isolationPreset, 'template-unrestricted': t.isolationTemplate }[report.agent.isolation];
 }
 /** A /1 report named the bundled library without storing a world (no package): id and version only. */
@@ -207,14 +208,14 @@ const toolchainIds = (report: BenchReportView): string[] => report.toolchain.kin
 export const agentIds = (report: Pick<BenchReportView, 'agent'>): string[] => [report.agent.name, ...(report.agent.model === null ? [] : [report.agent.model])];
 
 /** The result half of the header line: fractions and the interval (PADR-0039 B.1). */
-export function headlineResult(report: BenchReportView, language: Language): string[] {
+export function headlineResult(report: BenchReportView, language: Language, html = false): string[] {
   const t = TEXT[language], s = report.summary, instances = instanceOutcome(report.runs);
   const parts = instances.repeated
     ? [fill(language, t.headlineRuns, { fraction: rateText(s.passed, s.runs, language) }), fill(language, t.headlineInstances, { fraction: rateText(instances.passed, instances.instances, language) })]
     : [fill(language, t.headlinePassed, { fraction: rateText(s.passed, s.runs, language) })];
   if (instances.instances) {
     const interval = intervalPercent(instances.passed, instances.instances);
-    parts.push(fill(language, t.interval, { low: interval.low, high: interval.high, instances: fill(language, t.instanceCount, { n: instances.instances }) }));
+    parts.push(fill(language, html ? t.intervalHtml : t.interval, { low: interval.low, high: interval.high, instances: fill(language, t.instanceCount, { n: instances.instances }) }));
   } else parts.push(t.intervalNone);
   return parts;
 }
@@ -222,25 +223,54 @@ export function headlineResult(report: BenchReportView, language: Language): str
  * self-reported model. When the client's own values were not re-derived, the verification says so,
  * once; the isolation and the model keep their words (the card marks them with the open mark). A
  * foreign server's missing sandbox is the page's warning banner and its own terminal line. */
-export function provenance(report: BenchReportView, language: Language, verification: VerificationInput): string[] {
+export function provenance(report: BenchReportView, language: Language, verification: VerificationInput, format: 'text' | 'chips' = 'text'): string[] {
   const t = TEXT[language], v = verificationFacts(verification);
-  const mirror = report.verdictLevel === 'session' ? [report.environment.mirror === 'required' ? appText(t.mirrorOn, report.environment.app.adapterId) : t.mirrorOff] : [];
-  const parts = [levelShort(report.verdictLevel, language), v.level === 're-verified' ? (v.claims ? t.reverifiedClaimsShort : t.reverifiedShort) : t.consistencyShort, ...mirror, isolationText(report, t)];
-  if (report.agent.kind !== 'builtin') parts.push(modelHeadline(report, language));
+  const experimental = experimentalParser(report);
+  const mirror = report.verdictLevel === 'session' ? [report.environment.mirror === 'required' ? appText(t.mirrorOn, report.environment.app.adapterId) : experimental ? t.appUnchecked : t.mirrorOff] : [];
+  const level = levelShort(report.verdictLevel, language);
+  const parts = [experimental && format === 'chips' ? level[0]!.toLocaleUpperCase(language) + level.slice(1) : level, v.level === 're-verified' ? (v.claims ? t.reverifiedClaimsShort : t.reverifiedShort) : experimental ? t.consistencyOnly : t.consistencyShort, ...mirror, isolationText(report, t)];
+  if (experimental) parts.push(t.experimentalParser);
+  if (report.agent.kind !== 'builtin') parts.push(format === 'chips' ? modelStatus(report, t) : modelHeadline(report, language));
   return parts;
 }
 /** The whole header line (terminal): result, interval, verification, mirror, isolation, model. */
 export function headline(report: BenchReportView, language: Language, verification: VerificationInput): string[] {
   return [...headlineResult(report, language), ...provenance(report, language, verification)];
 }
+export function experimentalParser(report: BenchReportView): boolean {
+  return report.runs.some(run => 'client' in run && run.client?.parser?.endsWith('/0'));
+}
 /** The reported model with where it came from (never verified): the preset client's own init event,
  * or an init line in a command template's output. */
 export function modelHeadline(report: Pick<BenchReportView, 'agent'>, language: Language): string {
   const t = TEXT[language], model = report.agent.model;
+  if (model === null && report.agent.requestedModel.value !== null)
+    return fill(language, t.requestedOnly, { status: t.requestedStatus, model: report.agent.requestedModel.value });
   if (model === null) return t.modelNone;
   if (report.agent.modelSource === 'client-attested') return fill(language, t.modelSelfClient, { model });
   if (report.agent.modelSource === 'command-output') return fill(language, t.modelSelfCommand, { model });
   return fill(language, t.modelSelf, { model });
+}
+
+/** In HTML the chip carries only the status. The source precedes the complete, copyable ID. */
+export function modelStatus({ agent }: BenchReportView, t: Words): string {
+  return agent.model !== null ? t.reportedStatus : agent.requestedModel.value !== null ? t.requestedStatus : t.modelNone;
+}
+function modelRow(label: string, value: string | null): string {
+  return value === null ? '' : `<dt>${esc(label)}</dt><dd class="model-value">${dataWords(value, 'code')}</dd>\n`;
+}
+function modelRows({ agent }: BenchReportView, t: Words, includeRequest: boolean): string {
+  const origin = agent.modelSource === 'client-attested' ? t.reportedClient
+    : agent.modelSource === 'command-output' ? t.reportedCommand : t.reportedStatus;
+  return (includeRequest ? modelRow(t.requestedStatus, agent.requestedModel.value) : '') + modelRow(origin, agent.model);
+}
+export function modelDetails(report: BenchReportView, t: Words, surface: 'header' | 'compare'): string {
+  // A report keeps requests in Settings. A comparison has no such section.
+  const rows = modelRows(report, t, surface === 'compare');
+  return rows ? `<dl class="model-details">${rows}</dl>` : '';
+}
+function requestedSetting(report: BenchReportView, t: Words): string {
+  return report.agent.requestedModel.value === null ? '' : modelRows(report, t, true);
 }
 
 /** The command as one line, the home folder shown as `~` (a shared report need not name it). */
@@ -581,6 +611,11 @@ function boardHtml(detail: RunDetail, report: SessionReportView, language: Langu
   return `<div class="boards">${final}${target}</div>${picture && detail.target ? `<p class="note">${esc((app === 'excalidraw' ? t.pairNote : appText(t.pairNoteOther, app)) + (drawn ? ` ${t.judgedRule}` : ''))}</p>` : ''}`;
 }
 
+/** Keep a coordinate or size with its label and trailing punctuation. Wrap the escaped text
+ * instead of inserting no-break spaces so a copied action keeps its ordinary spaces. The longest
+ * world/2 coordinate has six digits. Longer input stays breakable in a narrow cell. */
+const actionHtml = (value: string): string => esc(value).replace(/(?<=\(|, )(?:x|y|width|height): -?\d{1,6}[,)]/gu, '<span class="id">$&</span>');
+
 function trajectoryHtml(detail: RunDetail, language: Language, adapterId: string): string {
   const t = TEXT[language];
   if (!detail.trajectory) {
@@ -595,7 +630,7 @@ function trajectoryHtml(detail: RunDetail, language: Language, adapterId: string
     // The result takes a full stacked row (R4), so its counted phrase stays whole ("(revision 1)", R5).
     const outcome = entry.outcome === 'accepted' ? esc(fill(language, t.accepted, { revision: entry.revision })) : `${statusIcon('fail')}${esc(fill(language, t.rejectedAs, { reason: codeText(entry.code ?? '', t, adapterId) || t.rejectedOther }))}`;
     const met = entry.met === null ? t.none : [fill(language, t.metAfter, { met: entry.met, total }), ...(entry.gained.length ? [conditionList(t.gained, entry.gained)] : []), ...(entry.lost.length ? [conditionList(t.lost, entry.lost)] : [])].join(' · ');
-    return [String(entry.number), ...(byClient ? [entry.client ? dataWords(entry.client) : esc(t.none)] : []), `<code>${esc(entry.text)}</code>`, `<span class="outcome">${outcome}</span>`, esc(met)];
+    return [String(entry.number), ...(byClient ? [entry.client ? dataWords(entry.client) : esc(t.none)] : []), `<code>${actionHtml(entry.text)}</code>`, `<span class="outcome">${outcome}</span>`, esc(met)];
   };
   const head = [{ text: t.trajectoryHead, numeric: true }, ...(byClient ? [{ text: t.trajectoryBy, wide: true }] : []), { text: t.trajectoryAction, wide: true }, { text: t.trajectoryResult, wide: true }, { text: t.trajectoryMet, wide: true }];
   return stackedTable(t.trajectory, null, head, detail.trajectory.map(row));
@@ -628,10 +663,20 @@ function clientHtml(run: ViewRun, language: Language): string {
 /** A run card is open when the run failed or its agent did not complete normally (F15). */
 const opensByDefault = (run: Pick<ViewRun, 'pass' | 'status'>): boolean => !run.pass || run.status !== 'completed';
 
+/** At large text sizes each part gets a line of its own. Split the trusted template
+ * before substitution so task identifiers always remain one data field. */
+function runHeading(run: ViewRun, language: Language, mark: string, count: string): string {
+  const values = { task: run.taskId, seed: run.seed, repeat: run.repeat };
+  const labels = TEXT[language].runTitle.split(' · ').map(part => prose(fill(language, part, values), [run.taskId]));
+  // Whitespace belongs to the words. Keep it when the accessibility tree omits the decorative dot.
+  const parts = (items: string[]) => items.map(item => `<span>${item}</span>`).join(' <span class="run-sep" aria-hidden="true">·</span> ');
+  return `<span class="run-title">${mark}<span class="run-instance">${parts(labels)}</span></span><span class="run-meta">${parts([esc(count), esc(statusWords(run, TEXT[language]))])}</span>`;
+}
+
 function runHtml(run: ViewSessionRun, report: SessionReportView, details: ReportDetails | undefined, language: Language): string {
   const t = TEXT[language], detail = details?.runs.get(run.id);
   const states = runStates(run, detail, details, report, language);
-  const summary = `<span class="run-title">${runResult(run, t)}<span>${prose(fill(language, t.runTitle, { task: run.taskId, seed: run.seed, repeat: run.repeat }), [run.taskId])}</span></span><span class="run-meta">${esc([fill(language, t.actionCount, { n: run.actions }), statusWords(run, t)].join(' · '))}</span>`;
+  const summary = runHeading(run, language, runResult(run, t), fill(language, t.actionCount, { n: run.actions }));
   const parts: string[] = [];
   const heading = run.checker === null ? t.whyNoVerdict : run.pass ? t.whatHappened : t.why;
   if (states.length) parts.push(`<h3>${esc(heading)}</h3><ul class="reasons">${states.map(state => `<li><span class="state">${prose(state.name, errorClassesOf(run))}${state.why ? ':' : ''}</span>${state.why ? ` ${prose(state.why, detail?.clients ?? [])}` : ''}${state.code ? `<code>${esc(state.code)}</code>` : ''}${state.tail ? esc(state.tail) : ''}${state.list?.length ? `<ul class="sublist">${state.list.map(item => `<li>${prose(item)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`);
@@ -677,25 +722,26 @@ export function renderHtml(input: ReportInput, tokensCss: string, language: Lang
   // The command breaks between its words, never inside a flag.
   const command = esc(t.partialCommand).replace(/--[a-z][a-z-]*/gu, flag => `<span class="flag">${flag}</span>`);
   const partial = folderReason ? banner('unknown', t.partialTitle, `<p>${esc(folderReason)} ${esc(t.partialShown)}</p><p>${esc(t.partialFix)} <code>${command}</code></p>`) : '';
-  const facts = [...provenance(report, language, verification), report.createdAt.slice(0, 10)];
+  const facts = [...provenance(report, language, verification, 'chips'), report.createdAt.slice(0, 10)];
   // Failed runs, linked from the top: on a phone the first "why" is otherwise screens away.
   const failed = ordered.filter(run => !run.pass), shownFailed = failed.slice(0, 12);
-  const jump = failed.length ? `<nav class="jump" aria-label="${esc(t.jumpFailed)}"><span class="jump-title">${esc(t.jumpFailed)}:</span> ${shownFailed.map(run => `<a href="#run-${esc(run.id)}">${prose(fill(language, t.runTitle, { task: run.taskId, seed: run.seed, repeat: run.repeat }), [run.taskId])}</a>`).join('<span aria-hidden="true"> · </span>')}${failed.length > shownFailed.length ? ` ${esc(fill(language, t.jumpMore, { n: failed.length - shownFailed.length }))}` : ''}</nav>\n` : '';
+  const jump = failed.length ? `<nav class="jump" aria-label="${esc(t.jumpFailed)}"><span class="jump-title">${esc(t.jumpFailed)}:</span> ${shownFailed.map(run => `<a href="#run-${esc(run.id)}">${prose(fill(language, t.jumpTitle, { task: run.taskId, seed: run.seed, repeat: run.repeat }), [run.taskId])}</a>`).join('<span aria-hidden="true"> · </span>')}${failed.length > shownFailed.length ? ` ${esc(fill(language, t.jumpMore, { n: failed.length - shownFailed.length }))}` : ''}</nav>\n` : '';
   const kind = { builtin: t.kindBuiltin, preset: t.kindPreset, command: t.kindCommand }[report.agent.kind];
   const body = `<header>
 <p class="eyebrow">${esc(t.title)}</p>
 <h1>${esc(report.agent.name)}</h1>
-<p class="headline">${esc(headlineResult(report, language).join(' · '))}</p>
+<p class="headline">${esc(headlineResult(report, language, true).join(' · '))}</p>
 ${chips(t.provenance, facts, agentIds(report))}
+${modelDetails(report, t, 'header')}
 ${report.label !== undefined ? `<p class="meta">${esc(`${t.label}: ${report.label}`)}</p>\n` : ''}${report.interrupted ? `<p class="meta">${esc(fill(language, t.interrupted, { runs: report.runs.length, planned: report.interrupted.plannedRuns }))}</p>\n` : ''}<p class="meta">${esc(sampleLine(report, language))}</p>
-${ended.length ? `<p class="meta">${esc(fill(language, t.endedNote, { n: ended.length, list: endedList.join(', ') }))} <a href="#run-${esc(ended[0]!.id)}">${esc(fill(language, t.endedLink, { n: ended.length }))}</a></p>\n` : ''}${jump}</header>
+${ended.length ? `<p class="meta">${esc(fill(language, t.endedNote, { n: ended.length, list: endedList.join(', ') }))} <a href="#run-${esc(ended[0]!.id)}">${esc(fill(language, t.endedLink, { n: ended.length }))}</a></p>\n` : ''}${jump}${experimentalParser(report) ? `<p class="note">${prose(t.parserNote)}</p>` : ''}</header>
 ${partial}<section aria-labelledby="summary"><h2 id="summary">${esc(t.summary)}</h2><dl class="figures ${cards.length === 5 ? 'n5' : 'n4'}">${cards.join('')}</dl>${totals ? `<p class="note">${esc(totals)}</p>` : ''}</section>
 <section aria-labelledby="by-task"><h2 id="by-task">${esc(t.byTask)}</h2>${stackedTable(t.byTask, 'by-task', [{ text: t.task }, { text: t.runs, numeric: true }, { text: t.passed, numeric: true }, { text: t.actions, numeric: true }, { text: t.reference, numeric: true }, { text: efficiency.label, numeric: true }], taskRows)}</section>
 <section aria-labelledby="runs"><h2 id="runs">${esc(t.runsHeading)}</h2>${stackedTable(t.runsHeading, 'runs', [{ text: t.result }, { text: t.task }, { text: t.seed, numeric: true }, { text: t.repeat, numeric: true }, { text: t.status }, { text: t.actions, numeric: true }, { text: t.rejected, numeric: true }, { text: t.undo, numeric: true }, { text: t.reset, numeric: true }, { text: t.calls, numeric: true }, { text: t.time, numeric: true }, { text: t.errors, wide: true, capped: true }], runRows, true)}</section>
 <section aria-labelledby="details"><h2 id="details">${esc(t.details)}</h2>${ordered.map(run => runHtml(run, report, details, language)).join('')}</section>
 <section aria-labelledby="settings"><h2 id="settings">${esc(t.settings)}</h2><dl class="settings">
 <dt>${esc(t.agent)}</dt><dd>${prose(`${report.agent.name} (${kind})`, [report.agent.name])}</dd>
-<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
+${requestedSetting(report, t)}<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
 <dt>${esc(t.verification)}</dt><dd>${prose(verificationFacts(verification).claims ? t.reverifiedClaims : verificationFacts(verification).level === 're-verified' ? (e.world.package !== null ? t.reverifiedWorld : t.reverified) : t.consistency)}</dd>
 <dt>${esc(t.levelLabel)}</dt><dd>${esc(levelText(report.verdictLevel, language))}</dd>
 <dt>${esc(t.isolation)}</dt><dd>${esc(isolationText(report, t))}</dd>
@@ -789,8 +835,8 @@ function renderArtifactHtml(report: ArtifactReportView, tokensCss: string, langu
     if (run.note) facts.push([t.runNote, run.note]);
     if (run.failure && run.failure !== 'not-recorded') facts.push([t.failureReason, failureText(run.failure)]);
     for (const id of classes) { const explanation = explanationOf(run, id, undefined, details, language); if (explanation && explanation !== firstSentence(explanation)) facts.push([fill(language, t.fullExplanation, { id }), explanation]); }
-    const meta = [fill(language, t.proxyCallCount, { n: run.proxy.calls }), statusWords(run, t)].join(' · ');
-    return `<details class="run" id="run-${esc(run.id)}"${opensByDefault(run) ? ' open' : ''}><summary><span class="run-title">${resultOf(run)}<span>${runTitle(run)}</span></span><span class="run-meta">${esc(meta)}</span></summary><div class="run-body">${reasons}${clientHtml(run, language)}${technical(t, facts)}</div></details>`;
+    const summary = runHeading(run, language, resultOf(run), fill(language, t.proxyCallCount, { n: run.proxy.calls }));
+    return `<details class="run" id="run-${esc(run.id)}"${opensByDefault(run) ? ' open' : ''}><summary>${summary}</summary><div class="run-body">${reasons}${clientHtml(run, language)}${technical(t, facts)}</div></details>`;
   });
   // Runs not passed, linked from the top as on the session page.
   const failed = ordered.filter(run => !run.pass), shownFailed = failed.slice(0, 12);
@@ -800,8 +846,9 @@ function renderArtifactHtml(report: ArtifactReportView, tokensCss: string, langu
   const body = `<header>
 <p class="eyebrow">${esc(t.title)}</p>
 <h1>${esc(report.agent.name)}</h1>
-<p class="headline">${esc(headlineResult(report, language).join(' · '))}</p>
-${chips(t.provenance, [...provenance(report, language, verification), report.createdAt.slice(0, 10)], agentIds(report))}
+<p class="headline">${esc(headlineResult(report, language, true).join(' · '))}</p>
+${chips(t.provenance, [...provenance(report, language, verification, 'chips'), report.createdAt.slice(0, 10)], agentIds(report))}
+${modelDetails(report, t, 'header')}
 ${report.label !== undefined ? `<p class="meta">${esc(`${t.label}: ${report.label}`)}</p>\n` : ''}${report.interrupted ? `<p class="meta">${esc(fill(language, t.interrupted, { runs: report.runs.length, planned: report.interrupted.plannedRuns }))}</p>\n` : ''}<p class="meta">${esc(sampleLine(report, language))}</p>
 ${jump}</header>
 ${banner('warning', t.cardNoSandbox, `<p>${prose(t.noSandbox)}</p>`)}
@@ -811,7 +858,7 @@ ${banner('warning', t.cardNoSandbox, `<p>${prose(t.noSandbox)}</p>`)}
 <section aria-labelledby="details"><h2 id="details">${esc(t.details)}</h2><p class="note">${esc(t.artifactBoardNote)}</p>${runCards.join('')}</section>
 <section aria-labelledby="settings"><h2 id="settings">${esc(t.settings)}</h2><dl class="settings">
 <dt>${esc(t.agent)}</dt><dd>${prose(`${report.agent.name} (${kind})`, [report.agent.name])}</dd>
-<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
+${requestedSetting(report, t)}<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
 <dt>${esc(t.verification)}</dt><dd>${prose(v.claims ? t.reverifiedClaims : v.level === 're-verified' ? t.reverifiedWorld : t.consistency)}</dd>
 <dt>${esc(t.levelLabel)}</dt><dd>${esc(levelText(report.verdictLevel, language))}</dd>
 <dt>${esc(t.isolation)}</dt><dd>${esc(isolationText(report, t))}</dd>

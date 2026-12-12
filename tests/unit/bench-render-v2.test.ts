@@ -51,9 +51,13 @@ test('no rate is shown finer than 1/n, in the terminal or on the page, in Englis
     const value = report(n, passed);
     for (const language of ['en', 'de'] as const) {
       const texts = [renderTable(value, language), renderHtml(value, ':root{}', language).replace(/<style>[\s\S]*<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\u2060/g, '')];
-      for (const text of texts) {
-        // Remove the confidence level and the interval range: they are estimates, not observed rates.
-        const rest = text.replace(/95(-|\u2011| )%(-Intervall| interval) \d+–\d+ %/g, '').replace(/95 %|95[-\u2011]%/g, '');
+      for (const [index, text] of texts.entries()) {
+        // The HTML headline keeps both German hyphens unbreakable. Require the exact label for
+        // each surface before removing the confidence interval from the observed-rate check.
+        const interval = language === 'en' ? /95 % interval \d+–\d+ %/g
+          : index === 0 ? /95\u2011%-Intervall \d+–\d+ %/g : /95\u2011%\u2011Intervall \d+–\d+ %/g;
+        assert.match(text, interval);
+        const rest = text.replace(interval, '').replace(/95 %|95[-\u2011]%/g, '');
         // Every percentage belongs to a fraction k/m and has the resolution m allows (each per-task row has its own m).
         let alone = rest;
         for (const match of rest.matchAll(/(\d+)\/(\d+) \((?:[<>] )?(\d+(?:[.,]\d+)?) %\)/g)) {

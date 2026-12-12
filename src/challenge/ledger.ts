@@ -15,7 +15,7 @@
  */
 import { z } from 'zod';
 import { canonicalJson, sha256Hex } from '../canonical/index.ts';
-import { BILLING_CLASSES, EVIDENCE_SOURCES, FAILURE_CODE, FAILURE_REASONS, IDENTIFIER, MODEL_ID, RunStatus } from '../bench/report.ts';
+import { BILLING_CLASSES, EVIDENCE_SOURCES, FAILURE_CODE, FAILURE_REASONS, IDENTIFIER, RequestedModelId, RunStatus } from '../bench/report.ts';
 import { SHIPPED_PARSERS } from '../bench/parsers.ts';
 
 export const LEDGER_SCHEMA = 'practonaut.release-ledger/1';
@@ -49,7 +49,7 @@ export const StartRecordSchema = z.strictObject({
   /** The billing class the preset was set up for, before the start (PADR-0044 decision 5). */
   requested: z.enum(BILLING_CLASSES),
   /** The model the client was asked for (the preset's model variable), or null. */
-  model: z.string().regex(MODEL_ID).nullable(),
+  model: RequestedModelId.nullable(),
   /** The preset's name (`command` for a command template). */
   agent: identifier,
   bench: z.string().regex(BENCH_ID), run: z.string().regex(RUN_ID),
@@ -162,13 +162,19 @@ export function prefixOf(ledger: Ledger, records: number): Ledger | null {
   return parseLedger(lines.join('\n') + '\n', ledger.header.release);
 }
 
+/** PADR-0046 decision 5: shipping a parser does not grant budget authority. Qualify
+ * each parser version explicitly, including on replay of an existing ledger. */
+export function isExemptionParser(parser: unknown): parser is 'claude-code-stream/1' {
+  return parser === 'claude-code-stream/1' && SHIPPED_PARSERS.has(parser);
+}
+
 /** A run the client refused before any model work, exempt from every budget (PADR-0044 decision 9),
  * decided from the record's structure only: a usage limit or a login or billing error, before model
- * work, read by a parser this Practonaut ships, no host call but the bridge's start-up read, no tokens. */
+ * work, read by an eligible parser, no host call but the bridge's start-up read, no tokens. */
 export function exemptEnd(end: Pick<RunEndRecord, 'status' | 'failure' | 'hostCalls' | 'reads' | 'tokens'>): boolean {
   const failure = end.failure;
   return end.status === 'infra_error' && failure !== null && (failure.reason === 'usage_limit' || failure.reason === 'auth') && failure.beforeModelWork === true
-    && failure.parser !== null && SHIPPED_PARSERS.has(failure.parser) && end.hostCalls === 0 && end.reads <= 1 && (end.tokens === null || end.tokens === 0);
+    && isExemptionParser(failure.parser) && end.hostCalls === 0 && end.reads <= 1 && (end.tokens === null || end.tokens === 0);
 }
 /** A run of a local model: requested `local`, and observed `local` with a client-attested source. */
 export const localEnd = (start: Pick<StartRecord, 'requested'>, end: Pick<RunEndRecord, 'observed'>): boolean =>

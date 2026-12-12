@@ -100,6 +100,8 @@ test('rate verdicts: exact McNemar on the discordant instances at α = 0.05', ()
   assert.match(text, /^Candidate: generic · .* · model only \(no mirror\) · template: tools not restricted by Practonaut · consistency-checked, not re-verified · /m);
   const page = renderCompareHtml({ report: report(instances(times(10, [true]))), verification: 're-verified' }, { report: report(instances(times(10, [true]))), verification: 'consistency-checked' }, close, ':root{}', 'de');
   assert.equal((page.match(/<li class="chip"><span>nur Modell \(keine Spiegelung\)<\/span><\/li><li class="chip"><span>Vorlage: Werkzeuge nicht von <span class="name">Practonaut<\/span> eingeschränkt<\/span><\/li>/g) ?? []).length, 2);
+  assert.equal(page.split('<li class="chip"><span>Modell laut Selbstauskunft</span></li>').length - 1, 2);
+  assert.equal(page.split('<dt>Modell laut Befehlsausgabe</dt><dd class="model-value"><code class="id">model-a</code></dd>').length - 1, 2);
   assert.match(text, /Baseline: 5\/10 instances passed · 95 % interval 23–77 % over the 10 instances on both sides/);
 });
 

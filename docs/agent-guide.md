@@ -213,7 +213,10 @@ as the Player's Check button.
 **Bench.** `practonaut bench` scores an agent on the task library or a world of your own (`--world`): every run in a fresh session,
 the agent through MCP only, the verdict from a separate checker process after the agent stops.
 Built-in `oracle` and `random` baselines need no model; `--agent claude-code` uses the Claude Code
-CLI limited to the Practonaut tools; any other agent runs from a command template with
+CLI limited to the Practonaut tools. [Codex and opencode](benchmarks/README.md#codex-and-opencode)
+have experimental parsers. Use `--agent codex` with your own login, or `--agent codex-oss` or
+`--agent opencode-local` with `--model` and a numeric loopback `--endpoint`. Check where the server
+sends requests and how it bills them before starting. Other agents run from a command template with
 `{mcp_config}`. Options, metrics (pass@1, pass^k), isolation limits and the report format:
 [benchmarks/README.md](benchmarks/README.md). The agent runs as your OS user, so an agent with
 file or shell tools could read the task library on disk; a bench score is not a sealed result.

@@ -127,7 +127,8 @@ test('a single run shows 1/1 with its interval; no percentage below n = 100 and 
   const single = card(report({ outcomes: ['pass'] }));
   // Wilson 1/1: 0.2065 … 1 (by hand): 20–100 %.
   assert.ok(hasText(single, '1/1 passed'), texts(single).join('\n'));
-  assert.ok(hasText(single, '95 % interval 20–100 % over 1 instance (one run each)'));
+  assert.ok(hasText(single, '95 % interval 20–100 % over 1 instance'));
+  assert.equal(hasText(single, 'one run each'), false);
   // 1200 runs as 600 instances of two repeats (seeds stop at 1000): the runs and the instances each
   // show the resolution their own denominator allows.
   for (const [n, passed, repeats] of [[6, 5, 1], [99, 50, 1], [150, 113, 1], [1200, 1001, 2]] as const) {

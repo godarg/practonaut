@@ -8,6 +8,11 @@ import type { Language } from './rates.ts';
 import { appDisplayName } from '../world/apps.ts';
 
 const en = {
+  reportedStatus: 'Self-reported model', reportedClient: 'Model reported by client', reportedCommand: 'Model from command output',
+  experimentalParser: 'Experimental parser', requestedStatus: 'Requested model (unverified)', requestedOnly: '{status} “{model}”',
+  isolationUnknown: 'Tool isolation unverified', appUnchecked: 'No check in the real app', consistencyOnly: 'Consistency checked only',
+  parserNote: 'The experimental parser reads the client log. A separate checker judges the task. The agent ran under the same OS account as Practonaut and may have had access to local files.',
+  intervalHtml: '95\u00a0%\u00a0interval\u00a0{low}–{high}\u00a0% over {instances}', jumpTitle: 'Task “{task}” (seed {seed}, repeat {repeat})',
   title: 'Practonaut bench', agent: 'Agent', model: 'model', modelSelf: 'model {model} (self-reported)', modelSelfClient: 'model {model} (self-reported, client-attested)', modelSelfCommand: 'model {model} (self-reported, from the command output)', modelNone: 'model not reported',
   worldContentHash: 'World content hash (SHA-256)',
   mirrorOn: 'real {app} mirror', mirrorOff: 'model only (no mirror)', provenance: 'How these runs were made',
@@ -34,7 +39,7 @@ const en = {
   noVerdict: 'no verdict', noVerdictCounted: 'no verdict, counted as not passed', whyNoVerdict: 'Why there is no verdict',
   selfReported: 'Not re-checked by report --verify: what the runner counted while the agent worked (rejected, undo, reset, host calls, time) and how the agent ended, what the client said about itself (model, API key source, tokens, turns, cost), and the call log the agent’s own bridge wrote.',
   errors: 'error classes', time: 'time', none: '—', environment: 'Environment', settings: 'Settings',
-  note: 'How runs are judged: after the agent stops, a separate checker process judges the host’s final session (its history replayed independently) and, with the mirror, the real {app} export. The agent’s own output never decides a verdict. A model name is what the client reported about itself and is not verified. Rates are shown as fractions; a percentage appears only from 100 runs. The interval is a 95 % Wilson interval over instances (task × seed).',
+  note: 'How runs are judged: after the agent stops, a separate checker process judges the host’s final session (its history replayed independently) and, with the mirror, the real {app} export. The agent’s own output never decides a verdict. Neither a model request nor the client’s own report proves which model ran. Rates are shown as fractions; a percentage appears only from 100 runs. The interval is a 95 % Wilson interval over instances (task × seed).',
   commandLabel: 'Command', kindBuiltin: 'built-in baseline', kindPreset: 'preset', kindCommand: 'command template',
   tasksSeeds: '{plan}, timeout {timeout} s, at most {actions} act, undo or reset calls per run',
   isolation: 'Isolation', isolationBuiltin: 'built-in baseline: no language model, MCP only', isolationPreset: 'tool-restricted preset', isolationTemplate: 'template: tools not restricted by Practonaut', isolationUnrecorded: 'isolation not recorded (bench/1)',
@@ -160,7 +165,7 @@ const en = {
   toolNames: 'MCP tools',
   toolchainId: 'Toolchain id',
   badgePresetClaim: 'tool restriction not re-derived',
-  noteArtifact: 'How runs are judged: after the agent stops, a separate checker process reads the result the foreign MCP server stored (or the start file when it stored none) and judges its end state only; there is no Practonaut history to replay. A model name is what the client reported about itself and is not verified. Rates are shown as fractions; a percentage appears only from 100 runs. The interval is a 95 % Wilson interval over instances (task × seed).',
+  noteArtifact: 'How runs are judged: after the agent stops, a separate checker process reads the result the foreign MCP server stored (or the start file when it stored none) and judges its end state only; there is no Practonaut history to replay. Neither a model request nor the client’s own report proves which model ran. Rates are shown as fractions; a percentage appears only from 100 runs. The interval is a 95 % Wilson interval over instances (task × seed).',
   stateJudgedFile: 'Judged file',
   proxyCallCount: '{n} forwarded tool {n:call|calls}',
   failureWhy_usage_limit: 'the client reported a usage or rate limit',
@@ -194,6 +199,11 @@ const en = {
 
 type Catalog = { readonly [K in keyof typeof en]: string };
 const de: Catalog = {
+  reportedStatus: 'Modell laut Selbstauskunft', reportedClient: 'Modell laut Client', reportedCommand: 'Modell laut Befehlsausgabe',
+  experimentalParser: 'Experimenteller Parser', requestedStatus: 'Angefordertes Modell (unbestätigt)', requestedOnly: '{status} „{model}“',
+  isolationUnknown: 'Werkzeugisolation unbestätigt', appUnchecked: 'Keine Prüfung in der echten App', consistencyOnly: 'Nur auf Stimmigkeit geprüft',
+  parserNote: 'Der experimentelle Parser liest das Clientprotokoll. Ein eigener Prüfer bewertet die Aufgabe. Der Agent lief unter demselben Benutzerkonto wie Practonaut und hatte möglicherweise Zugriff auf lokale Dateien.',
+  intervalHtml: '95‑%‑Intervall\u00a0{low}–{high}\u00a0% über {instances}', jumpTitle: 'Aufgabe „{task}“ (Seed {seed}, Wiederholung {repeat})',
   title: 'Practonaut-Bench', agent: 'Agent', model: 'Modell', modelSelf: 'Modell {model} (Selbstauskunft)', modelSelfClient: 'Modell {model} (Selbstauskunft des Clients)', modelSelfCommand: 'Modell {model} (Selbstauskunft, aus der Ausgabe des Befehls)', modelNone: 'Modell nicht gemeldet',
   worldContentHash: 'Inhalts-Hash der Welt (SHA-256)',
   mirrorOn: 'echte {app}-Spiegelung', mirrorOff: 'nur Modell (keine Spiegelung)', provenance: 'Wie diese Läufe entstanden',
@@ -220,7 +230,7 @@ const de: Catalog = {
   noVerdict: 'kein Urteil', noVerdictCounted: 'kein Urteil, als nicht bestanden gezählt', whyNoVerdict: 'Warum es kein Urteil gibt',
   selfReported: 'Von report --verify nicht nachgeprüft: was der Runner zählte, während der Agent arbeitete (abgelehnt, Rückg., Neustart, Host-Aufrufe, Zeit), wie der Agent endete, die Selbstauskunft des Clients (Modell, Quelle des API-Schlüssels, Tokens, Runden, Kosten) und das Aufrufprotokoll, das die Bridge des Agenten schrieb.',
   errors: 'Fehlerklassen', time: 'Zeit', none: '—', environment: 'Umgebung', settings: 'Einstellungen',
-  note: 'So wird bewertet: Nach dem Ende des Agenten beurteilt ein getrennter Prüfprozess die letzte Sitzung des Hosts (ihre Historie unabhängig nachgerechnet) und, mit Spiegelung, den echten {app}-Export. Die Ausgabe des Agenten fließt nie in die Bewertung ein. Ein Modellname ist die Selbstauskunft des Clients und nicht geprüft. Raten stehen als Brüche; einen Prozentwert gibt es erst ab 100 Läufen. Das Intervall ist ein 95‑%-Wilson-Intervall über Instanzen (Aufgabe × Seed).',
+  note: 'So wird bewertet: Nach dem Ende des Agenten beurteilt ein getrennter Prüfprozess die letzte Sitzung des Hosts (ihre Historie unabhängig nachgerechnet) und, mit Spiegelung, den echten {app}-Export. Die Ausgabe des Agenten fließt nie in die Bewertung ein. Weder die Modellanforderung noch die Selbstauskunft des Clients belegt, welches Modell lief. Raten stehen als Brüche; einen Prozentwert gibt es erst ab 100 Läufen. Das Intervall ist ein 95‑%-Wilson-Intervall über Instanzen (Aufgabe × Seed).',
   commandLabel: 'Befehl', kindBuiltin: 'eingebaute Vergleichsbasis', kindPreset: 'Voreinstellung', kindCommand: 'Befehlsvorlage',
   tasksSeeds: '{plan}, Zeitlimit {timeout} s, höchstens {actions} Aufrufe von act, undo oder reset je Lauf',
   isolation: 'Isolation', isolationBuiltin: 'eingebaute Vergleichsbasis: kein Sprachmodell, nur MCP', isolationPreset: 'Voreinstellung mit eingeschränkten Werkzeugen', isolationTemplate: 'Vorlage: Werkzeuge nicht von Practonaut eingeschränkt', isolationUnrecorded: 'Isolation nicht erfasst (bench/1)',
@@ -340,7 +350,7 @@ const de: Catalog = {
   toolNames: 'MCP-Werkzeuge',
   toolchainId: 'Kennung der Werkzeugkette',
   badgePresetClaim: 'Werkzeugbeschränkung nicht nachgerechnet',
-  noteArtifact: 'So wird bewertet: Nach dem Ende des Agenten liest ein getrennter Prüfprozess das Ergebnis, das der fremde MCP-Server gespeichert hat (oder die Startdatei, wenn er keines gespeichert hat), und beurteilt nur dessen Endzustand; es gibt keinen Practonaut-Verlauf zum Nachspielen. Ein Modellname ist die Selbstauskunft des Clients und nicht geprüft. Raten stehen als Brüche; einen Prozentwert gibt es erst ab 100 Läufen. Das Intervall ist ein 95‑%-Wilson-Intervall über Instanzen (Aufgabe × Seed).',
+  noteArtifact: 'So wird bewertet: Nach dem Ende des Agenten liest ein getrennter Prüfprozess das Ergebnis, das der fremde MCP-Server gespeichert hat (oder die Startdatei, wenn er keines gespeichert hat), und beurteilt nur dessen Endzustand; es gibt keinen Practonaut-Verlauf zum Nachspielen. Weder die Modellanforderung noch die Selbstauskunft des Clients belegt, welches Modell lief. Raten stehen als Brüche; einen Prozentwert gibt es erst ab 100 Läufen. Das Intervall ist ein 95‑%-Wilson-Intervall über Instanzen (Aufgabe × Seed).',
   stateJudgedFile: 'Bewertete Datei',
   proxyCallCount: '{n} weitergeleitete {n:Werkzeugaufruf|Werkzeugaufrufe}',
   failureWhy_usage_limit: 'der Client meldete ein Nutzungs- oder Ratenlimit',

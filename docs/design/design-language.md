@@ -646,7 +646,12 @@ The pages `report --html` and `compare --html` write: one static file each, toke
 report profile of `design:lint`, which reproduces the kit it needs (chip, banner, filled status marks,
 card radius and shadow, the disclosure chevron, Title 2 sections). The reader's next action: find the
 run that failed and see why. So the headline carries the fraction and the 95 % interval; verification,
-mirror, isolation and the self-reported model follow as chips. Failed runs and runs whose agent did not
+mirror, isolation and the source of model information follow as chips. Keep the chip short.
+Below it, name the source before the full, copyable model identifier. Place a requested model
+and a reported model in separate labelled rows in Settings or on each side of a comparison.
+Keep an identifier together when it fits a line. Allow a longer one to wrap within its card
+without adding hyphens, including in the reasons for a failed run at large text sizes.
+Failed runs and runs whose agent did not
 end normally come first and open (`<details>` with the kit's chevron), passed runs collapsed; each run
 shows its states by name (one item, one colon), the goal conditions with status marks and words, the
 board above an example target, the trajectory and call log; identifiers, codes and hashes fold under
@@ -877,6 +882,20 @@ room for the draw.io label “Detect alert”. The diagrams scroll inside the pa
 screens. Overlapping shapes in the Excalidraw example belong to the faulty input.
 The visual review passed. It did not cover screen readers or browser zoom.
 
+An independent agent reviewed preset reports, comparisons and expanded run details on
+2026-12-12 in English and German, light and dark, at 320, 390, 1280 and 1366 px. Round 1
+on `61b43e5` (100 captures) was conditional with two major findings and no blockers or
+minors. A reason code overflowed at 320 px. A long identifier pushed the source of the
+model name out of view. Round 2 on `04c5c85` (144 captures) passed with no open findings.
+The code now has its own line at high magnification. Reports and comparisons show the
+source first and put the identifier in a separate row that wraps within the card.
+The enlarged run details used 200% root font size. Browser zoom and screen readers remain
+untested in this review.
+
+The integration author compared captures from `15083df` against two sets of originals.
+All 144 preset captures matched `04c5c85` byte for byte. All 48 layout reports matched
+`79eaa5c` byte for byte.
+
 Round R1 of the bench report v3 pages of 0.3.0 (the artifact-judged report, a report whose client
 values were not re-derived, the compare pages across worlds and the refusals of the regression gate
 and of runs judged in different ways) was reviewed on 2026-10-19 by an independent agent started from
@@ -979,3 +998,25 @@ blockers, majors or minors. The stop action fits and the recording bar leaves th
 and canvas clear. At 320 px the status remains in the line below. Chromium measured no shift
 and kept focus on the stop button. The screenshots follow a click and do not show keyboard
 focus styling or motion.
+
+### Failed run details at large text sizes
+
+On 2026-12-12 an independent Codex reviewer compared the 320 px German view on `aff842e`
+with 32 Chromium views on `319bd02`. Both languages and themes covered 320, 390, 1280 and
+1366 px at 100% and 200% root text size. The earlier view broke “bestanden” into three parts
+and left a separator on its own line. Narrow cards now give each detail a line and leave room
+for the disclosure arrow. All 32 views passed with no findings. The two examples share a task,
+seed and repeat, with zero actions in the earlier run and one in the later run. The review
+covered the visible section after scrolling. Browser zoom and screen reader checks remain open.
+
+### Failed run details in wide fonts
+
+On 2026-12-12 the Ubuntu job for #111 broke “bestanden” and “Wiederholung” inside the word at
+320 px and 200% text, and wrapped the code “unchanged-start” at its hyphen. Ubuntu sets the
+report in a wider system font than macOS. In a card narrower than 10 rem the result, task, seed
+and repeat now step down to Footnote with the small status icon; the details and the code in a
+reason use regular weight from 20 rem down. The end-to-end checks repeat the disclosure in a wide
+font (Verdana, else DejaVu Sans). The author rendered 64 Chromium views before and after (both
+languages and themes, system and wide font, 320 and 390 px at 200% text, 390 and 1280 px at
+100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. The
+independent review is still open.

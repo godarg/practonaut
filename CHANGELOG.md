@@ -42,6 +42,10 @@ All notable changes are recorded here. The format follows
   the distribution of its topology parts, lanes, stated clauses per lane and their combinations. The
   0.2.0 round declaration keeps its five families.
   `tasks from-scenes`' state-based core takes extra goal clauses and near-miss candidates.
+- Try `codex`, `codex-oss` and `opencode-local` with the [preset guide](docs/benchmarks/README.md).
+  The reports distinguish the model requested from what the client reported. Local routing alone
+  proves neither tool isolation nor billing. These presets are experimental and cannot enter
+  the release challenge.
 
 - `tasks init first-flow` creates a checked local task pack from two bundled drawings.
   Run its reference with `bench --pack first-flow --agent oracle --mirror off`.
@@ -141,6 +145,14 @@ All notable changes are recorded here. The format follows
   board workspace only.
 
 ### Fixed
+
+- On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
+  and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
+  when the client's environment names only the client's folder on `PATH`. Before, a preset whose
+  environment spelled `COMSPEC` refused with `bench_client_unavailable` at the client probe.
+- In a narrow run card at large text sizes, the result, task, seed and repeat and a short error
+  code no longer break inside a word in a wide system font (Verdana, DejaVu Sans): the result and
+  the run's details step down to Footnote, the details and the code in regular weight.
 
 - Starting a guided recording keeps the instructions in place while the host responds and
   when you retry after an error. The review step waits for the current recording to stop.

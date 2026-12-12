@@ -327,11 +327,11 @@ are accepted whenever they are ready.
   stored `/2` report read as `/3` through the view keeps every shared field deep-equal; `compare`
   names the reason when it refuses a mixed pair ([PADR-0044](adr/0044-bench-report-v3.md)).
 - **P4. More presets** (L, moved from 0.4.0): Codex CLI and local open-weight models (through
-  `codex --oss` or opencode, loopback endpoint only, a run whose client does not name the loopback
-  endpoint counts as a subscription run and is refused); Gemini moves to 0.4.0, because Gemini CLI
-  no longer serves personal Google accounts (since 2026-06-18); each with the provider keys and credential files it withholds, a parser for its own output
-  (model, client version, usage limits as infrastructure errors) and an isolation level that follows
-  from evidence in its own stream, not from the kind of agent; a PADR refines PADR-0034.
+  a custom Responses provider in Codex or through OpenCode, loopback only). Under
+  [PADR-0046](adr/0046-vendor-neutral-presets.md), local billing remains unknown and each start
+  counts against the cap. A client that contradicts its provider settings stops the bench.
+  The presets use explicit credential rules and experimental parsers. Isolation must follow
+  from the run's evidence. Gemini remains a 0.4.0 candidate.
   *Acceptance:* each preset whose vendor's terms allow automated subscription runs has a run in the
   example reports with its isolation level; the others are listed with the reason; a preset whose
   tools are not structurally limited is reported "template: not restricted" and refused by the gate.

@@ -532,3 +532,14 @@ test('the 0.2.0 rounds stay readable: every committed /1 declaration and ledger 
   assert.throws(() => validateLedgerV1({ ...ledger, family: 'layout' }), (error: unknown) => (error as { code?: string }).code === 'declaration_invalid' && /the ledger does not match practonaut\.challenge-ledger\/1: family/.test((error as Error).message));
 });
 void parseLedger; void admissionOf;
+
+test('budget exemption parser: matching assertions alone cannot qualify experimental parsers', () => {
+  const run = presetRun(round.tasks[0]!, null, OPUS);
+  for (const reason of ['usage_limit', 'auth'] as const) {
+    for (const parser of ['claude-code-stream/1', 'codex-exec-json/0', 'opencode-run-json/0', 'future/1']) {
+      const failure = { reason, parser, code: 'rejected', beforeModelWork: true };
+      const source = { rederived: new Set([run.id]), failures: new Map([[run.id, failure]]) };
+      assert.equal(exemptRun({ ...run, failure }, source), parser === 'claude-code-stream/1', reason + ' ' + parser);
+    }
+  }
+});

@@ -41,6 +41,7 @@
  * that those artifacts came from the agent named in the report. Whoever can write the run directory
  * can replace them; there is no signature.
  */
+import { presetSettings } from './presets/registry.ts';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { canonicalJson, sha256Hex } from '../canonical/index.ts';
@@ -456,7 +457,7 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
     // else of the requested one), and the client program the preset starts (decision 5); a preset this
     // Practonaut does not know has no mapping here.
     const source = report.agent.kind === 'preset' ? 'client-attested' as const : 'command-output' as const;
-    if (version && !isDeepStrictEqual(report.agent.clientVersion, version.value === null ? { value: null, source: 'none' } : { value: version.value, source })) agentField('agent.clientVersion');
+    if (version && !(presetSettings(spec).length && report.agent.clientVersion.source === 'preset-requested') && !isDeepStrictEqual(report.agent.clientVersion, version.value === null ? { value: null, source: 'none' } : { value: version.value, source })) agentField('agent.clientVersion');
     // (When every run was read, as before: this Practonaut's mapping, also for a preset it does not know.)
     const knownPreset = !notShipped.size || report.agent.kind !== 'preset' || Object.hasOwn(PRESET_INFO, report.agent.name);
     if (model && knownPreset &&!isDeepStrictEqual(report.agent.vendor, vendorOf(spec, model.value, report.agent.requestedModel))) agentField('agent.vendor');
@@ -465,7 +466,7 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
     // whose every run was read here.
     if (!notShipped.size && report.environment.practonaut === PACKAGE_VERSION) {
       if (!isDeepStrictEqual(report.agent.billing, requestedBilling(spec, report.agent.keptEnv))) agentField('agent.billing');
-      if (report.agent.settings.length) agentField('agent.settings');
+      if (!isDeepStrictEqual(report.agent.settings, presetSettings(spec))) agentField('agent.settings');
     }
   }
   // A preset's name and command, against this Practonaut's own presets when the report is its own version.
@@ -474,7 +475,9 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
     if (report.environment.practonaut !== PACKAGE_VERSION) preset = 'not-checked';
     else {
       const shipped = Object.hasOwn(AGENT_PRESETS, report.agent.name) ? AGENT_PRESETS[report.agent.name]! : null;
-      if (shipped === null || !isDeepStrictEqual(displayCommand(shipped), report.agent.command)) throw new BenchReportError(cliText('verifyPreset', { name: safeText(report.agent.name) }));
+      const command = [...report.agent.command];
+      if (shipped && presetSettings(spec).length && command[0]?.split(/[\\/]/).at(-1)?.replace(/\.(?:exe|cmd|bat)$/i, '') === shipped[0]) command[0] = shipped[0]!;
+      if (shipped === null || !isDeepStrictEqual(displayCommand(shipped), command)) throw new BenchReportError(cliText('verifyPreset', { name: safeText(report.agent.name) }));
       preset = 'checked';
     }
   }

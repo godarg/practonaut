@@ -17,7 +17,8 @@ const KEYS = { ANTHROPIC_API_KEY: 'pn-test-anthropic-value', OPENAI_API_KEY: 'pn
  * the test's own fake keys, to PN_ENV_DUMP, then exits without touching the session. */
 async function fakeClaude(dir: string): Promise<void> {
   const script = join(dir, 'fake-claude.mjs');
-  await writeFile(script, `import { writeFileSync } from 'node:fs';
+  await writeFile(script, `if (process.argv[2] === '--version') { console.log('2.1.302 (Claude Code)'); process.exit(0); }
+import { writeFileSync } from 'node:fs';
 const names = Object.keys(process.env);
 const values = Object.fromEntries(${JSON.stringify(Object.keys(KEYS))}.filter(name => name in process.env).map(name => [name, process.env[name]]));
 writeFileSync(process.env.PN_ENV_DUMP, JSON.stringify({ names, values, mcpConfig: process.argv.includes('--mcp-config') }));

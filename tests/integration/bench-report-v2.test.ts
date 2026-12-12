@@ -100,9 +100,9 @@ test('every run state is shown by name with its reason', { timeout: 120_000 }, a
   assert.ok(connect.includes('Codes of refused actions precondition_failed ×1'), 'the code is still there for whoever looks for it');
   // Model-only and consistency-checked: the result and interval in the headline, the provenance as chips.
   const header = plain(failing.slice(0, failing.indexOf('</header>')));
-  assert.match(header, /0\/6 passed · 95 % interval 0–40 % over 6 instances session verdict consistency-checked, not re-verified model only \(no mirror\) template: tools not restricted by Practonaut model pn-script-model \(self-reported, from the command output\) \d{4}-\d{2}-\d{2}/);
-  // Counted in the text a reader sees (the model id is data inside its chip): once, in the header.
-  assert.equal((plain(failing).match(/pn-script-model \(self-reported/g) ?? []).length, 1, 'the model is named once');
+  assert.match(header, /0\/6 passed · 95 % interval 0–40 % over 6 instances session verdict consistency-checked, not re-verified model only \(no mirror\) template: tools not restricted by Practonaut Self-reported model \d{4}-\d{2}-\d{2} Model from command output pn-script-model/);
+  // Counted in the text a reader sees (the model id follows its source): once, in the header.
+  assert.equal((plain(failing).match(/Model from command output pn-script-model/g) ?? []).length, 1, 'the model is named once');
   assert.ok(runText(failing, 'restyle-flow-s1-r1').includes('Schematic of the judged state, not the real Excalidraw. The bench ran model only (no mirror).'), 'model-only picture');
   assert.ok(plain(failing).includes('consistency-checked, not re-verified: the verdicts in the file add up, but the runs were not re-judged (practonaut report --verify)'));
   assert.match(plain(await reportPage(fixtures.solved, 'en', 're-verified')), /2\/2 passed · 95 % interval 34–100 % over 2 instances session verdict re-verified from the artifacts model only/);
@@ -130,7 +130,10 @@ test('every run state is shown by name with its reason', { timeout: 120_000 }, a
   for (const name of ['Rechnungseingangsprüfung', 'Zahlungsfreigabeverfahrensdokumentation', 'Kreditorenstammdatenänderungsantragsprüfung']) assert.ok(germanRun.includes(name), name);
   assert.ok(germanRun.includes('Kein Beispielziel Diese Aufgabe hat keine geprüfte Referenz.'), 'no example target');
   assert.equal(/class="no-picture"|stroke-dasharray|dashed/.test(german.slice(german.indexOf('<body>'))), false, 'no dashed box for a missing target');
-  assert.match(plain(german), /0\/1 bestanden · 95\u2011%-Intervall 0–80 % über 1 Instanz Sitzungsurteil auf Stimmigkeit geprüft, nicht nachgerechnet nur Modell \(keine Spiegelung\)/);
+  // The HTML headline keeps both hyphens unbreakable. The terminal keeps its ordinary second hyphen.
+  const germanHeader = german.slice(german.indexOf('<header>'), german.indexOf('</header>'));
+  assert.match(plain(germanHeader), /0\/1 bestanden · 95\u2011%\u2011Intervall 0–80 % über 1 Instanz Sitzungsurteil auf Stimmigkeit geprüft, nicht nachgerechnet nur Modell \(keine Spiegelung\)/);
+  assert.match(await reportText(fixtures.german, 'de'), /^0\/1 bestanden · 95\u2011%-Intervall 0–80 % über 1 Instanz · Sitzungsurteil · auf Stimmigkeit geprüft, nicht nachgerechnet · nur Modell \(keine Spiegelung\)/m);
   // Without its bench folder: one banner says what is missing, what still shows and how to fix it;
   // every card says in a line what it cannot show, and error classes keep their explanation (the
   // report's world is the bundled library).

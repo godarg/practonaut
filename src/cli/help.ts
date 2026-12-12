@@ -220,7 +220,8 @@ erlaubt n Prüfungen je Versuch wie bei play; ein aufgebrauchtes Limit wird mit 
 Werkzeuge: observe, list_actions, act, undo, reset, explain_result, check_result; Ressource practonaut://task; Prompt practise.`,
   },
   bench: {
-    en: `Usage: practonaut bench --agent <oracle|random|claude-code|"command … {mcp_config} …">
+    en: `Usage: practonaut bench --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|"command … {mcp_config} …">
+                        [--model <id>] [--endpoint <url>]
                         [--pack <name> [--packs-dir <dir>]]
                         [--world <dir|.pnworld>] [--tasks all|<id,id,…>] [--oracle <file,…>]
                         [--seeds <n> | --seed-list <seed,seed,…>] [--repeats <k>] [--timeout <seconds>]
@@ -247,6 +248,11 @@ After the last agent exits, the bench saves the world and references so report -
 lower its check limit, and --max-actions stays the outer cap on act, undo and reset calls.
 The claude-code preset gets no provider keys, tokens or billing switches (*_API_KEY, *_AUTH_TOKEN,
 CLAUDE_CODE_USE_*, …) from your environment, so Claude Code uses the login it has; --keep-env passes named ones on.
+codex uses a separate ChatGPT login. Set --model to request a specific model. Credits may be charged.
+codex-oss (Responses) and opencode-local (Chat Completions) require --model and --endpoint, for example
+--model demo --endpoint http://127.0.0.1:8080/v1. Use a numeric loopback address and omit --keep-env.
+Both stop on the first infrastructure error. Check where your server forwards requests before starting.
+All three use experimental parsers. Model identity, charges and tool restrictions remain unverified.
 --junit also writes the runs as JUnit XML for CI test views: one test case per run, a run that did not pass
 as a failure naming its unmet conditions and error classes, a run without a verdict as an error.
 --fail-on-agent-error exits 2 (agent_failed) after writing everything when a run's agent failed or could not
@@ -258,7 +264,8 @@ partial report naming the remaining tasks and exits 75: wait until the limit win
 power loss, a second Ctrl+C) from its run folders, verified like report --verify, and names the tasks to resume.
 Ctrl+C stops after the running agent and writes a partial report; a second Ctrl+C stops at once.
 Writes practonaut.bench/3 at session level (schemas/bench.v3.json); see docs/benchmarks/README.md.`,
-    de: `Verwendung: practonaut bench --agent <oracle|random|claude-code|"Befehl … {mcp_config} …">
+    de: `Verwendung: practonaut bench --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|"Befehl … {mcp_config} …">
+                        [--model <ID>] [--endpoint <URL>]
                         [--pack <Name> [--packs-dir <Ordner>]]
                         [--world <Ordner|.pnworld>] [--tasks all|<id,id,…>] [--oracle <Datei,…>]
                         [--seeds <n> | --seed-list <Seed,Seed,…>] [--repeats <k>] [--timeout <Sekunden>]
@@ -286,6 +293,11 @@ Nach dem letzten Lauf speichert Practonaut Welt und Referenzen für report --ver
 Die Voreinstellung claude-code bekommt keine Anbieterschlüssel, -token oder Abrechnungsschalter
 (*_API_KEY, *_AUTH_TOKEN, CLAUDE_CODE_USE_*, …) aus Ihrer Umgebung; Claude Code nutzt so seine eigene Anmeldung.
 --keep-env gibt genannte weiter.
+codex nutzt eine separate ChatGPT-Anmeldung. Mit --model wählen Sie ein Modell. Es können Kosten entstehen.
+codex-oss (Responses) und opencode-local (Chat Completions) brauchen --model und --endpoint, etwa
+--model demo --endpoint http://127.0.0.1:8080/v1. Geben Sie eine numerische Loopback-Adresse an und lassen
+Sie --keep-env weg. Beide stoppen beim ersten Infrastrukturfehler. Prüfen Sie vorab, wohin Ihr Server Anfragen leitet.
+Die drei experimentellen Parser können Modell, Kosten und Werkzeugbeschränkungen nicht bestätigen.
 --junit schreibt die Läufe zusätzlich als JUnit-XML für Testansichten in CI: ein Testfall je Lauf, ein nicht
 bestandener Lauf als failure mit den nicht erfüllten Bedingungen und Fehlerklassen, ein Lauf ohne Urteil als error.
 --fail-on-agent-error endet nach dem Schreiben mit Exit 2 (agent_failed), wenn der Agent eines Laufs scheiterte
