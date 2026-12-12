@@ -457,7 +457,7 @@ outside it is referenced, so it can be moved, archived or handed over:
 
 | Entry | Written | Content |
 |---|---|---|
-| `<task>-s<seed>-r<repeat>/` | per run | `agent/` (the agent's home), `agent.stdout`/`agent.stderr`, `agent.pid` (the agent's process id, for `--recover`; removed once the bench has seen the agent's process group end; on Windows once the agent's own process has exited, as Windows reuses process ids), the judged artifacts `session.json`, `native.excalidraw` (with the mirror), `checker.json`, and the run evidence `calls.bridge.jsonl`, `calls.jsonl`, `mutations.jsonl`, `trace.json`, `board.svg` (§3) |
+| `<task>-s<seed>-r<repeat>/` | per run | `agent/` (the agent's home), `agent.stdout`/`agent.stderr`, `agent.pid` (for `--recover`: the agent's process id and when the bench started it, as JSON; removed once the bench has seen the agent's process group end, on Windows once it has seen the agent's own process exit, and on a forced stop once that stop has proven the agent's end), the judged artifacts `session.json`, `native.excalidraw` (with the mirror), `checker.json`, and the run evidence `calls.bridge.jsonl`, `calls.jsonl`, `mutations.jsonl`, `trace.json`, `board.svg` (§3) |
 | `world.pnworld` | after the last agent has ended; the runs' hosts loaded the world from the same bytes, hashed before the first run | the public world |
 | `references.json` | after the last agent has ended | `practonaut.bench-references/1`: task, source, world and action sequence of each referenced task |
 | `report.json` | at the end (unless `--out` names another place) | the report |
@@ -469,8 +469,10 @@ with its whole process group (on Windows its process tree), closes the session a
 that finished as a partial report (`interrupted.plannedRuns`, exit 130); the run in progress is
 listed as an `infra_error` with the note `interrupted` and left unjudged. The output names tasks
 with [unfinished work](#review-unfinished-work). That can take a few seconds (an agent that ignores SIGTERM gets a 3-second grace
-period); a second Ctrl+C stops at once: the running agent's process group is killed and no report
-is written (exit 130). With `--stop-on-infra` the bench stops itself after the first `infra_error`
+period); a second Ctrl+C does not wait for that: the running agent's process group (on Windows its
+process tree) is killed, the bench waits up to 5 s for that end to be proven (and then removes the
+run's `agent.pid`, or says that the end is not proven) and exits without a report (exit 130); a third
+interrupt exits at once. With `--stop-on-infra` the bench stops itself after the first `infra_error`
 run — a usage limit hits every later run too — and writes the partial report with
 `interrupted.stopped` (that run and the remaining tasks; exit 75): wait until the client's limit
 window is over, then check which seeds and repeats still need a verdict.
@@ -484,7 +486,24 @@ folder whose artifacts or evidence were changed is refused, naming the run), eve
 that still lack verdicts. It refuses while the killed bench's agent still runs (`agent.pid` in the run folder:
 end its process group first with `kill -9 -<pid>`, on Windows its process tree with `taskkill /F /T /PID <pid>`;
 the refusal names the command for its platform), a folder that already holds a report, and run folders outside the
-plan of the given arguments. The world and the references enter the folder only then, as with any
+plan of the given arguments. On Windows a process id is given to the next process once its holder has
+ended, so recovery checks the agent's identity: a process with the recorded id is the agent only if
+Windows created it when the bench started the agent (within a second of the recorded start; the
+creation time is read once through Windows PowerShell from the system root). A process created at
+another time is not the agent, and the run is recovered. When the creation time cannot be read, or
+`agent.pid` holds a bare process id from an earlier Practonaut, recovery refuses without naming a
+command that ends the process: check in Task Manager whether that process is the agent, end it if it
+is, delete `agent.pid` from the run folder if it is another program, and recover again.
+
+What the bench cannot end on Windows: the agent runs in libuv's job object, which ends it with the
+bench, but a process the agent starts may break away from that job (libuv allows it silently), for
+example the real client behind a `.cmd` shim or its MCP servers. Once the agent's own process has
+exited, such a process has no living parent; `taskkill /T` does not find it, and the bench does not
+signal the exited agent's process id, which Windows may already have given to another program.
+Neither the run nor `--recover` proves that such a process has ended; check Task Manager after a
+bench whose agent starts helpers. On POSIX the agent's whole process group is ended and its end
+probed; a group whose end is not proven within 5 s is said in the progress line, keeps `agent.pid`,
+and the bench still writes its report. The world and the references enter the folder only then, as with any
 report.
 
 For `codex`, `codex-oss` and `opencode-local`, keep the private `preset-exit` file in

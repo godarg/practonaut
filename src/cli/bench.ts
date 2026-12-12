@@ -231,8 +231,9 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   // Ctrl+C, SIGTERM and SIGHUP stop the bench in order: the running agent (its whole process group or
   // tree) is ended, its session host closes and removes its token file, and the runs that finished
   // are written as a partial report. The default handler would kill only this process. A second
-  // signal does not wait for that: it ends the running agent's group (tree) and exits without a report
-  // once that end is proven or its bound has passed (an unproven end is said); a third exits at once.
+  // signal does not wait for that: it ends the running agent's group (tree), removes its agent.pid once
+  // that end is proven, and exits without a report once the end is proven or its bound (5 s) has passed
+  // (an unproven end is said); a third exits at once.
   const stop = new AbortController();
   let forced = false;
   const onSignal = (): void => {

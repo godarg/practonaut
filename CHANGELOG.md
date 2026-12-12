@@ -147,13 +147,24 @@ All notable changes are recorded here. The format follows
 ### Fixed
 
 - `bench --recover` no longer refuses a bench whose agent had ended because Windows had given the
-  agent's recorded process id to another process ("its agent (process N) still runs"). The bench now
-  removes `agent.pid` from a run folder once it has seen the agent's process group end (on Windows
-  once the agent's own process has exited); it waits for the end of the group or tree within 5 s and
-  says so when it is not proven. On Windows
-  it runs `taskkill` from the system root instead of looking it up on `PATH`, and waits for it, also
-  on a forced stop (a `taskkill` left running would die with the bench). The refusal names
-  `taskkill /F /T /PID <pid>` on Windows instead of `kill -9 -<pid>`.
+  agent's recorded process id to another process ("its agent (process N) still runs"), and no longer
+  tells the user to `taskkill` a process it has not identified. `agent.pid` now records the agent's
+  process id with the time the bench started it (JSON; a bare id from an earlier Practonaut stays
+  readable). On Windows recovery reads the creation time of the process with that id once (Windows
+  PowerShell from the system root, bounded): created within a second of the recorded start, it is the
+  agent and the refusal names `taskkill /F /T /PID <pid>`; created at another time, it is another
+  program and the run is recovered; not readable (or a bare id), recovery refuses without a command
+  and says what to check. POSIX keeps checking the agent's process group.
+- The bench removes `agent.pid` once it has seen the agent's process group end (POSIX: the group is
+  killed and probed within 5 s; an unproven end is said and the file stays). On Windows it removes it
+  once the agent's own process has exited, and no longer runs `taskkill` on that exited process id,
+  which Windows may already have given to another program; a process the agent started that broke
+  away from libuv's job object is not reached (documented in the bench guide). `taskkill` runs from the
+  system root instead of being looked up on `PATH`, and is awaited.
+- A second Ctrl+C no longer exits before the agent's end: it kills the agent's group (tree), waits up
+  to 5 s for that end to be proven, removes `agent.pid` when it is, says when it is not, and exits
+  without a report; a third interrupt exits at once. Before, it exited at once and could leave
+  `agent.pid` behind.
 - On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
   and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
   when the client's environment names only the client's folder on `PATH`. Before, a preset whose

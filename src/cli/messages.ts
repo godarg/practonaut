@@ -558,16 +558,16 @@ export const CLI_CATALOG = {
     "de": "report braucht einen Bench-Bericht: {cli} report <bench.json> [--verify [--runs <Ordner>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]"
   },
   "benchInterrupting": {
-    "en": "\npractonaut bench: stopping — ending the agent, closing its session, writing a partial report … (press Ctrl+C again to stop at once)\n",
-    "de": "\npractonaut bench: wird beendet — Agent wird gestoppt, Sitzung geschlossen, Teilbericht geschrieben … (erneut Strg+C beendet sofort)\n"
+    "en": "\npractonaut bench: stopping — ending the agent, closing its session, writing a partial report … (press Ctrl+C again to stop without a report)\n",
+    "de": "\npractonaut bench: wird beendet — Agent wird gestoppt, Sitzung geschlossen, Teilbericht geschrieben … (erneut Strg+C beendet ohne Bericht)\n"
   },
   "benchForcedStop": {
-    "en": "practonaut bench: stopped at once (second interrupt); the agent was killed and no report was written. The run directory may hold an unfinished run.\n",
-    "de": "practonaut bench: sofort beendet (zweiter Abbruch); der Agent wurde beendet, kein Bericht geschrieben. Das Laufverzeichnis kann einen unfertigen Lauf enthalten.\n"
+    "en": "practonaut bench: stopped (second interrupt; a third stops at once); the agent was killed and no report was written. The run directory may hold an unfinished run.\n",
+    "de": "practonaut bench: beendet (zweiter Abbruch; ein dritter beendet sofort); der Agent wurde beendet, kein Bericht geschrieben. Das Laufverzeichnis kann einen unfertigen Lauf enthalten.\n"
   },
   "benchForcedStopUnproven": {
-    "en": "practonaut bench: the end of the agent's process group (on Windows its process tree) is not proven; bench --recover checks it (agent.pid in its run folder).\n",
-    "de": "practonaut bench: das Ende der Prozessgruppe des Agenten (unter Windows seines Prozessbaums) ist nicht belegt; bench --recover prüft es (agent.pid im Laufordner).\n"
+    "en": "practonaut bench: the end of the agent's process group (on Windows its process tree) is not proven within 5 s; agent.pid stays in its run folder, and bench --recover refuses while the agent still runs (on Windows it checks the agent's own process, not what that process started).\n",
+    "de": "practonaut bench: das Ende der Prozessgruppe des Agenten (unter Windows seines Prozessbaums) ist binnen 5 s nicht belegt; agent.pid bleibt im Laufordner, und bench --recover verweigert, solange der Agent läuft (unter Windows prüft es den Prozess des Agenten selbst, nicht was dieser gestartet hat).\n"
   },
   "benchResume": {
     "en": "To resume, bench the remaining tasks: --tasks {tasks}",
