@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {once} from 'node:events';
+import {EventEmitter,once} from 'node:events';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve,join,basename,extname} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -33,9 +33,9 @@ const FONTS=[
 ] as const;
 const FAMILY3={objects:{F:{id:'F',type:'frame' as const,deleted:false,name:'Owned readiness control'},S:{id:'S',type:'step' as const,deleted:false,frameId:'F',label:'Owned Cascadia control Ä',x:300,y:300,width:240,height:100,fontFamily:3}}};
 const textElement=(id:string,text=TEXT,family=5)=>({id,type:'text',x:350,y:400,width:280,height:25,isDeleted:false,angle:0,strokeColor:'#1e1e1e',backgroundColor:'transparent',fillStyle:'solid',strokeWidth:2,strokeStyle:'solid',roughness:0,opacity:100,groupIds:[],frameId:null,roundness:null,seed:17,version:1,versionNonce:19,boundElements:[],updated:1,link:null,locked:false,containerId:null,originalText:text,text,fontSize:20,fontFamily:family,textAlign:'left',verticalAlign:'top',lineHeight:1.25,autoResize:true});
-type Arm='delay'|'reject'|'missing'|'range'|'timeout';
+type Arm='input'|'delay'|'reject'|'missing'|'range'|'timeout';
 type Kind='mirror'|'editor';
-interface Fixture {kind:Kind;language:'en'|'de';browser:Browser;page:Page;surface:Page|Frame;origin:string;helper:Page;responses:any[];pending:Set<Promise<void>>;faults:any[];release():void;reload():Promise<void>;close():Promise<void>}
+interface Fixture {kind:Kind;language:'en'|'de';browser:Browser;page:Page;surface:Page|Frame;origin:string;helper:Page;responses:any[];pending:Set<Promise<void>>;faults:any[];minimumDelay:Promise<void>;release():void;reload():Promise<void>;close():Promise<void>}
 const OUTPUT=process.env.PN_FONT_READINESS_EVIDENCE;
 async function evidence(id:string,row:unknown){if(OUTPUT){await mkdir(OUTPUT,{recursive:true});await writeFile(join(OUTPUT,id+'.raw.original.json'),JSON.stringify(row,null,2)+'\n');}}
 const settle=async(f:Fixture,ms=100)=>{await f.surface.evaluate(ms=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(done,ms)))),ms);};
@@ -59,21 +59,42 @@ async function open(kind:Kind,language:'en'|'de',arm:Arm):Promise<Fixture>{
  },{arm,TEXT,ASCII});
  const oldOutput=process.env.PN_FONT_READINESS_RED_OUTPUT;
  if(oldOutput)await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin===origin&&/\.(js|css)$/.test(u.pathname)){try{const body=await readFile(join(oldOutput,u.pathname));await route.fulfill({body,contentType:extname(u.pathname)==='.js'?'text/javascript':'text/css'});return;}catch{}}await route.fallback();});
- let released=false,release!:()=>void,timer:ReturnType<typeof setTimeout>|undefined;const held=new Promise<void>(done=>{release=()=>{released=true;done();};});
+ // For observations before readiness, the original 1.5 s delay is a minimum.
+ // A slow sequence of genuine browser inputs must never outlive the hold.
+ const delayedFonts=new Set<string>([FONTS[1][0],FONTS[6][0]]);
+ const intercepted=new Set<string>(),requests=new EventEmitter();
+ let release!:()=>void,finishInput!:()=>void,timer:ReturnType<typeof setTimeout>|undefined;
+ const held=new Promise<void>(done=>{release=done;});
+ const inputSampled=new Promise<void>(done=>{finishInput=done;});
  await context.route('**/fonts/Excalifont/*',async route=>{
   const name=basename(new URL(route.request().url()).pathname);
   if(arm==='reject'&&name===FONTS[1][0]){faults.push({type:'response-rejected',name});await route.abort('failed');return;}
-  if((arm==='delay'&&(name===FONTS[1][0]||name===FONTS[6][0]))||(arm==='timeout'&&name===FONTS[1][0])){
-   faults.push({type:'response-held',name,at:performance.now()});if(!timer)timer=setTimeout(release,arm==='timeout'?8500:1500);await held;faults.push({type:'response-released',name,at:performance.now()});
+  if(((arm==='input'||arm==='delay')&&delayedFonts.has(name))||(arm==='timeout'&&name===FONTS[1][0])){
+   faults.push({type:'response-held',name,at:performance.now()});
+   if(!timer)timer=setTimeout(release,arm==='timeout'?8500:1500);
+   if(arm==='input'){
+    intercepted.add(name);
+    if(intercepted.size===delayedFonts.size)requests.emit('both-held');
+    await inputSampled;
+   }
+   await held;
+   faults.push({type:'response-released',name,at:performance.now()});
   }await route.fallback();
  });
  page.on('response',response=>{if(response.url().includes('/fonts/')){const p=(async()=>{const body=await response.body();responses.push({url:response.url(),status:response.status(),mime:(await response.allHeaders())['content-type'],redirectedFrom:response.request().redirectedFrom()?.url()??null,bytes:body.length,sha256:sha(body),at:performance.now()});})().catch(error=>{faults.push({type:'response-observer-error',message:String(error)});});pending.add(p);void p.finally(()=>pending.delete(p));}});
  const helper=await context.newPage();await helper.goto('data:text/html,<textarea></textarea>');
- const f:Fixture={kind,language,browser,page,surface:page,origin,helper,responses,pending,faults,release,reload:async()=>{
+ const f:Fixture={kind,language,browser,page,surface:page,origin,helper,responses,pending,faults,minimumDelay:arm==='input'?held:Promise.resolve(),release:arm==='input'?finishInput:release,reload:async()=>{
   await page.goto(entry,{waitUntil:'domcontentloaded'});f.surface=kind==='mirror'?page:(page.frames().find(frame=>frame.url().startsWith(origin))??await page.waitForEvent('framenavigated',{predicate:frame=>frame.url().startsWith(origin),timeout:10_000}));assert(f.surface);await f.surface.waitForFunction(()=>!!((window as any).__pn?.api||(window as any).__pnEditor),undefined,{timeout:10_000});
   if(kind==='editor'){await page.evaluate(({origin,language})=>{const w=window as any;w.__bridge={messages:[],pending:new Map(),next:0};const channel=new MessageChannel();w.__bridge.port=channel.port1;channel.port1.onmessage=({data})=>{w.__bridge.messages.push(data);const waiter=w.__bridge.pending.get(data.id);if(waiter){w.__bridge.pending.delete(data.id);waiter(data);}};channel.port1.start();w.__bridge.command=(message:any)=>new Promise(done=>{const id=String(++w.__bridge.next);w.__bridge.pending.set(id,done);channel.port1.postMessage({...message,id});});document.querySelector('iframe')!.contentWindow!.postMessage({type:'practonaut-engine/1'},origin,[channel.port2]);channel.port1.postMessage({id:'locale',type:'language',language,theme:'light'});},{origin,language});}
- },close:async()=>{release();clearTimeout(timer);await Promise.allSettled([...pending]);await helper.close();if(adapter)await adapter.close();else await browser.close();await assets?.close();if(parent){parent.closeAllConnections();await new Promise<void>(done=>parent!.close(()=>done()));}}};
- try{await f.reload();return f;}catch(error){await f.close();throw error;}
+ },close:async()=>{finishInput();release();clearTimeout(timer);await Promise.allSettled([...pending]);await helper.close();if(adapter)await adapter.close();else await browser.close();await assets?.close();if(parent){parent.closeAllConnections();await new Promise<void>(done=>parent!.close(()=>done()));}}};
+ try{
+  await f.reload();
+  if(arm==='input'&&intercepted.size!==delayedFonts.size){
+   try{await once(requests,'both-held',{signal:AbortSignal.timeout(8000)});}
+   catch(cause){throw new Error('Missing Excalifont requests: '+[...delayedFonts].filter(name=>!intercepted.has(name)).join(', '),{cause});}
+  }
+  return f;
+ }catch(error){await f.close();throw error;}
 }
 async function awaitReady(f:Fixture){if(f.kind==='mirror')await f.surface.waitForFunction(()=>((window as any).__pn.fontsReady===true),undefined,{timeout:10_000});else await f.page.waitForFunction(()=>((window as any).__bridge.messages.some((m:any)=>m.type==='ready'&&m.fontsReady===true)),undefined,{timeout:10_000});}
 async function restore(f:Fixture,elements:any[]){if(f.kind==='mirror')return f.surface.evaluate(elements=>(window as any).__pn.write(elements),elements);return f.page.evaluate(elements=>(window as any).__bridge.command({type:'configure',mode:'author',elements}),elements);}
@@ -84,7 +105,8 @@ function sevenLoaded(raw:any){const faces=raw.fonts.filter((face:any)=>face.fami
 async function metricReference(f:Fixture,element:any){return f.surface.evaluate(({text,fontSize})=>{const c=document.createElement('canvas').getContext('2d')!;c.font=fontSize+'px Excalifont, Xiaolai, Segoe UI Emoji';return{font:c.font,width:c.measureText(text).width};},{text:element.text,fontSize:element.fontSize});}
 const surfaces=[['mirror','en'],['editor','en'],['editor','de']] as const;
 for(const[kind,language]of surfaces)test(`${kind}-${language}: actual delayed responses close native input and both restore/readiness boundaries`,{timeout:60_000},async()=>{
- const f=await open(kind,language,'delay'),id=`${kind}-${language}-delay`;const row:any={kind,language,arm:'delay',browser:f.browser.version(),raw:[],instrumentation:'Read-only TextMetrics wrapper returns original; actual guard response delay, actual product mount/Editor CSP',mirrorSeam:kind==='mirror'?'Lifecycle probe observes initial success; measured race is cold document reload on the same actual guarded product page':'Actual startEditorAssets prior to navigation'};
+ // The historical comparison build can lack the bootstrap requests entirely.
+ const f=await open(kind,language,process.env.PN_FONT_READINESS_RED_OUTPUT?'delay':'input'),id=`${kind}-${language}-delay`;const row:any={kind,language,arm:'delay',browser:f.browser.version(),raw:[],instrumentation:'Read-only TextMetrics wrapper returns original; actual guard response delay, actual product mount/Editor CSP',mirrorSeam:kind==='mirror'?'Lifecycle probe observes initial success; measured race is cold document reload on the same actual guarded product page':'Actual startEditorAssets prior to navigation'};
  try{
   await settle(f,250);row.before=await read(f);row.beforeMessages=kind==='editor'?await f.page.evaluate(()=>(window as any).__bridge.messages):[];
   let completed=false;const queued=restore(f,[textElement('OWNED_EARLY_RESTORE')]).then(value=>{completed=true;return value;},error=>({error:String(error)}));
@@ -94,13 +116,20 @@ for(const[kind,language]of surfaces)test(`${kind}-${language}: actual delayed re
   const modifier=process.platform==='darwin'?'Meta':'Control';
   await f.helper.bringToFront();await f.helper.locator('textarea').fill(JSON.stringify({type:'excalidraw/clipboard',elements:[textElement('OWNED_EARLY_CLIPBOARD')],files:{}}));await f.helper.locator('textarea').focus();await f.helper.keyboard.press(modifier+'+A');await f.helper.keyboard.press(modifier+'+C');await f.page.bringToFront();await f.page.mouse.click(box.x+450,box.y+500);await f.page.keyboard.press(modifier+'+V');
   const earlyFile=resolve(OUTPUT??'.local',id+'-early.excalidraw');await mkdir(resolve(OUTPUT??'.local'),{recursive:true});await writeFile(earlyFile,JSON.stringify({type:'excalidraw',version:2,source:'owned-synthetic-readiness-boundary',elements:[textElement('OWNED_EARLY_DROP')],appState:{currentItemFontFamily:5},files:{}}));const input=await f.page.context().newCDPSession(f.page);try{for(const type of ['dragEnter','dragOver','drop'] as const)await input.send('Input.dispatchDragEvent',{type,x:box.x+450,y:box.y+500,data:{items:[],files:[earlyFile],dragOperationsMask:1}});}finally{await input.detach();}
-  row.whileHeld={raw:await read(f),restoreCompleted:completed,faults:[...f.faults]};
+  // Cross the old timer boundary even on a fast machine, still holding both responses.
+  await f.minimumDelay;
+  row.whileHeld={raw:await read(f),restoreCompleted:completed,faults:[...f.faults],at:performance.now()};
   // Record the complete RED before asserting, so early completion is visible evidence.
   if(process.env.PN_FONT_READINESS_RED_OUTPUT){
    await queued;await clearNative(f);await nativeText(f,ASCII);await f.surface.locator('[data-testid="font-family-hand-drawn"]').click();await settle(f);await f.page.keyboard.press('Escape');await nativeText(f,TEXT,650,600);row.redFirstNative=await read(f);
    await f.surface.waitForFunction(()=>[...document.fonts].filter(face=>face.family==='Excalifont').every(face=>face.status==='loaded'),undefined,{timeout:7000});row.redAfter=await read(f);const original=row.whileHeld.raw.elements.find((element:any)=>element.id==='OWNED_EARLY_RESTORE');if(original){row.redReference=await metricReference(f,original);row.redMetricDelta=original.width-row.redReference.width;}
    const native=row.redFirstNative.elements.findLast((element:any)=>!element.isDeleted&&element.type==='text'&&element.originalText===TEXT);if(native){row.redNativeReference=await metricReference(f,native);row.redNativeMetricDelta=native.width-row.redNativeReference.width;}
    await restore(f,[textElement('OWNED_RED_FRESH_CALLER')]);row.redFreshRestore=await read(f);await evidence(id,row);assert.equal(row.whileHeld.restoreCompleted,false,'FONT_READINESS_EARLY_RESTORE: real defect must remain pending');
+  }else{
+   assert.deepEqual(row.whileHeld.faults.filter((event:any)=>event.type==='response-held').map((event:any)=>event.name).sort(),
+    [FONTS[1][0],FONTS[6][0]].sort(),'both real font requests must be held during input');
+   assert.equal(row.whileHeld.faults.some((event:any)=>event.type==='response-released'),false,'no release before the input snapshot');
+   f.release();
   }
   await awaitReady(f);row.restoreReply=await queued;row.after=await read(f);sevenLoaded(row.after);assert.equal(row.before.appState.currentItemFontFamily,3);assert.equal(row.before.inert,true);assert.equal(row.whileHeld.restoreCompleted,false);assert.equal(row.whileHeld.raw.elements.filter((e:any)=>!e.isDeleted).length,0);assert.equal(row.whileHeld.raw.metrics.length,0,'No fixture metric may execute before readiness');assert.equal(row.whileHeld.raw.appState.activeTool.type,row.before.appState.activeTool.type,'Global shortcut must not alter the native tool before readiness');
   row.preReadyEventLimits=[];for(const type of ['keydown','keyup','paste','drop']){const events=row.whileHeld.raw.events.filter((event:any)=>event.type===type);if(type==='keydown'||type==='keyup')assert(events.length>0,'Real preready '+type+' event observed');if(!events.length){row.preReadyEventLimits.push(type+': attempted genuine browser input delivered no native event; handler cancellation unmeasured');continue;}assert(events.every((event:any)=>event.trusted&&event.defaultPrevented),'Observed real preready '+type+' must be cancelled before upstream handlers');}
@@ -154,7 +183,7 @@ async function tabFailureEvents(f:Fixture,where:'child'|'top'){
  return(where==='child'?f.surface:f.page).evaluate(()=>((window as any).__readinessProbe?.events??[]).filter((record:any)=>['keydown','keyup'].includes(record.type)&&record.key==='Tab').map((record:any)=>{const event=record.event as KeyboardEvent|undefined,target=event?.target instanceof Element?event.target:null;return{type:record.type,key:record.key,trusted:record.trusted,defaultPrevented:event?.defaultPrevented??record.defaultPrevented,eventTarget:{id:target?.id??null,tag:target?.tagName??null,testid:target?.getAttribute('data-testid')??null},eventTimeStamp:event?.timeStamp??null};}));
 }
 for(const[kind,language]of surfaces)for(const phase of ['pending','terminal'] as const)test(`font-failure T01 ${kind}-${language}-${phase}: trusted Tab defaults leave native input while capture stays closed`,{timeout:25_000},async()=>{
- const f=await open(kind,language,phase==='pending'?'delay':'reject'),id=`failure-T01-${kind}-${language}-${phase}`,row:any={kind,language,phase,browser:f.browser.version(),cells:[]};
+ const f=await open(kind,language,phase==='pending'?'input':'reject'),id=`failure-T01-${kind}-${language}-${phase}`,row:any={kind,language,phase,browser:f.browser.version(),cells:[]};
  try{await failureRecord(id,row,async()=>{
   await installTabObserver(f);if(phase==='terminal')await settle(f,500);
   row.before=await read(f);assert.equal(row.before.inert,true);

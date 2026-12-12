@@ -5,6 +5,10 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+
+- Opening the Excalidraw editor no longer triggers a Content Security Policy violation.
+  The editor uses Zod's interpreter from startup, with the same strict script policy.
 
 ### Added
 

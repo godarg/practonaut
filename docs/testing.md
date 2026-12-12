@@ -25,7 +25,7 @@ breaks a test by itself.
 | `npm run amplify:native-open` | cached Chromium, local engine | Opt-in, in no other command: the native Open leg under CPU throttling, repeated ([Native Open ordering](#native-open-ordering)). |
 | `npm run amplify:host-deadline` | cached Chromium, local engine | Opt-in, in no other command: the two real-mirror host deadline tests, repeated under load, every browser close timed ([Host deadline tests](#host-deadline-tests)). |
 | `npm run measure:browser-budget` | cached Chromium, local engine, POSIX | Opt-in, in no other command: memory, sinks and profile directories of the browser budget's scenario ([Browser close contract](#browser-close-contract)). |
-| `npm run test:pack` | npm registry for dependencies | Tarball file list, `npm install` of the tarball into an empty project, installed CLI pack/validate/run/check, Chromium setup, installed Player and MCP smoke, `npx practonaut mcp --task excalidraw/connect` initialize/tools list, installed `bench --agent oracle`, `report --html` (with the report stylesheet) and `compare`, byte-identical repack. |
+| `npm run test:pack` | npm registry for dependencies | Tarball file list, `npm install` of the tarball into an empty project, installed CLI pack/validate/run/check, Chromium setup, installed Player and MCP smoke (the Player and the embedded editor must start without Content Security Policy violations), `npx practonaut mcp --task excalidraw/connect` initialize/tools list, installed `bench --agent oracle`, `report --html` (with the report stylesheet) and `compare`, byte-identical repack. |
 | `npm run clean` | — | Removes `dist/`, `coverage/`, `.local/demo/` and `.local/native-transfer/` only; idempotent. |
 
 Supply chain: `npm ci` with `package-lock.json` is the only dependency pin.
@@ -395,6 +395,10 @@ The CI after-run follows once this branch is on `main` (a maintainer step).
 - The two timing-sensitive files
   (`tests/e2e/timing/`: initial-module deadline, font readiness; product deadlines of 8–10 s)
   run serially after the concurrent batch: under four parallel browsers they missed their windows.
+  The input probes wait for two actual Excalifont requests. They keep both responses pending
+  until the input snapshot (including paste and drop) and the original 1.5 s delay have both
+  completed. The pending Tab probe holds them through both directions. The product deadlines,
+  timeout cases and checks of the delivered font files are unchanged.
   One measured product observation stays open: fonts released after the Player's 10 s editor
   deadline do not make the timed-out document ready (one font face stays unloaded; cause not
   isolated). The Player stays failed and Retry builds a working document, which the test pins.
