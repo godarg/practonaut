@@ -11,6 +11,9 @@ All notable changes are recorded here. The format follows
 - `tasks init first-flow` creates a checked local task pack from two bundled drawings.
   Run its reference with `bench --pack first-flow --agent oracle --mirror off`.
 
+- `bench --json` writes a machine-readable summary on stdout after saving the report.
+  Scripts that parsed the previous table should omit `--json`. Exit codes are unchanged.
+
 ### Fixed
 
 - Starting a guided recording keeps the instructions in place while the host responds and

@@ -56,9 +56,28 @@ The real Excalidraw mirror runs when Chromium is installed (`npx practonaut setu
 | `--max-actions <n>` | 50 | mutation budget per run (act, undo, reset); further ones are refused by the host with `action_budget_exhausted` |
 | `--checks <n>` | none | checks allowed per run (0–1000); further `check_result` calls are refused with `check_budget_exhausted`. A task's own limits (`limits` in the world) always apply; `--checks` can only lower its check limit |
 | `--mirror auto\|required\|off` | `auto` | real Excalidraw mirror (`auto` uses it when Chromium is installed) |
+| `--json` | text table | print one JSON summary on stdout when a report is written, including partial reports. Progress and diagnostics stay on stderr |
 | `--out <file>` | `~/.practonaut/bench/<id>/report.json` | report path; run logs stay in `~/.practonaut/bench/<id>/` |
 | `--keep-env <names>` | none | comma-separated variables a preset agent gets although it withholds them (§2); refused for other agents |
 | `--label <text>` | none | 1–128 characters stored in the report and shown with it (escaped like all report text) |
+
+In the development build, `bench --json` replaces the table on stdout. Earlier builds used
+`--json` for error output only. The saved report keeps its full schema. For example, with the
+development package installed locally, run
+
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --json > summary.json
+```
+
+Check the process exit code first. A summary can also accompany a nonzero exit, including
+75 for a stop on an infrastructure error. Check `interrupted` (null for a complete grid),
+`summary.infraErrors`, `summary.judged` and `agentFailures` before using `summary.passed`.
+A run without a verdict is missing evidence. The `mirror` field describes the engine used.
+`verification.level` starts at `consistency-checked`. Recovery rechecks the available evidence.
+Keep the directory named by `runsDirectory` together with the file named by `report`.
+Both paths use the CLI display convention. Expand an initial `~/` to your home directory in
+scripts. Pass the file to `report --verify`, adding `--runs` with that directory if you used
+`--out` to store the report elsewhere.
 
 Refused before any run starts, by name: `--oracle` without `--world`; an oracle file that is not
 one, belongs to another world or to a task that is not benched, or two for one task; an oracle the

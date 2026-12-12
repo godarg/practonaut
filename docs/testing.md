@@ -399,7 +399,8 @@ The CI after-run follows once this branch is on `main` (a maintainer step).
   deadline do not make the timed-out document ready (one font face stays unloaded; cause not
   isolated). The Player stays failed and Retry builds a working document, which the test pins.
 
-- Screen-reader and 200% zoom checks by a person are not done yet
-  ([manual checks](design/manual-player-checks.md)); touch input is not separately tested.
+- The [manual checks](design/manual-player-checks.md) record one maintainer run with VoiceOver
+  and 200% zoom on 0.2.0. Other screen readers and the revised recording flow still need manual
+  checks. Touch input is not separately tested.
 - The native goal verdict is end-state-only. Agents run as the same OS user as the task data.
 - No participant study has been conducted; competence transfer is unknown.
