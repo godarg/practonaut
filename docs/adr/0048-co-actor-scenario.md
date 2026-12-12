@@ -92,6 +92,34 @@ Keep 1.0.0 drafts only for regression vectors. Reject a release if the old blind
 with all turns retained on a selected task, if a new task lacks a reference or if the same
 inputs produce different worlds under different locales. Reassess before family admission.
 
+## Addendum 2026-12-12 — wrapped labels in the application's own export
+
+**Finding.** Decision 8 asks for a colleague transaction on stress boards with the real mirror.
+A real history of all 53 owner changes, six of them adding a label at the 4,096-character action
+limit, ended at the internal close with `real_tool_disagrees`. The pinned Excalidraw keeps such a
+label in `originalText` but stores `text` wrapped to the step: 4,096 × "中" in a 180 px step
+becomes 4,915 characters with 819 line feeds, 4,096 × "x" 4,551 with 455. Both Excalidraw readers
+bounded `text` like a label and refused the host's own export of a board the actions allow. Any
+label that wraps past the limit does this, not only CJK text, so an agent could turn its own
+legal labels into a machinery failure, which decision 8 excludes.
+
+**Decision.** The readers count the wrapping; the stress input stays at the action limit. Beside
+an `originalText`, `text` is bounded by 4,096 characters without its line feeds and by 4,096
+line feeds on their own. The label (`originalText`, or `text` where there is none) keeps its
+4,096-character bound, and the strict world/1 reader still requires `text` to agree with
+`originalText` apart from whitespace. No other limit changes.
+
+**Reason.** Shorter stress labels would only hide the defect: `add_step` and `rename_step`
+accept 4,096 characters. Wrapping inserts a line feed or turns a space into one (measured on the
+pinned engine for CJK text, unbroken Latin text, words and hard line breaks), so `text` without
+line feeds never exceeds the label, and every wrapped line holds at least one character, which
+keeps the line feeds below 4,096. A file can still not carry more than either bound.
+
+**Evidence.** `tests/unit/scene-parser.test.ts` and `tests/unit/checker.test.ts` (one character
+or line feed over a bound is refused; both red without the change),
+`tests/integration/wrapped-label-export.test.ts` (the real engine, both readers) and the full
+history in `tests/integration/schedule-stress.test.ts`.
+
 ## Context
 
 The roadmap's item 4 is the family deferred from 0.2.0: "a human edits mid-run". It needs a

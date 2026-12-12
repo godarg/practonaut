@@ -209,7 +209,10 @@ convert a private source grant into a CC0 compiled world. Local audit authorizat
 publication grant or a legal sufficiency judgment.
 
 A frame has id, deleted flag and name. A step has frameId, label, integer x/y/width/height and a
-licensed fontFamily. The label maps to real bound text in the adapter. An arrow has frameId and
+licensed fontFamily. The label maps to real bound text in the adapter: Excalidraw's `originalText` is
+the label; its `text` is the same label wrapped to the step, so both readers bound it by the label's
+4,096 characters without line feeds plus at most 4,096 line feeds of its own (a label at the limit
+wraps into a longer `text`; [PADR-0048](adr/0048-co-actor-scenario.md), addendum on wrapped labels). An arrow has frameId and
 nullable `from`/`to`; every non-null endpoint refers to a live step. A null end models a loose
 arrow observed in the real engine. An arrow with both ends null remains a live loose arrow unless
 explicitly disconnected. A disconnected arrow is a tombstone. App ids and derived geometry are
@@ -385,8 +388,9 @@ evaluated against the board like the goal). The checker judges the end state onl
 log and refuses a run beyond its task's limits.
 
 **Exports.** For world/2 the checker reads any Excalidraw drawing with a tolerant parser
-(`src/checker/scene.ts`): rectangles, ellipses and diamonds are steps (bound text is the label,
-absent text an empty label), any font, rotation, opacity and stroke style are ignored, colours map
+(`src/checker/scene.ts`): rectangles, ellipses and diamonds are steps (bound text is the label —
+its `originalText`, else its `text` — absent text an empty label; a `text` beside an `originalText`
+is only its wrapping and is bounded as above), any font, rotation, opacity and stroke style are ignored, colours map
 to the nearest palette name, the outermost group is the group, frames and magic frames are frames,
 an arrow's ends follow its bindings (a single head at the start reverses it). Free text, arrow
 labels, lines, images and other kinds are listed as `unmodeled` and ignored, never fatal; malformed

@@ -150,6 +150,11 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- The checker reads an Excalidraw file whose step label is near the 4,096-character
+  limit. Excalidraw stores such a label wrapped, with extra line feeds, and both
+  readers refused the host's own export of a board the actions allow. Line feeds of
+  the wrapping now count on their own; the label limit is unchanged
+  ([PADR-0048](docs/adr/0048-co-actor-scenario.md), addendum on wrapped labels).
 - A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
   with its paired results and a `gate` reason. Exit codes stay the same. For automated
   checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.

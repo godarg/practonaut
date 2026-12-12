@@ -89,4 +89,32 @@ describe('tolerant world/2 scene parser', () => {
     assert.match(id!, /^s-[0-9a-f]{40}$/);
     assert.deepEqual(one, two);
   });
+  // Measured on the pinned engine: a 180 px step wraps 4,096 × "中" five to a line, 4,915
+  // characters with 819 line feeds, while originalText keeps the 4,096 characters.
+  const wrap = (value: string, width: number): string => value.match(new RegExp(`.{1,${width}}`, 'gsu'))!.join('\n');
+  it('reads a label at the limit whose wrapped rendering is longer, and keeps every bound', () => {
+    const label = '中'.repeat(4096), wrapped = wrap(label, 5);
+    assert.deepEqual([[...wrapped].length, wrapped.split('\n').length - 1], [4915, 819]);
+    const read = (value: string, original: string | undefined) => {
+      const t: Record<string, unknown> = text('t', 'r', value);
+      if (original === undefined) delete t.originalText; else t.originalText = original;
+      return parseScene(file([shape('r', 'rectangle'), t]));
+    };
+    assert.equal(step(read(wrapped, label).state, 'r').label, label);
+    // Spaces a wrap turns into line feeds, hard line breaks in the label, and the same at 64 characters.
+    const words = 'word '.repeat(819) + 'w';
+    assert.equal(step(read(words.replaceAll(' ', '\n'), words).state, 'r').label, words);
+    assert.equal(step(read(wrap('中'.repeat(64), 5), '中'.repeat(64)).state, 'r').label, '中'.repeat(64));
+    const reject = (value: string, original: string | undefined, key: string) => assert.throws(() => read(value, original),
+      (error: unknown) => error instanceof CheckerError && error.code === 'artifact_invalid' && error.message.endsWith(`invalid ${key}`));
+    // The content stays at 4,096: one more character is refused in either field, wrapped or not.
+    reject(wrap('中'.repeat(4097), 5), label, 'text');
+    reject(wrapped, '中'.repeat(4097), 'originalText');
+    // Line feeds are bounded on their own: 4,097 of them are refused even around a short label.
+    reject('a' + '\n'.repeat(4097), 'a', 'text');
+    assert.equal(step(read('a' + '\n'.repeat(4096), 'a').state, 'r').label, 'a');
+    // Without originalText the text is the label, and its line feeds count towards the label bound.
+    reject(wrapped, undefined, 'text');
+    assert.equal(step(read(wrap('中'.repeat(3414), 5), undefined).state, 'r').label, wrap('中'.repeat(3414), 5));
+  });
 });
