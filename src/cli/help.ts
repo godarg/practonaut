@@ -47,6 +47,7 @@ Worlds and results:
   pack <source-dir>         pack a world source directory into a .pnworld
   run <world.pnworld>       replay an action log headlessly
   check <export|state>      independent end-state check
+  tasks from-session <session> <drawing> --out packs/<name>   reuse a practice export
   tasks from-scenes <start> <goal> --out <dir>   make a task from two Excalidraw drawings
   record list|review|delete manage local author recordings
   compile <project.json>    compile an author project into a world
@@ -81,6 +82,7 @@ Welten und Ergebnisse:
   pack <Quellverzeichnis>   Weltquelle zu einer .pnworld packen
   run <welt.pnworld>        Aktionsprotokoll ohne Oberfläche abspielen
   check <Export|Zustand>    unabhängige Endzustandsprüfung
+  tasks from-session <Sitzung> <Zeichnung> --out packs/<Name>   Übung als Aufgabe speichern
   tasks from-scenes <Start> <Ziel> --out <Verz.>   Aufgabe aus zwei Excalidraw-Zeichnungen erzeugen
   record list|review|delete lokale Autorenaufnahmen verwalten
   compile <project.json>    Autorenprojekt zu einer Welt kompilieren
@@ -137,6 +139,8 @@ const TASKS: Text = {
        practonaut tasks init <name> [--json]
        practonaut tasks validate-pack <name> [--packs-dir <dir>] [--seed-list <seeds>] [--json]
        practonaut tasks show <task-id> [--oracle] [--json]
+       practonaut tasks from-session <session.json> <drawing.excalidraw> --out packs/<name>
+                                    [--world <folder|package>] [--task <id>] [--json]
        practonaut tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>
                                     [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                     [--force] [--json]
@@ -144,6 +148,9 @@ const TASKS: Text = {
 init creates a two-step diagram in a new ./packs/<name> folder. Try practonaut tasks init first-flow.
 validate-pack checks every reference under ./packs/<name> for the requested seeds (default 1).
 list and show describe the bundled Excalidraw task library; --oracle adds the reference solution.
+from-session checks both files from one Excalidraw world/2 practice export. It uses the library
+unless you pass the original --world. The new pack keeps the active steps since reset in a private
+oracle.json and uses the final drawing as its goal. Choose a new folder. Only use CC0 material.
 from-scenes turns two drawings into a task: the difference becomes the goal (counts, labels, shapes,
 colours, frames, groups and arrows by their end labels; --layout relative adds left-to-right order,
 --align keeps aligned rows and columns within --tolerance, default 8 px), with error classes, a
@@ -154,6 +161,8 @@ independent checker and the start scene must fail, or nothing is written.`,
             practonaut tasks init <Name> [--json]
             practonaut tasks validate-pack <Name> [--packs-dir <Ordner>] [--seed-list <Seeds>] [--json]
             practonaut tasks show <Aufgaben-ID> [--oracle] [--json]
+            practonaut tasks from-session <sitzung.json> <zeichnung.excalidraw> --out packs/<Name>
+                                          [--world <Ordner|Paket>] [--task <ID>] [--json]
             practonaut tasks from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>
                                          [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                          [--force] [--json]
@@ -161,6 +170,9 @@ independent checker and the start scene must fail, or nothing is written.`,
 init erstellt ein Diagramm mit zwei Schritten im neuen Ordner ./packs/<Name>. Beispiel: practonaut tasks init first-flow.
 validate-pack prüft jede Referenz in ./packs/<Name> mit den angegebenen Seeds (Standard 1).
 list und show beschreiben die mitgelieferte Excalidraw-Aufgabenbibliothek; --oracle zeigt die Referenzlösung.
+from-session prüft beide Dateien eines Übungsexports aus Excalidraw world/2. Ohne --world wird
+die Bibliothek verwendet. Die aktiven Schritte seit dem letzten Zurücksetzen bleiben in der privaten
+oracle.json. Die fertige Zeichnung ist das Ziel. Einen neuen Ordner und nur CC0-Material verwenden.
 from-scenes macht aus zwei Zeichnungen eine Aufgabe: Der Unterschied wird zum Ziel (Anzahlen, Beschriftungen,
 Formen, Farben, Rahmen, Gruppen und Pfeile über die Beschriftungen ihrer Enden; --layout relative ergänzt die
 Reihenfolge von links nach rechts, --align hält ausgerichtete Zeilen und Spalten innerhalb von --tolerance,
