@@ -874,10 +874,16 @@ The visual review passed. It did not cover screen readers or browser zoom.
 An independent agent reviewed preset reports, comparisons and expanded run details on
 2026-12-12 in English and German, light and dark, at 320, 390, 1280 and 1366 px. Round 1
 on `61b43e5` (100 captures) was conditional with two major findings and no blockers or
-minors. A reason code overflowed at double text size, and a long model identifier could
-precede its source. Round 2 on `04c5c85` (144 captures) passed with no open findings.
-All 144 captures and 48 layout reports matched byte for byte on `15083df`. The enlarged
-text checks in run details did not cover browser zoom or screen readers.
+minors. A reason code overflowed at 320 px. A long identifier pushed the source of the
+model name out of view. Round 2 on `04c5c85` (144 captures) passed with no open findings.
+The code now has its own line at high magnification. Reports and comparisons show the
+source first and put the identifier in a separate row that wraps within the card.
+The enlarged run details used 200% root font size. Browser zoom and screen readers remain
+untested in this review.
+
+The integration author compared captures from `15083df` against two sets of originals.
+All 144 preset captures matched `04c5c85` byte for byte. All 48 layout reports matched
+`79eaa5c` byte for byte.
 
 Round R1 of the bench report v3 pages of 0.3.0 (the artifact-judged report, a report whose client
 values were not re-derived, the compare pages across worlds and the refusals of the regression gate

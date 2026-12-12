@@ -558,7 +558,7 @@ function palette(): HTMLElement | undefined {
       tool('renameShort', 'rename', 'pencil', 'action-rename', () => dialogForm('rename')),
       tool('connectShort', 'connect', 'connect', 'action-connect', () => beginRelation('connect'), { disabled: steps().length < 2 }),
       ...(offers('resize_step') ? [tool('resizeShort', 'resize', 'target', 'action-resize', () => dialogForm('resize'))] : []),
-      ...(offers('set_style') ? [tool('styleShort', 'restyle', 'contrast', 'action-style', () => dialogForm('restyle'))] : []),
+      ...(offers('set_style') ? [tool('styleShort', 'styleTool', 'contrast', 'action-style', () => dialogForm('restyle'))] : []),
       ...(offers('group_steps') ? [tool('groupShort', 'group', 'layers', 'action-group', () => beginRelation('group'), { disabled: steps().length < 2 })] : []),
       ...(offers('ungroup') ? [tool('ungroupShort', 'ungroup', 'ellipsis', 'action-ungroup', () => { const object = current?.state.objects[selected]; if (object?.type === 'step' && isStepV2(object) && object.groupId !== null) void act({ name: 'ungroup', params: { id: selected } }); }, { disabled: (() => { const object = current?.state.objects[selected]; return !(object?.type === 'step' && isStepV2(object) && object.groupId !== null); })() })] : []),
       ...(offers('set_frame') && frames().length ? [tool('frameShort', 'frameTool', 'folder', 'action-frame', () => dialogForm('frame'))] : [])),
