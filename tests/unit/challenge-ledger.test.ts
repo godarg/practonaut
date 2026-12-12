@@ -12,7 +12,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { countLedger, exemptEnd, headerLine, isPrefix, nextLine, parseLedger, roundEvents, roundStarts, type LedgerRecord, type RoundBody, type RunEndBody, type StartBody } from '../../src/challenge/ledger.ts';
-import { initLedger, ledgerGuard, readLedger, writeCommittedLedger } from '../../src/challenge/ledger-file.ts';
+import { appendRound, initLedger, ledgerGuard, readLedger, writeCommittedLedger } from '../../src/challenge/ledger-file.ts';
 import { presetRun } from '../support/challenge-round.ts';
 import { fullyQualified, localLedgerPath } from '../../src/challenge/repository.ts';
 
@@ -108,11 +108,18 @@ test('a committed version is a prefix of the current ledger on whole lines', () 
   assert.equal(isPrefix(build([start(1)]), build([start(0), end(1)])), false);
 });
 
+const request = (run: string, extra: Partial<{ model: string | null; requested: 'api-key' | 'local'; world: string; instance: string }> = {}) => ({ bench: '20261102T100000Z-0001', run, taskId: 'connect', seed: 1, repeat: 1, agent: { kind: 'preset' as const, name: 'claude-code', command: [] }, requested: 'api-key' as const, model: 'claude-opus-5-5', world: 'f'.repeat(64), instance: 'e'.repeat(64), ...extra });
+
+const declaration: RoundBody = {
+  kind: 'round', event: 'declared', unit: 'repair.practonaut', round: 1, probe: 1,
+  plan: 'a'.repeat(64), record: 'b'.repeat(64), declaration: 'd'.repeat(64),
+  world: 'f'.repeat(64), heldOutRuns: 78, instances: ['e'.repeat(64), '9'.repeat(64)],
+};
+
 test('the start guard on the file: a missing or diverged local ledger refuses, a model the round does not name refuses, every start and end is appended under one lock', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pn-ledger-'));
   try {
     const paths = { local: join(dir, 'local', 'ledger.jsonl'), committed: join(dir, 'release-ledger.jsonl') };
-    const request = (run: string, extra: Partial<{ model: string | null; requested: 'api-key' | 'local'; world: string; instance: string }> = {}) => ({ bench: '20261102T100000Z-0001', run, taskId: 'connect', seed: 1, repeat: 1, agent: { kind: 'preset' as const, name: 'claude-code', command: [] }, requested: 'api-key' as const, model: 'claude-opus-5-5', world: 'f'.repeat(64), instance: 'e'.repeat(64), ...extra });
     const guard = ledgerGuard({ paths, purpose: 'example', unit: null, round: null, basis: null, toolchain: 'practonaut', rules: null });
     await assert.rejects(guard.start(request('connect-s1-r1')), (error: Error & { code?: string }) => error.code === 'ledger_missing' && /ledger init/.test(error.message));
     assert.deepEqual(await initLedger(paths), { records: 1, from: 'new' });
@@ -137,15 +144,69 @@ test('the start guard on the file: a missing or diverged local ledger refuses, a
     await assert.rejects(round.start(request('connect-s9-r1', { model: null })), (error: Error & { code?: string }) => error.code === 'ledger_model_refused');
     // A round's run benches the round's own set (review: r2-round-world-closure-from-stray-start): another
     // world or another instance is refused before the client starts, and nothing is appended.
-    const own = ledgerGuard({ paths, purpose: 'held-out', unit: 'repair.practonaut', round: 1, basis: 'd'.repeat(64), toolchain: 'practonaut', rules: null, models: ['claude-opus-5-5'], set: { world: 'f'.repeat(64), instances: new Set(['e'.repeat(64)]) } });
+    const own = ledgerGuard({ paths, purpose: 'held-out', unit: declaration.unit, round: 1, basis: declaration.declaration, toolchain: 'practonaut', rules: null, models: ['claude-opus-5-5'], set: { world: declaration.world, instances: new Set(declaration.instances) } });
     const kept = await readFile(paths.local, 'utf8');
     await assert.rejects(own.start(request('connect-s9-r1', { world: '2'.repeat(64) })), (error: Error & { code?: string }) => error.code === 'round_instance_refused' && /not an instance of the round's own set/.test(error.message));
     await assert.rejects(own.start(request('connect-s9-r1', { instance: '7'.repeat(64) })), (error: Error & { code?: string }) => error.code === 'round_instance_refused');
     assert.equal(await readFile(paths.local, 'utf8'), kept);
-    assert.equal(await own.start(request('connect-s9-r1')), 6);
+    await assert.rejects(own.start(request('connect-s9-r1')), { code: 'declaration_unrecorded' });
+    assert.equal(await readFile(paths.local, 'utf8'), kept);
+    // Register the declaration. The earlier example runs are a different task from the new instance.
+    await appendRound(paths, declaration);
+    assert.equal(await own.start(request('connect-s9-r1', { instance: '9'.repeat(64) })), 7);
     // A new machine starts from the committed ledger.
     const other = { ...paths, local: join(dir, 'other.jsonl') };
     assert.deepEqual(await initLedger(other), { records: 6, from: 'committed' });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a held-out start reserves one model and instance under the lock until a recorded infra_error permits retry', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pn-held-out-'));
+  try {
+    const paths = { local: join(dir, 'ledger.jsonl'), committed: join(dir, 'committed.jsonl') };
+    await initLedger(paths);
+    await appendRound(paths, declaration);
+    const options = { paths, purpose: 'held-out' as const, unit: declaration.unit, round: 1, basis: declaration.declaration, toolchain: 'practonaut', rules: null };
+    const guard = ledgerGuard(options);
+    const first = { ...request('connect-1-s1-r1'), taskId: 'connect-1' };
+    assert.ok(first.model);
+    const contenders = await Promise.allSettled([guard.start(first), ledgerGuard(options).start({ ...first, bench: '20261102T100000Z-0002' })]);
+    assert.equal(contenders.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(contenders.filter(result => result.status === 'rejected' && result.reason.code === 'best_of_n').length, 1);
+    const open = await readFile(paths.local, 'utf8');
+    assert.equal(parseLedger(open).records.length, 3);
+    await assert.rejects(guard.start(first), { code: 'best_of_n' });
+    assert.equal(await readFile(paths.local, 'utf8'), open);
+    await guard.end(2, presetRun('connect-1', null, first.model));
+    const retry = await guard.start({ ...first, bench: '20261102T100000Z-0003' });
+    assert.equal(retry, 4);
+    await guard.end(retry, presetRun('connect-1', false, first.model));
+    const judged = await readFile(paths.local, 'utf8');
+    await assert.rejects(guard.start(first), { code: 'best_of_n' });
+    const copied = ledgerGuard({ ...options, purpose: 'development', unit: null, round: null, basis: null });
+    await assert.rejects(copied.start({ ...first, world: '7'.repeat(64) }), { code: 'best_of_n' });
+    assert.equal(await readFile(paths.local, 'utf8'), judged);
+    assert.equal(await guard.start({ ...first, model: 'claude-haiku-4-5' }), 6);
+    assert.equal(await guard.start({ ...first, instance: '9'.repeat(64) }), 7);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a held-out start requires a matching registration and respects runs of the same instance under other purposes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pn-prior-start-'));
+  try {
+    const paths = { local: join(dir, 'ledger.jsonl'), committed: join(dir, 'committed.jsonl') };
+    const initial = build([start(0, { world: '7'.repeat(64) }), end(1), declaration]);
+    await writeFile(paths.local, initial);
+    const options = { paths, purpose: 'held-out' as const, unit: declaration.unit, round: 1, basis: declaration.declaration, toolchain: 'practonaut', rules: null };
+    const first = request('connect-s1-r1');
+    for (const change of [{ basis: '7'.repeat(64) }, { unit: 'injection.practonaut' }, { round: 2 }]) {
+      await assert.rejects(ledgerGuard({ ...options, ...change }).start(first), { code: 'declaration_unrecorded' });
+    }
+    const guard = ledgerGuard(options);
+    await assert.rejects(guard.start({ ...first, world: '7'.repeat(64) }), { code: 'declaration_unrecorded' });
+    await assert.rejects(guard.start({ ...first, instance: '7'.repeat(64) }), { code: 'declaration_unrecorded' });
+    await assert.rejects(guard.start(first), { code: 'best_of_n' });
+    assert.equal(await readFile(paths.local, 'utf8'), initial);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
