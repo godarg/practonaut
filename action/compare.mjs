@@ -2,30 +2,37 @@
 // directory. Never evaluate an input, launch an agent or forward a report as a workflow command.
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 function reportPath(name) {
   const value = process.env[name];
   if (!value?.trim() || /[\0\r\n]/.test(value)) throw new Error('Invalid folder');
   const path = resolve(value, 'report.json');
-  const stat = lstatSync(path);
+  const stat = lstatSync(path, { bigint: true });
   if (!stat.isFile() || stat.size > 128 * 1024 * 1024) throw new Error('Invalid report');
-  return path;
+  return { path, stat };
 }
 
 function compare() {
   const temp = process.env.RUNNER_TEMP;
   if (!temp || !isAbsolute(temp)) throw new Error('Missing runner temp directory');
   const entry = join(temp, 'practonaut', 'node_modules', 'practonaut', 'dist', 'cli', 'main.js');
-  const paths = [reportPath('INPUT_BASELINE'), reportPath('INPUT_CANDIDATE')];
+  const base = reportPath('INPUT_BASELINE'), next = reportPath('INPUT_CANDIDATE');
+  // Resolving paths catches directory aliases even without usable inode numbers.
+  // Independent runs may have identical content, so never compare digests for identity.
+  if (realpathSync.native(base.path) === realpathSync.native(next.path) ||
+      (base.stat.ino !== 0n && base.stat.dev === next.stat.dev && base.stat.ino === next.stat.ino))
+    throw new Error('Same report file');
+  const paths = [base.path, next.path];
   // The CLI re-judges both sides. A crashed client can still have a judged board. In CI
   // distinguish that failure from a reliable measurement of the task outcome.
   const digest = bytes => createHash('sha256').update(bytes).digest('hex');
   const hashes = paths.map(path => {
     const bytes = readFileSync(path);
     const report = JSON.parse(bytes.toString('utf8'));
-    if (report.interrupted || !report.runs?.length || report.runs.some(run => run.status !== 'completed')) {
+    if (report.interrupted || !report.runs?.length || report.runs.some(run =>
+      run.status !== 'completed' || (run.agentExitCode !== null && run.agentExitCode !== 0))) {
       throw new Error('Incomplete benchmark');
     }
     return digest(bytes);
@@ -62,7 +69,7 @@ try {
 const { outcome, instances, regressions } = result;
 appendFileSync(process.env.GITHUB_OUTPUT, `outcome=${outcome}\ninstances=${instances}\nregressions=${regressions}\n`);
 if (outcome === 'invalid') {
-  console.error('Cannot compare. Check the pinned CLI installation and run practonaut compare BASELINE/report.json CANDIDATE/report.json --verify --fail-on-regression. Both folders need all runs and at least three completed repeats per instance.');
+  console.error('Cannot compare. Use two distinct report files. Check the pinned CLI installation and run practonaut compare BASELINE/report.json CANDIDATE/report.json --verify --fail-on-regression. Both folders need all runs and at least three completed repeats per instance.');
   process.exitCode = 1;
 } else {
   console.log(`Re-verified ${instances} paired instance${instances === 1 ? '' : 's'}.`);

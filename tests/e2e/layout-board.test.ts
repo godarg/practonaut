@@ -8,7 +8,7 @@
 // written out by hand from the fixture (tests/support/layout-world.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mode, setLanguage, startPlayer } from '../support/player-states.ts';
+import { mode, setLanguage, settle, startPlayer } from '../support/player-states.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -194,4 +194,31 @@ test('layout marks leave both wings of the native Start to Check arrowhead visib
       assert.deepEqual(result, { wings: 2, count: 14, gaps: 3, covered: [] });
     } finally { await browser.close(); }
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('judged segments clear changing font metrics without moving their endpoints', async () => {
+  const collisions: string[] = [];
+  for (const width of [320, 390]) {
+    const s = await startPlayer({ width, height: 844, world: layoutWorld(), taskId: 'tidy', mirror: 'off' });
+    try {
+      const page = s.page;
+      const label = page.locator('.step[data-object-id="b3"] .step-label');
+      await label.waitFor();
+      await settle(page);
+      const bounds = () => label.evaluate(node => (node as SVGGraphicsElement).getBBox().width);
+      const original = await bounds();
+      // The system font varies by platform. Exercise a wider setting after the initial paint.
+      for (const spacing of ['0.06em', '0.15em']) {
+        await label.locator('tspan').evaluate((node, value) => { (node as SVGGraphicsElement).style.letterSpacing = value; }, spacing);
+        await settle(page);
+        assert.ok(await bounds() > original);
+        const segment = page.locator('.judged-segment[x2="860"][y2="340"]');
+        assert.equal(await segment.count(), 1);
+        assert.equal(await segment.getAttribute('x1'), '400');
+        assert.equal(await segment.getAttribute('y1'), '240');
+        collisions.push(...(await page.evaluate(linesOverLabels)).map(error => `${width} ${spacing}: ${error}`));
+      }
+    } finally { await s.close(); }
+  }
+  assert.deepEqual(collisions, [], 'no line may show through Done');
 });

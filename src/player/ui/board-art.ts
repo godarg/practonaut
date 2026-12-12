@@ -146,6 +146,7 @@ export function drawBoard(scene: BoardScene, hooks: BoardHooks = {}): SVGSVGElem
   // cut twice). A label area is a display estimate of where the text lies.
   const clipId = scene.judged ? `judged-clip-${++boards}` : '', clipped = scene.judged ? { 'clip-path': `url(#${clipId})` } : {};
   const labelAreas: Rect[] = [];
+  const stepLabels = new Map<SVGTextElement, number>();
   const textArea = (text: string, x: number, baseline: number, size: number): Rect => ({ x: x - 2, y: baseline - size, width: text.length * size * 0.6 + 8, height: size * 1.3 });
   const laneGroups: SVGGElement[] = [];
   if (scene.lanes) for (const lane of lanes) {
@@ -264,6 +265,7 @@ export function drawBoard(scene: BoardScene, hooks: BoardHooks = {}): SVGSVGElem
     group.append(label);
     // Where the label's text lies (display estimate): judged lines leave it free.
     const textWidth = Math.min(step.width, Math.max(...lines.map(line => line.length)) * unit * 0.56 + 8), textHeight = lines.length * leading + 4;
+    if (scene.judged) stepLabels.set(label, labelAreas.length);
     labelAreas.push({ x: cx - textWidth / 2, y: at.y + step.height / 2 - textHeight / 2, width: textWidth, height: textHeight });
     hooks.decorate?.(group, step);
     svg.append(group);
@@ -286,8 +288,29 @@ export function drawBoard(scene: BoardScene, hooks: BoardHooks = {}): SVGSVGElem
   svg.setAttribute('viewBox', `${minX} ${minY} ${span} ${extent}`);
   if (scene.judged) {
     const clip = node('clipPath', { id: clipId });
-    clip.append(node('path', { d: outsidePath({ x: minX, y: minY, width: span, height: extent }, labelAreas), 'clip-rule': 'evenodd' }));
+    const outer = { x: minX, y: minY, width: span, height: extent };
+    const path = node('path', { d: outsidePath(outer, labelAreas), 'clip-rule': 'evenodd' });
+    clip.append(path);
     svg.querySelector('defs')!.append(clip);
+    // The estimate works before mounting. Once attached, a wider system font may extend
+    // beyond it. Measure in the same SVG coordinates as the judged segments. Updating the
+    // clip changes no text geometry and a later font change can shrink it back again.
+    const measure = (): void => {
+      if (!svg.isConnected) { observer.disconnect(); return; }
+      const areas = labelAreas.slice();
+      for (const [label, index] of stepLabels) {
+        const box = label.getBBox(), estimate = labelAreas[index]!;
+        if (!box.width || !box.height) continue;
+        const x = Math.min(estimate.x, box.x - 2), y = Math.min(estimate.y, box.y - 2);
+        areas[index] = { x, y, width: Math.max(estimate.x + estimate.width, box.x + box.width + 2) - x,
+          height: Math.max(estimate.y + estimate.height, box.y + box.height + 2) - y };
+      }
+      const d = outsidePath(outer, areas);
+      if (path.getAttribute('d') !== d) path.setAttribute('d', d);
+    };
+    const observer = new ResizeObserver(measure);
+    for (const label of stepLabels.keys()) observer.observe(label);
+    queueMicrotask(measure);
   }
   // The judged segments run from centre to centre over the cards, cut around every label.
   if (scene.judged?.segments.length) {

@@ -4,6 +4,12 @@ For maintainers. Decision record: [PADR-0031](adr/0031-public-release-and-truste
 A release publishes the npm package `practonaut` and a GitHub release. Only a person with
 maintainer rights can start it; the publish step waits for a manual approval.
 
+## Checks on a release tag
+
+The read-only accessibility job runs `npm run test:a11y` against the tag. Preparation waits
+for it to succeed, checks out the same revision and runs the remaining test layers before
+packing. A failure in either job keeps the package out of the protected publish job.
+
 ## 1. What is published
 
 - The npm package contains the CLI, library entry, JSON schemas, Player, example world,
@@ -153,7 +159,7 @@ and select a successful **push** for the commit you want. Download the
 an empty directory. GitHub keeps it for seven days. The commit SHA identifies the build even
 when several commits carry the same package version.
 
-The **Development package** job waits for all platform and Node jobs and the secret scan. It
+The **Development package** job waits for all platform and Node jobs, the combined Linux check and the secret scan. It
 installs and tests the exact archive with `tools/test-pack.sh`. Compare its logged SHA-256 with
 `SHA256SUMS`, then run these commands from the extracted directory with Node.js 22.18 or newer
 and npm. On macOS, use `shasum -a 256 -c SHA256SUMS` for the first command.

@@ -11,12 +11,19 @@ needs no token. This is a development feature.
    settings as the candidate. Run at least three repeats per instance on each side.
 2. Keep the **entire** folder from each bench, including its original `report.json`. Leave each
    report beside its run directories. A report saved elsewhere with `--out` is insufficient.
-   Use separate, read-only copies during comparison.
+   Compare two independent runs in read-only folders. Pointing both inputs at the same
+   report file, even through different directory names or hard links, is invalid. The action
+   cannot tell whether somebody copied a report and called it a new run.
 3. On a clean runner, install the same pinned Practonaut package used for the runs under
    `$RUNNER_TEMP/practonaut`. Prepare that directory in a trusted step. An example in Bash for
    an already verified local package archive is
    `npm install --prefix "$RUNNER_TEMP/practonaut" --ignore-scripts --no-audit --no-fund ./practonaut.tgz`.
    No browser is needed for comparison.
+
+A completed run with a recorded nonzero agent exit code is inconsistent. Practonaut rejects
+that report even if the final drawing passes. Older recovered reports can have a missing
+exit code (`null`). Neither a consistency check nor a recheck of the drawing proves who
+created the files.
 
 ## Add the step
 
@@ -42,7 +49,7 @@ three outputs and fails the step for either a regression or invalid evidence.
 |---|---|---|
 | `clear` | 0 | All instances paired and none passed every baseline repeat and failed every candidate repeat. |
 | `regression` | 2 | At least one instance flipped from all passing to all failing. |
-| `invalid` | 1 | No decision. Check both installations, reports, repeated runs and saved evidence. |
+| `invalid` | 1 | No decision. Check the two paths, installations, process exits, repeat counts and saved evidence. |
 
 `instances` counts compared instances. `regressions` counts the complete flips.
 For invalid evidence the former is zero and the latter is empty. Infrastructure errors,
