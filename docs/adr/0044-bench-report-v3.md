@@ -10,6 +10,21 @@ finding, OpenAI Codex `gpt-6.1-sol`, Google `gemini-3.8-flash`) and again after 
 same day (two Claude Opus re-reviewers and Codex; dispositions at the end) · Implemented at
 session level by P3b; what each later strand implements is listed under Consequences
 
+### Addendum to decisions 7 and 9, 2026-12-12
+
+The schema holder reserves two additions for [scheduled edits](0048-co-actor-scenario.md)
+(issue #54, decisions 8 and 10). This step changes no writer or verification path.
+
+- A rejected co-actor mutation can carry a `stage` with its code. The structural refusal
+  `constraint_refused` belongs to `core`. The stage `defect` records a diagnostic and cannot
+  support a verified run. Existing records without a stage remain readable. They do not prove
+  the cause of a refusal.
+- `co_actor_fault` is a runner failure for an unjudged scheduled session with a recorded
+  rejection. The failure has no client parser, client code or evidence about model work.
+  It never exempts a run from its budget. An incomplete mutation log calls for
+  `evidence_incomplete`. Only independent replay can establish whether the recorded stage and
+  code agree with the board. The report schema alone cannot certify this.
+
 ## Context
 
 bench/2 is frozen: "after the release, a change to /2 needs a new schema version" (PADR-0036
@@ -564,7 +579,7 @@ strands adding required fields in parallel conflict, and a field decided twice m
    passed) carries `failure`: `reason` — `usage_limit`, `auth`, `api_error` (from the client's
    parser), `server_error` (artifact level, a server failure before the first forwarded
    `tools/call`, decision 1), `no_tool_call`, `evidence_incomplete` (a proxy log or a co-actor
-   mutation log that is not complete), `interrupted` or `runner`; `parser`, the versioned
+   mutation log that is not complete), `co_actor_fault` (see addendum), `interrupted` or `runner`; `parser`, the versioned
    identifier of the parser that classified it (null for the runner's own reasons); `code`, the
    client's or server's own identifier where it gives one (an HTTP status, an event subtype;
    letters, digits and `_.:-`, at most 64 characters), never free text; and `beforeModelWork` —
@@ -748,7 +763,7 @@ interface RunClientV3 {
 }
 interface RunFailure {
   reason: 'usage_limit' | 'auth' | 'api_error' | 'server_error' | 'no_tool_call' | 'evidence_incomplete'
-    | 'interrupted' | 'runner';                              // exempt only usage_limit and auth (decision 9)
+    | 'co_actor_fault' | 'interrupted' | 'runner';                              // exempt only usage_limit and auth (decision 9)
   parser: Id | null;                                         // versioned, e.g. 'claude-code-stream/1'
   code: string | null;                                       // /^[A-Za-z0-9_.:-]{1,64}$/, never free text
   beforeModelWork: boolean | null;
@@ -781,7 +796,10 @@ interface ArtifactSummary {
 }
 
 /** mutations.jsonl (session level): /2's record, the actor, and for the co-actor its schedule entry. */
-type MutationRecordV3 = MutationRecordV2 & ({ actor: 'agent' } | { actor: 'co-actor'; entry: Count; client: null });
+type MutationRecordV3 = MutationRecordV2 & ({ actor: 'agent' } | {
+  actor: 'co-actor'; entry: Count; client: null;
+  stage?: 'admission' | 'core' | 'view' | 'replay' | 'mirror' | 'deadline' | 'defect';  // rejected act only
+});
 /** proxy.jsonl (artifact level), written by the runner after the agent ended; never the arguments. */
 interface ProxyRecord {
   seq: Count; method: McpMethod | null; tool: ToolName | null;  // null method: outcome 'invalid'
