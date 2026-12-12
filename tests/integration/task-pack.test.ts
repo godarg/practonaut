@@ -3,19 +3,20 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLI = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
 const drawings = fileURLToPath(new URL('../../tasks/excalidraw/sources/connect/', import.meta.url));
 
-async function authoredPack(t: TestContext) {
+async function authoredPack(t: TestContext, inProfile = false) {
   const dir = await mkdtemp(join(process.env.PRACTONAUT_HOME!, 'pack-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const home = join(dir, 'home'), packs = join(dir, 'shared tasks'), source = join(packs, 'release');
   const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], {
-    encoding: 'utf8', env: { ...process.env, PRACTONAUT_HOME: home },
+    encoding: 'utf8', env: { ...process.env, ...(inProfile ? { HOME: dir, USERPROFILE: dir } : {}), PRACTONAUT_HOME: home },
   });
   // The local alias differs from the identity that must survive in the report.
   const made = cli('tasks', 'from-scenes', join(drawings, 'start.excalidraw'), join(drawings, 'goal.excalidraw'),
@@ -68,8 +69,8 @@ test('unexpected code in a pack stops validation and bench before any run is cre
   assert.equal(existsSync(benches), false);
 });
 
-test('bench --json separates progress from the result and identifies the evidence for rechecking', async t => {
-  const { cli, dir, packs } = await authoredPack(t);
+for (const inProfile of [false, true]) test(`bench --json separates progress and rechecks the evidence (${inProfile ? 'under ~/' : 'default profile'})`, async t => {
+  const { cli, dir, packs } = await authoredPack(t, inProfile);
   const out = join(dir, 'saved report.json');
   const result = cli('--lang', 'de', 'bench', '--pack', 'release', '--packs-dir', packs, '--agent', 'oracle',
     '--out', out, '--mirror', 'off', '--json');
@@ -82,7 +83,15 @@ test('bench --json separates progress from the result and identifies the evidenc
     ['session', 'consistency-checked', 'off', null]);
   assert.equal(receipt.report.endsWith('saved report.json'), true);
   assert.equal(result.stdout.includes('oracle.json'), false);
-  const rechecked = cli('report', out, '--verify', '--runs', receipt.runsDirectory, '--json');
+  // The CLI hides the account name even in JSON. Windows temp folders often live under ~.
+  const profile = inProfile ? dir : homedir();
+  const expand = (path: string) => path.startsWith('~/') ? join(profile, path.slice(2)) : path;
+  if (inProfile) {
+    assert.equal(receipt.report, '~/saved report.json');
+    assert.match(receipt.runsDirectory, /^~\/home\/bench\//);
+  }
+  assert.equal(await realpath(expand(receipt.report)), await realpath(out));
+  const rechecked = cli('report', expand(receipt.report), '--verify', '--runs', expand(receipt.runsDirectory), '--json');
   assert.equal(rechecked.status, 0, rechecked.stderr);
   assert.equal(JSON.parse(rechecked.stdout).verification.reverified, 1);
 });
