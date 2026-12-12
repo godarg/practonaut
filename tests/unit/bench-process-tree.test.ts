@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentStillRuns, killProcessTree } from '../../src/bench/run.ts';
+import { agentStillRuns, keepsAgentId, killProcessTree } from '../../src/bench/run.ts';
 
 // An agent's end is proven, or said not to be: Windows waits for taskkill from the system root,
 // POSIX probes the group after SIGKILL. Platform, environment and processes are injected.
@@ -49,4 +49,11 @@ test('POSIX: after SIGKILL the group is probed until no process of it is left, w
 test('recovery names the command that ends the agent on its platform', () => {
   assert.equal(agentStillRuns('a-s1-r1', 2024, 'win32'), 'run a-s1-r1: its agent (process 2024) still runs; end it and its process tree (taskkill /F /T /PID 2024) and recover again');
   assert.equal(agentStillRuns('a-s1-r1', 2024, 'linux'), 'run a-s1-r1: its agent (process 2024) still runs; end it and its process group (kill -9 -2024) and recover again');
+});
+
+test('an exited agent leaves its id only where recovery can still check what may run', () => {
+  assert.equal(keepsAgentId(true, 'linux'), false, 'POSIX: the group is proven gone');
+  assert.equal(keepsAgentId(false, 'darwin'), true, 'POSIX: a group left at the bound stays checkable (its id is not reused while it has a process)');
+  assert.equal(keepsAgentId(true, 'win32'), false);
+  assert.equal(keepsAgentId(false, 'win32'), false, 'Windows: recovery checks only the exited process, whose id Windows reuses');
 });

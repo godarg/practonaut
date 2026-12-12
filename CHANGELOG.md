@@ -148,8 +148,9 @@ All notable changes are recorded here. The format follows
 
 - `bench --recover` no longer refuses a bench whose agent had ended because Windows had given the
   agent's recorded process id to another process ("its agent (process N) still runs"). The bench now
-  removes `agent.pid` from a run folder once it has seen the agent's process group (on Windows its
-  process tree) end; it waits for that end within 5 s and says so when it is not proven. On Windows
+  removes `agent.pid` from a run folder once it has seen the agent's process group end (on Windows
+  once the agent's own process has exited); it waits for the end of the group or tree within 5 s and
+  says so when it is not proven. On Windows
   it runs `taskkill` from the system root instead of looking it up on `PATH`, and waits for it, also
   on a forced stop (a `taskkill` left running would die with the bench). The refusal names
   `taskkill /F /T /PID <pid>` on Windows instead of `kill -9 -<pid>`.

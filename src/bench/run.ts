@@ -272,6 +272,15 @@ function agentAlive(pid: number): boolean {
   try { process.kill(process.platform === 'win32' ? pid : -pid, 0); return true; }
   catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
 }
+/**
+ * Whether a run folder keeps its agent's id once the agent has exited: only while what `--recover`
+ * checks may still run. POSIX: the group, until its end is proven (a group id is not reused while the
+ * group has a process). Windows: recovery can check only the agent's own process, whose exit the bench
+ * has seen; kept, its id would name whatever process Windows gives it next.
+ */
+export function keepsAgentId(treeEnded: boolean, platform: NodeJS.Platform = process.platform): boolean {
+  return !treeEnded && platform !== 'win32';
+}
 /** How a person ends an agent and everything it started: its process group, on Windows its tree. */
 export function agentEndCommand(pid: number, platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32' ? `taskkill /F /T /PID ${pid}` : `kill -9 -${pid}`;
@@ -366,21 +375,22 @@ async function runExternal(argv: string[], cwd: string, env: NodeJS.ProcessEnv, 
       if (child.pid !== undefined) runningAgents.add(child.pid);
       // Beside the run's logs: `bench --recover` refuses while the agent of a killed bench still runs.
       if (child.pid !== undefined) try { writeFileSync(join(logs, AGENT_PID_FILE), `${child.pid}\n`, { mode: 0o600 }); } catch { /* recovery then cannot tell */ }
-      let timedOut = false, interrupted = false, settled = false, hardKill: ReturnType<typeof setTimeout> | undefined;
+      let timedOut = false, interrupted = false, settled = false, exited = false, hardKill: ReturnType<typeof setTimeout> | undefined;
       const stop = (): void => { void killProcessTree(child.pid, 'SIGTERM'); hardKill = setTimeout(() => { void killProcessTree(child.pid, 'SIGKILL'); }, 3_000); hardKill.unref(); };
       const timer = setTimeout(() => { timedOut = true; stop(); }, deadlineMs);
-      const onAbort = (): void => { if (settled) return; interrupted = true; stop(); };
+      const onAbort = (): void => { if (settled || exited) return; interrupted = true; stop(); };
       signal?.addEventListener('abort', onAbort, { once: true });
       const finish = (outcome: AgentOutcome): void => { if (settled) return; settled = true; if (child.pid !== undefined) runningAgents.delete(child.pid); clearTimeout(timer); clearTimeout(hardKill); signal?.removeEventListener('abort', onAbort); resolve(outcome); };
       child.once('error', () => finish({ status: 'agent_failed', exitCode: null, note: `agent command could not start: ${argv[0]}` }));
       // The agent's exit does not end what it started: the rest of its group (or tree) goes too, and
-      // the run ends once that end is proven or its bound has passed. Only a proven end removes the
-      // agent's id from the run folder; one left there makes `bench --recover` check the process.
+      // the run ends once that end is proven or its bound has passed (an unproven end is said). The
+      // deadline and an interrupt no longer signal a process whose exit was seen.
       child.once('exit', code => {
+        exited = true; clearTimeout(timer); clearTimeout(hardKill);
         const outcome: AgentOutcome = interrupted ? { status: 'interrupted', exitCode: code } : timedOut ? { status: 'timeout', exitCode: code } : { status: code === 0 ? 'completed' : 'agent_failed', exitCode: code };
         void killProcessTree(child.pid, 'SIGKILL').then(async ended => {
-          if (ended) await rm(join(logs, AGENT_PID_FILE), { force: true }).catch(() => {});
-          else if (child.pid !== undefined) onUnproven?.(child.pid);
+          if (!keepsAgentId(ended)) await rm(join(logs, AGENT_PID_FILE), { force: true }).catch(() => {});
+          if (!ended && child.pid !== undefined) onUnproven?.(child.pid);
           finish(outcome);
         });
       });
@@ -541,7 +551,7 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
           installation = launch.installation;
         }
         outcome = await runExternal(launch?.argv ?? argv, agentDirectory, env, home, deadlineMs, options.signal,
-          pid => options.progress?.(`${runId}: the end of its agent's process ${process.platform === 'win32' ? 'tree' : 'group'} is not proven; ${AGENT_PID_FILE} stays, and --recover checks it (${agentEndCommand(pid)})`));
+          pid => options.progress?.(`${runId}: the end of its agent's process ${process.platform === 'win32' ? 'tree' : 'group'} is not proven within ${TREE_END_MS / 1000} s; end what is left with ${agentEndCommand(pid)}${keepsAgentId(false) ? ` (${AGENT_PID_FILE} stays, and --recover checks it)` : ''}`));
         // The agent has ended: its stdout is bound by hash and read by the preset's parser — the
         // model, apiKeySource and version it reports, its own figures (self-reported, PADR-0039), the
         // tools its client offered (isolation evidence) and its own failure reports (PADR-0044).
