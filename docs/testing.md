@@ -356,12 +356,18 @@ The CI after-run follows once this branch is on `main` (a maintainer step).
 | Platform | Status |
 |---|---|
 | macOS arm64, Node 22 | development target, all layers measured locally |
-| Ubuntu, macOS, Windows (Node 22) | CI (`.github/workflows/ci.yml`, required checks `test (<os>)`): check, unit, build, integration, MCP and pack on all three; demo, adapter, e2e and a11y on Ubuntu; on Ubuntu, after the step that lifts the AppArmor restriction, `setup --app drawio` into a home under the runner's temporary folder, the draw.io layer with `PN_DRAWIO_REQUIRED=1` and its summary check, the summary uploaded, the home deleted (always). The job limit is 90 minutes. Platform branches are also unit-tested with a simulated platform (`tests/unit/platform.test.ts`). Linux and Windows were not tried by hand. |
+| Ubuntu, macOS, Windows (Node 22) | CI (`.github/workflows/ci.yml`, required checks `test (<os>)`): check, unit, build, integration, MCP and pack on all three; demo, adapter, e2e and a11y on Ubuntu; on Ubuntu, after the step that lifts the AppArmor restriction, `setup --app drawio` into a home under the runner's temporary folder, the draw.io layer with `PN_DRAWIO_REQUIRED=1` and its summary check, the summary uploaded, the home deleted (always). The platform matrix, accessibility suite and sandboxed conformance each have a 90-minute job limit. Platform branches are also unit-tested with a simulated platform (`tests/unit/platform.test.ts`). Linux and Windows were not tried by hand. |
 | Ubuntu, Node 24 and 26 | CI job `node <version> (ubuntu-latest)`, not a required check: check, unit, build, integration, MCP and pack. |
 | Ubuntu, Node 22, by hand | `.github/workflows/ci-recipe-check.yml` (`workflow_dispatch` only, not a required check): the CI recipe of `examples/ci/` with the packed checkout and the oracle agent; `plant_regression` must make it fail ([benchmarks](benchmarks/README.md) §7). |
 | macOS, Windows (Node 22), by hand | `.github/workflows/drawio-conformance.yml` (`workflow_dispatch` only, not a required check): `setup --app drawio` and the draw.io layer with `PN_DRAWIO_REQUIRED=1`, its summary uploaded, the home deleted; the summaries are committed before draw.io's acceptance ([PADR-0049](adr/0049-drawio-adapter.md) decision 8.7). |
 | Ubuntu, macOS, Windows (Node 22), by hand | `.github/workflows/native-open-repeat.yml` (`workflow_dispatch` only, not a required check): the H1 native file test alone, 20 jobs per platform after the engine build, evidence uploaded on failure ([Native Open ordering](#native-open-ordering)). |
 | Ubuntu, macOS, Windows (Node 22), by hand | `.github/workflows/host-deadline-repeat.yml` (`workflow_dispatch` only, not a required check): the two real-mirror host deadline tests, 5 jobs of 30 attempts each per platform beside the 0.3.0 gate's integration files, every browser close timed, the record uploaded after a pass too ([Host deadline tests](#host-deadline-tests)). |
+
+The Linux platform row is called `test (ubuntu-core)`. The required check
+`test (ubuntu-latest)` combines the full platform matrix with the two parallel Ubuntu jobs
+`Player and report accessibility` and `Sandboxed draw.io conformance`. All three results
+must be successful. A failure, cancellation, skip or missing result blocks the combined check.
+When diagnosing a failure, open the individual jobs first.
 
 ## Evaluator rules for worlds
 
