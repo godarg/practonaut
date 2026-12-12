@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,19 +32,43 @@ test('compare action rechecks complete evidence, distinguishes a regression and 
     const baseline = bench('baseline', 'oracle.json');
     const candidate = bench('with a space & a dollar $', 'oracle.json');
     const regressed = bench('regressed', 'oracle-regressed.json');
+    const anotherShort = bench('other short', 'oracle.json', 1);
     const short = bench('short', 'oracle.json', 1);
     const output = join(temp, 'outputs');
     const run = (base: string, next: string) => spawnSync(process.execPath, [join(root, meta.runs.main)], {
       cwd: temp, encoding: 'utf8',
       env: { ...process.env, RUNNER_TEMP: temp, INPUT_BASELINE: base, INPUT_CANDIDATE: next, GITHUB_OUTPUT: output },
     });
+    const alias = join(temp, 'alias');
+    await symlink(baseline, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const linked = join(temp, 'linked');
+    await cp(baseline, linked, { recursive: true });
+    await rm(join(linked, 'report.json'));
+    await link(join(baseline, 'report.json'), join(linked, 'report.json'));
+    const outcomes = [baseline, alias, linked].map(next => run(baseline, next).status);
+    for (const folder of [candidate, regressed]) {
+      const file = join(folder, 'report.json');
+      const saved = await readFile(file, 'utf8');
+      const bad = JSON.parse(saved);
+      bad.runs[0].agentExitCode = 42;
+      await writeFile(file, JSON.stringify(bad));
+      outcomes.push(run(baseline, folder).status, run(folder, baseline).status);
+      const verdict = join(folder, 'invalid-verdict.json');
+      const invalid = spawnSync(process.execPath, [fileURLToPath(cli), 'report', file, '--verify', '--verdict', verdict],
+        { cwd: temp, encoding: 'utf8' });
+      assert.equal(invalid.status, 2, 'the CLI rejects an invalid report with exit 2');
+      assert.match(invalid.stderr, /agentExitCode/);
+      await assert.rejects(access(verdict), { code: 'ENOENT' });
+      await writeFile(file, saved);
+    }
+    assert.deepEqual(outcomes, Array(7).fill(1), 'each alias and contradictory exit is invalid');
     const pass = run(baseline, candidate);
     assert.equal(pass.status, 0, pass.stderr);
     assert.match(pass.stdout, /1 paired instance/);
     const fail = run(baseline, regressed);
     assert.equal(fail.status, 2, fail.stderr);
     assert.match(fail.stderr, /1 instance regression/);
-    assert.equal(run(short, short).status, 1, 'one repeat supplies no regression signal');
+    assert.equal(run(short, anotherShort).status, 1, 'one repeat supplies no regression signal');
     assert.equal(run(regressed, baseline).status, 0, 'an improvement is allowed');
     const before = await readFile(join(candidate, 'report.json'), 'utf8');
     const status = JSON.parse(before);
@@ -67,7 +91,7 @@ test('compare action rechecks complete evidence, distinguishes a regression and 
     await rm(join(candidate, report.runs[0].id, 'checker.json'));
     assert.equal(run(baseline, candidate).status, 1, 'a report alone cannot pass');
     assert.equal((await readFile(output, 'utf8')).trim().split('\n').filter(line => line.startsWith('outcome=')).join(' '),
-      'outcome=clear outcome=regression outcome=invalid outcome=clear ' +
+      'outcome=invalid '.repeat(7) + 'outcome=clear outcome=regression outcome=invalid outcome=clear ' +
       'outcome=invalid outcome=invalid outcome=invalid outcome=invalid outcome=invalid');
   } finally { await rm(temp, { recursive: true, force: true }); }
 });
