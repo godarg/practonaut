@@ -8,6 +8,11 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- `tasks from-session` checks a practice export from Excalidraw or draw.io against
+  the original task and saves a new task pack with the demonstrated route.
+- `tasks from-scenes` now writes the reference with owner-only permissions on POSIX.
+  Replacing a reference with `--force` preserves other links to the old file.
+
 - `tasks init first-flow` creates a checked local task pack from two bundled drawings.
   Run its reference with `bench --pack first-flow --agent oracle --mirror off`.
 

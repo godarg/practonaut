@@ -60,3 +60,5 @@ commit ids or folders that are not in the public repository; the decisions stand
 | [PADR-0049](0049-drawio-adapter.md) | draw.io as application #2: a verified download behind the shared shell, the embed protocol only, declared structural constraints, and an independent `.drawio` reader | proposed | 2026-10-18 |
 | [PADR-0050](0050-browser-close-is-a-bounded-request.md) | A browser close is a bounded request on top of Playwright's own forced end | accepted | 2026-10-19 |
 | [PADR-0051](0051-local-task-packs.md) | Named local task packs | proposed | 2026-12-11 |
+| [PADR-0052](0052-session-to-task.md) | Turn an exported practice session into a task | proposed | 2026-12-12 |
+| [PADR-0054](0054-native-practice.md) | Reuse a draw.io practice export in its original application | proposed | 2026-12-12 |
