@@ -76,6 +76,8 @@ test('Create opens on two drawings without repair controls, including on resume'
       await page.getByTestId('two-scenes-blank').waitFor();
       const intro = await page.getByTestId('create-ways').innerText();
       assert.match(intro, language === 'en' ? /Practice/ : /Üben/);
+      assert.match(intro, /Excalidraw/);
+      assert.match(intro, /draw\.io/);
       assert.match(intro, /--legacy-repair/);
     }
     assert.deepEqual(s.external, []);
