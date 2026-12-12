@@ -459,6 +459,14 @@ test('the void rule counts infrastructure errors, missing and unattested runs ov
   assert.deepEqual([result.spend.total, result.verdict, result.voidReason], [101, 'void', 'budget']);
 });
 
+test('a declared ladder agent without a held-out report refuses the gate; its runs never leave the denominator', () => {
+  const [opus, sonnet, haiku] = passing();
+  refused(() => computeGate(inputOf(round, [opus!, sonnet!])), 'ladder_missing', new RegExp(`no held-out report of ${HAIKU}`));
+  refused(() => computeGate(inputOf(round, [opus!, haiku!])), 'ladder_missing', new RegExp(`no held-out report of ${SONNET}`));
+  const whole = computeGate(inputOf(round, [opus!, sonnet!, haiku!]));
+  assert.deepEqual([whole.ladderRuns, whole.agents.filter(agent => agent.role === 'ladder').map(agent => agent.instances)], [78, [26, 26, 26]]);
+});
+
 test('ladder agents: the declared preset and model, the billing class, the tools restricted, one prompt, one key source and one release line per client, the pinned Practonaut', () => {
   const [opus, sonnet, haiku] = passing();
   const swap = (value: GateReport): ReturnType<typeof inputOf> => inputOf(round, [opus!, value, haiku!]);

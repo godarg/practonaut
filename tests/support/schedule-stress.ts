@@ -167,7 +167,7 @@ async function split(app: ChallengeApp, steps: number, registry: AdapterRegistry
     assert.equal(replay.hash, view.hash);
     assert.deepEqual(replay.outcomes.map(o => o.refused?.code), [undefined, 'real_tool_disagrees', 'mirror_unavailable']);
     await assert.rejects(owner.finish(view.revision), { code: 'real_tool_disagrees' });
-    const statistics = humanEditMetrics([{ run: app + '-' + steps, status: 'co_actor_fault', replay }]);
+    const statistics = humanEditMetrics([app + '-' + steps], [{ run: app + '-' + steps, status: 'co_actor_fault', replay }]);
     // One run with two machinery failures: counted once, both diagnoses kept (D12).
     assert.equal(statistics.infrastructure, 1);
     assert.equal(statistics.affectedRuns, 1);

@@ -514,8 +514,11 @@ history, whereas undo removes that turn. **Kept** counts surviving turns. It say
 the continued existence of an object or who supplied its final content.
 
 The internal arithmetic flags machinery faults above 1% of ladder runs, listing stage and code.
-The separate 5% infrastructure rule includes missing, unattested and unrecorded runs. A single
-fault in 78 runs exceeds 1% and by itself stays below 5%. These are diagnostic examples. No
+The separate 5% infrastructure rule includes missing, unattested and unrecorded runs. Both count
+over the declared ladder, every declared model on every held-out instance: a slot without a run,
+whether its report is absent or was refused because a judged completion lost its evidence, counts
+as missing, and a run outside the declaration is refused. A single fault in 78 runs exceeds 1%
+and by itself stays below 5%. These are diagnostic examples. No
 held-out result or model quality follows from these probes.
 
 An internal [scenario capture](../../src/bench/scenario.ts) exercises the recording contract

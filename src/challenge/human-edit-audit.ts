@@ -80,13 +80,22 @@ type LadderEntry = { run: string } & (
   { status: 'other-infrastructure' }
 );
 
-/** Descriptive arithmetic over an already independently verified ladder, including
- * missing slots. A retained entry means a turn in the final history, even if a
- * later deletion removed its object. Never infer retention from the board. */
-export function humanEditMetrics(runs: readonly LadderEntry[]) {
-  if (!runs.length || new Set(runs.map(r => r.run)).size !== runs.length) throw new Error('empty or duplicate ladder');
+/** Descriptive arithmetic over an already independently verified ladder. `declared` names every
+ * slot of the declared ladder (each declared model on each held-out instance), so the denominators
+ * come from the declaration, never from the entries a caller happened to read: a declared slot
+ * without an entry (no report, or a report whose judged completion lost its evidence and was
+ * refused) counts as missing infrastructure, and an entry outside the declaration refuses. A
+ * retained entry means a turn in the final history, even if a later deletion removed its object.
+ * Never infer retention from the board. */
+export function humanEditMetrics(declared: readonly string[], runs: readonly LadderEntry[]) {
+  const slots = new Set(declared);
+  if (!declared.length || slots.size !== declared.length) throw new Error('empty or duplicate declared ladder');
+  if (new Set(runs.map(r => r.run)).size !== runs.length) throw new Error('duplicate ladder entry');
+  const undeclared = runs.find(r => !slots.has(r.run));
+  if (undeclared) throw new Error(`ladder entry ${undeclared.run} is not a declared slot`);
+  const given = new Set(runs.map(r => r.run)), missing = declared.filter(slot => !given.has(slot));
   const faults: Array<{ run: string; stage: string; code: string }> = [];
-  let infrastructure = 0, affectedRuns = 0, passing = 0, passedWithoutAll = 0;
+  let infrastructure = missing.length, affectedRuns = 0, passing = 0, passedWithoutAll = 0;
   for (const row of runs) {
     if (row.status !== 'judged') infrastructure++;
     if (row.status === 'other-infrastructure') continue;
@@ -107,7 +116,7 @@ export function humanEditMetrics(runs: readonly LadderEntry[]) {
       if (kept < coActor.accepted) passedWithoutAll++;
     }
   }
-  return { runs: runs.length, passing, passedWithoutAll, reconsiderLimit: passing > 0 && passedWithoutAll * 10 > passing,
-    infrastructure, affectedRuns, faults, aboveOnePercent: affectedRuns * 100 > runs.length,
-    voidForInfrastructure: infrastructure / runs.length > GATE.maxInfraShare };
+  return { runs: declared.length, missing, passing, passedWithoutAll, reconsiderLimit: passing > 0 && passedWithoutAll * 10 > passing,
+    infrastructure, affectedRuns, faults, aboveOnePercent: affectedRuns * 100 > declared.length,
+    voidForInfrastructure: infrastructure / declared.length > GATE.maxInfraShare };
 }

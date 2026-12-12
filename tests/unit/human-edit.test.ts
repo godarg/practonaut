@@ -102,6 +102,9 @@ test('a blind plan cannot look up a guest id, and a second stale refusal ends th
   assert.equal(observations, 2);
 });
 
+/** Metrics over exactly the entries given, every one a declared slot. */
+const metricsOf = (runs: Parameters<typeof humanEditMetrics>[1]) => humanEditMetrics(runs.map(r => r.run), runs);
+
 test('one machinery fault in 78 runs is flagged but does not void the round', () => {
   const kept = { actions: 2, agentActions: 1, hash: '0'.repeat(64),
     coActor: { planned: 1, fired: 1, accepted: 1, rejected: 0 }, outcomes: [{ entry: 0, kept: true, changed: true }] };
@@ -112,20 +115,20 @@ test('one machinery fault in 78 runs is flagged but does not void the round', ()
     ...lost, coActor: { planned: 1, fired: 1, accepted: 0, rejected: 1 },
     outcomes: [{ entry: 0, changed: false, kept: false, refused: { stage: 'deadline', code: 'mirror_timeout' } }],
   } };
-  const metrics = humanEditMetrics([...passed(77), fault]);
+  const metrics = metricsOf([...passed(77), fault]);
   assert.deepEqual(metrics.faults, [{ run: 'failure', stage: 'deadline', code: 'mirror_timeout' }]);
   assert.equal(metrics.aboveOnePercent, true);
   assert.equal(metrics.voidForInfrastructure, false);
   assert.equal(metrics.passedWithoutAll, 1);
-  assert.equal(humanEditMetrics([...passed(99), fault]).aboveOnePercent, false);
-  assert.equal(humanEditMetrics([...passed(19), fault]).voidForInfrastructure, false);
-  assert.equal(humanEditMetrics([...passed(18), fault, { status: 'other-infrastructure', run: 'missing' }]).voidForInfrastructure, true);
-  assert.equal(humanEditMetrics(passed(10)).reconsiderLimit, false);
-  assert.equal(humanEditMetrics(passed(9)).reconsiderLimit, true);
-  assert.throws(() => humanEditMetrics([]), /empty/);
-  assert.throws(() => humanEditMetrics([fault, fault]), /duplicate/);
-  assert.throws(() => humanEditMetrics([{ ...fault, replay: lost }]), /fault/);
-  assert.throws(() => humanEditMetrics([{ ...passed(1)[0]!, replay: { ...lost, actions: 2 } }]), /attribution/);
+  assert.equal(metricsOf([...passed(99), fault]).aboveOnePercent, false);
+  assert.equal(metricsOf([...passed(19), fault]).voidForInfrastructure, false);
+  assert.equal(metricsOf([...passed(18), fault, { status: 'other-infrastructure', run: 'missing' }]).voidForInfrastructure, true);
+  assert.equal(metricsOf(passed(10)).reconsiderLimit, false);
+  assert.equal(metricsOf(passed(9)).reconsiderLimit, true);
+  assert.throws(() => metricsOf([]), /empty/);
+  assert.throws(() => metricsOf([fault, fault]), /duplicate/);
+  assert.throws(() => metricsOf([{ ...fault, replay: lost }]), /fault/);
+  assert.throws(() => metricsOf([{ ...passed(1)[0]!, replay: { ...lost, actions: 2 } }]), /attribution/);
 });
 
 test('two machinery failures in one run count once and retain both diagnoses', () => {
@@ -141,11 +144,43 @@ test('two machinery failures in one run count once and retain both diagnoses', (
     run: String(i), status: 'judged' as const, passed: false, replay: { actions: 0, agentActions: 0, hash: '1'.repeat(64),
       coActor: { planned: 3, fired: 0, accepted: 0, rejected: 0 }, outcomes: [] },
   }));
-  const result = humanEditMetrics([sample, ...clean]);
+  const result = metricsOf([sample, ...clean]);
   assert.equal(result.infrastructure, 1);
   assert.equal(result.affectedRuns, 1);
   assert.deepEqual(result.faults.map(item => item.code), ['real_tool_disagrees', 'mirror_unavailable']);
   assert.equal(result.aboveOnePercent, false); // 1 / 100, not 2 / 100
   assert.equal(result.voidForInfrastructure, false);
-  assert.throws(() => humanEditMetrics([{ ...sample, status: 'judged', passed: true }]), /inconsistent fault/);
+  assert.throws(() => metricsOf([{ ...sample, status: 'judged', passed: true }]), /inconsistent fault/);
+});
+
+test('every declared ladder slot stays in the denominators: a slot without an entry is missing infrastructure', () => {
+  // Three declared models on 26 held-out instances of a scheduled family (PADR-0048 decision 12):
+  // 78 slots. A slot has no entry when its model has no report, or when the reader refused the
+  // report because a judged completion lost its evidence (D12); neither may shrink the round.
+  const models = ['opus', 'sonnet', 'haiku'], instances = Array.from({ length: 26 }, (_, i) => `human-edit-${i}`);
+  const declared = models.flatMap(model => instances.map(task => `${model}/${task}`));
+  const replay = { actions: 2, agentActions: 1, hash: '0'.repeat(64), coActor: { planned: 1, fired: 1, accepted: 1, rejected: 0 }, outcomes: [{ entry: 0, kept: true, changed: true }] };
+  const judged = (run: string) => ({ run, status: 'judged' as const, passed: true, replay });
+  const fault = (run: string) => ({ run, status: 'co_actor_fault' as const, replay: { ...replay, actions: 1,
+    coActor: { planned: 1, fired: 1, accepted: 0, rejected: 1 },
+    outcomes: [{ entry: 0, changed: false, kept: false, refused: { stage: 'mirror', code: 'mirror_unavailable' } }] } });
+  const complete = [fault(declared[0]!), ...declared.slice(1).map(judged)];
+  const whole = humanEditMetrics(declared, complete);
+  assert.deepEqual([whole.runs, whole.missing, whole.infrastructure, whole.voidForInfrastructure, whole.aboveOnePercent], [78, [], 1, false, true]);
+  // Three slots without an entry: 4 of 78 (5.1 %) is void; counted over the 75 entries it would not be.
+  const holes = humanEditMetrics(declared, complete.filter(r => !['sonnet/human-edit-3', 'sonnet/human-edit-4', 'haiku/human-edit-9'].includes(r.run)));
+  assert.deepEqual([holes.runs, holes.missing, holes.infrastructure, holes.passing, holes.voidForInfrastructure],
+    [78, ['sonnet/human-edit-3', 'sonnet/human-edit-4', 'haiku/human-edit-9'], 4, 74, true]);
+  // A declared model without any report: all 26 of its slots are missing, never a two-model round.
+  const noHaiku = humanEditMetrics(declared, complete.filter(r => !r.run.startsWith('haiku/')));
+  assert.deepEqual([noHaiku.runs, noHaiku.missing.length, noHaiku.infrastructure, noHaiku.voidForInfrastructure], [78, 26, 27, true]);
+  // The co-actor threshold is 1 % of the declared ladder runs: one fault in 100 declared slots is not
+  // above it, even with a slot missing (1 of 99 entries would be).
+  const hundred = Array.from({ length: 100 }, (_, i) => `slot-${i}`);
+  const one = humanEditMetrics(hundred, [fault('slot-0'), ...hundred.slice(1, 99).map(judged)]);
+  assert.deepEqual([one.runs, one.missing, one.aboveOnePercent], [100, ['slot-99'], false]);
+  // An entry outside the declaration, a duplicate entry or an empty declaration refuses.
+  assert.throws(() => humanEditMetrics(declared, [...complete, judged('opus/human-edit-26')]), /not a declared slot/);
+  assert.throws(() => humanEditMetrics(declared, [...complete, judged(declared[1]!)]), /duplicate/);
+  assert.throws(() => humanEditMetrics([], []), /empty/);
 });
