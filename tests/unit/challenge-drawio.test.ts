@@ -19,6 +19,12 @@ test('--app drawio: the same instances in a draw.io world, with equal identities
       assert.equal(taskIdentity(drawio.world, task.id, 1), taskIdentity(excalidraw.world, task.id, 1), `${family} ${task.id}`);
       const oracle = drawio.oracles.find(entry => entry.taskId === task.id)!, world = taskWorld(drawio.world, task.id), seed = oracle.seeds.drawn!;
       assert.equal(oracle.worldId, drawio.world.id);
+      if (family === 'layout') {
+        const original = excalidraw.oracles.find(entry => entry.taskId === task.id)!;
+        assert.notEqual(oracle.worldId, original.worldId);
+        assert.ok(oracle.nearMisses.some(miss => miss.kind.startsWith('layout-') && miss.violates.length === 1));
+        assert.deepEqual(oracle.nearMisses, original.nearMisses, 'the second world keeps every spatial counterexample');
+      }
       const reference = runOracle(world, seed, task.id, oracle.steps);
       assert.ok(reference.ok && checkState(world, reference.session.state, { seed, taskId: task.id }).passed, `${task.id} reference`);
       for (const miss of oracle.nearMisses) { const tried = runOracle(world, seed, task.id, miss.steps); assert.ok(tried.ok && !checkState(world, tried.session.state, { seed, taskId: task.id }).passed, `${task.id} ${miss.id}`); }

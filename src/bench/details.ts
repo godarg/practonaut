@@ -21,13 +21,15 @@ import { LIMITS } from '../package/limits.ts';
 import { evaluate } from '../predicate/index.ts';
 import { generateVariant } from '../world/variant.ts';
 import { validateState } from '../world/schema.ts';
-import { worldEra, type Action, type Localized, type SessionData, type State, type World } from '../world/types.ts';
+import { isLayoutPredicate, worldEra, type Action, type Localized, type Predicate, type SessionData, type State, type Step, type World } from '../world/types.ts';
 import { libraryReferences, MAX_REFERENCES_BYTES, readRegularFile, ReferencesFileSchema, worldContentHash, worldFromPackage } from './world.ts';
 import { BENCH_REFERENCES_FILE, BENCH_SCHEMA_V3, BENCH_WORLD_FILE } from './report.ts';
 import { asView, nativeFileOf, type BenchReportView, type ReportInput, type SessionReportView, type ViewSessionRun } from './view.ts';
 import { MAX_LOG_BYTES, parseCallLog, parseMutations, RUN_EVIDENCE, type CallRecord, type MutationRecord } from './evidence.ts';
-import { drawioPlacement, engineSvgMarkup, MAX_SVG_BYTES, readEngineSvg, type EngineSvg } from './svg.ts';
-import { boardObjects, framesOf, groupOutlines, groupsOf, PICTURE_FLOOR, PICTURE_FLOOR_DRAWIO, pictureOverflow, schematicBounds, schematicSvg, unionBox, type BoardObject, type Box, type FrameLegend, type GroupLegend } from './schematic.ts';
+import { drawioPlacement, engineSvgMarkup, exportHalo, MAX_SVG_BYTES, readEngineSvg, type EngineSvg } from './svg.ts';
+import { boardObjects, framesOf, groupOutlines, groupsOf, judgedBounds, judgedOverlay, judgedParts, pictureMinWidth, pictureOverflow, PICTURE_FLOOR, PICTURE_FLOOR_DRAWIO, schematicBounds, schematicHalo, schematicSvg, schematicText, textFloorScale, unionBox, type BoardObject, type Box, type FrameLegend, type GroupLegend, type JudgedParts, type MarkPlacement, type OverlayContext } from './schematic.ts';
+import { layoutReasons, type LayoutReason } from '../predicate/index.ts';
+import type { LayoutOverlay } from '../host/protocol.ts';
 
 /** File names of the judged artifacts in a run folder (as `run.ts` writes them). */
 const ARTIFACT = Object.freeze({ session: 'session.json', native: 'native.excalidraw', checker: 'checker.json' });
@@ -64,16 +66,65 @@ export interface RunDetail {
   /** A pair drawn at its exact width (draw.io's export, one px per unit): the frame width each picture
    * needs, so its line and faded edge appear only where its frame is narrower (design review D2-F3). */
   fit?: { final: number; target: number };
-  /** The first object where the final board and the target differ lies in the right half of the
-   * shared viewBox: a picture that scrolls opens at that end. */
-  fromEnd: boolean;
+  /** Where each picture of a scrolling pair opens (openingSide): at the end of its own first difference
+   * from the other, when that end shows one of its steps. */
+  opening: { final: 'start' | 'end'; target: 'start' | 'end' };
   /** The export carries the judged state's group outline (it shows no groups of its own). */
   groupOverlay: boolean;
+  /** A layout task's judged geometry (PADR-0047 decision 7): the conditions' overlays, whether the
+   * pictures draw them, and for each unmet layout clause its numbered reasons from the shared analysis. */
+  layout: { overlays: LayoutOverlay[]; drawn: boolean; marks: LayoutMark[]; parts: { final: JudgedParts; target: JudgedParts | null } } | null;
   calls: CallSummary | null; callsMissing: Missing | null;
   /** Distinct MCP client names that changed the board (from the mutation log). */
   clients: string[];
   rejected: Array<[string, number]>;
 }
+/** One reason an unmet layout clause names (at most five per clause), labelled on the final board and
+ * in its legend by its condition and its place among that condition's reasons ("7.1", design review
+ * L1-F11). `names` gives each named object as the board shows it: a step's label, an arrow's end
+ * labels (null for a loose end). `measured` gives the legend its numbers in px (L1-F10): how far apart
+ * two boxes are (negative: they overlap), how much two anchors differ, how far two boxes overlap along
+ * the axis, or the smallest and the largest gap. */
+export interface LayoutMark {
+  number: number; label: string; condition: number; clause: LayoutOverlay; reason: LayoutReason;
+  names: Record<string, { step: string } | { from: string | null; to: string | null }>;
+  measured?: { value: number } | { smallest: number; largest: number };
+}
+/** The marks of the unmet layout clauses of `conditions` on `state`, numbered from 1; a clause whose
+ * boxes leave the judged range gets none (the checker refuses such a board). */
+export function layoutMarks(state: State, conditions: ReadonlyArray<{ predicate: Predicate; layout?: LayoutOverlay }>): LayoutMark[] {
+  const marks: LayoutMark[] = [];
+  const label = (id: string): string => { const object = state.objects[id]; return object?.type === 'step' ? object.label : ''; };
+  const name = (id: string): LayoutMark['names'][string] => { const object = state.objects[id]; return object?.type === 'arrow' ? { from: object.from === null ? null : label(object.from), to: object.to === null ? null : label(object.to) } : { step: label(id) }; };
+  const box = (id: string): { x: number; y: number; width: number; height: number } => { const object = state.objects[id]; return object?.type === 'step' ? object : { x: 0, y: 0, width: 0, height: 0 }; };
+  // Along an axis: where a box starts and ends; the gap between two boxes (negative when they overlap).
+  const span = (id: string, axis: 'x' | 'y'): [number, number] => { const b = box(id); return axis === 'x' ? [b.x, b.x + b.width] : [b.y, b.y + b.height]; };
+  const gap = (a: string, b: string, axis: 'x' | 'y'): number => { const [s, e] = span(a, axis), [t, f] = span(b, axis); return Math.max(t - e, s - f); };
+  const anchor = (id: string, axis: 'x' | 'y', at: 'start' | 'center' | 'end'): number => { const [s, e] = span(id, axis); return at === 'start' ? s : at === 'end' ? e : (s + e) / 2; };
+  const measure = (reason: LayoutReason, clause: LayoutOverlay): LayoutMark['measured'] => {
+    if (reason.kind === 'overlap' && clause.op === 'noOverlap' && clause.gap > 0) return { value: Math.max(gap(reason.steps[0], reason.steps[1], 'x'), gap(reason.steps[0], reason.steps[1], 'y')) };
+    if (reason.kind === 'spread' && clause.op === 'aligned') return { value: Math.abs(anchor(reason.steps[0], clause.axis, clause.anchor) - anchor(reason.steps[1], clause.axis, clause.anchor)) };
+    if (reason.kind === 'projection' && clause.op === 'evenlySpaced') return { value: -gap(reason.steps[0], reason.steps[1], clause.axis) };
+    if (reason.kind === 'gaps' && clause.op === 'evenlySpaced') return { smallest: gap(reason.smallest[0], reason.smallest[1], clause.axis), largest: gap(reason.largest[0], reason.largest[1], clause.axis) };
+    return undefined;
+  };
+  conditions.forEach((condition, index) => {
+    if (!condition.layout || !isLayoutPredicate(condition.predicate)) return;
+    let reasons: LayoutReason[];
+    try { reasons = layoutReasons(condition.predicate, state, 5); } catch { return; }
+    reasons.forEach((reason, k) => {
+      const ids = 'steps' in reason ? reason.steps : 'arrows' in reason ? reason.arrows : reason.kind === 'gaps' ? [...reason.smallest, ...reason.largest] : reason.kind === 'loose' ? [reason.arrow] : reason.kind === 'outside' ? [reason.step] : reason.kind === 'touch' ? [reason.arrow, reason.step] : [];
+      const measured = measure(reason, condition.layout!);
+      marks.push({ number: marks.length + 1, label: `${index + 1}.${k + 1}`, condition: index + 1, clause: condition.layout!, reason, names: Object.fromEntries(ids.map(id => [id, name(id)])), ...(measured ? { measured } : {}) });
+    });
+  });
+  return marks;
+}
+/** Where the marks go on the picture: the steps and arrows each reason names. */
+const placements = (marks: readonly LayoutMark[]): MarkPlacement[] => marks.map(mark => {
+  const ids = Object.entries(mark.names);
+  return { label: mark.label, steps: [...new Set(ids.filter(([, value]) => 'step' in value).map(([id]) => id))], arrows: ids.filter(([, value]) => !('step' in value)).map(([id]) => id) };
+});
 export interface ReportDetails {
   folder: 'read' | 'missing' | 'world-changed' | 'world-unreadable'; runs: Map<string, RunDetail>;
   /** Error-class explanations by task, seed and id, from the bundled library when the report's world is
@@ -255,7 +306,7 @@ export function firstDifference(final: State, target: State): number | null {
 }
 
 /** Reads the details of every run from `folder` (the bench folder); `null` folder: none given. */
-export async function loadReportDetails(input: ReportInput, folder: string | null, words: { group: string; loose: string; finalBoard: string; target: string }): Promise<ReportDetails> {
+export async function loadReportDetails(input: ReportInput, folder: string | null, words: { group: string; loose: string; finalBoard: string; target: string; canvas: string }): Promise<ReportDetails> {
   const report = asView(input);
   const runs = new Map<string, RunDetail>();
   const explanations = await libraryExplanations(report).catch(() => new Map<string, Localized>());
@@ -269,7 +320,7 @@ export async function loadReportDetails(input: ReportInput, folder: string | nul
   const world = found.world, references = await boundReferences(report, folder);
   const mirror = report.environment.mirror;
   for (const [index, run] of report.runs.entries()) {
-    const detail: RunDetail = { run, conditions: null, conditionsMissing: null, traceError: null, errors: [], trajectory: null, trajectoryMissing: null, picture: null, groups: [], frames: [], objects: [], target: null, targetMissing: null, targetObjects: [], overflow: 'none', fromEnd: false, groupOverlay: false, calls: null, callsMissing: null, clients: [], rejected: [] };
+    const detail: RunDetail = { run, conditions: null, conditionsMissing: null, traceError: null, errors: [], trajectory: null, trajectoryMissing: null, picture: null, groups: [], frames: [], objects: [], target: null, targetMissing: null, targetObjects: [], overflow: 'none', opening: { final: 'start', target: 'start' }, groupOverlay: false, layout: null, calls: null, callsMissing: null, clients: [], rejected: [] };
     runs.set(run.id, detail);
     const variant = generateVariant(world, run.seed), task = variant.tasks.find(candidate => candidate.id === run.taskId);
     if (!task) continue;
@@ -339,13 +390,15 @@ export async function loadReportDetails(input: ReportInput, folder: string | nul
       const read = await bound(folder, run.id, RUN_EVIDENCE.board, board, MAX_SVG_BYTES);
       if ('text' in read) {
         try {
-          const svg = readEngineSvg(read.text, `run${index}-engine`);
+          const prefix = `run${index}-engine`;
           if (drawio) {
             // draw.io's export lies at the board's coordinates less its own top-left corner: the judged
             // steps' shapes in it give the shift (PADR-0049), so the pair shares one viewBox.
-            const live = Object.values(state.objects).flatMap(object => object.type === 'step' && !object.deleted ? [{ id: object.id, x: object.x, y: object.y }] : []);
+            const live = Object.values(state.objects).filter((object): object is Step => object.type === 'step' && !object.deleted);
+            const svg = readEngineSvg(read.text, prefix, new Map(live.map(step => [step.id, step.label])));
             engine = { read: svg, box: drawioPlacement(read.text, live) };
           } else {
+            const svg = readEngineSvg(read.text, prefix);
             let scene: Box | null = null;
             if (run.artifacts.native) { const native = await bound(folder, run.id, nativeName, run.artifacts.native); if ('text' in native) { try { scene = sceneBounds(native.text); } catch { scene = null; } } }
             engine = { read: svg, box: scene ? { x: scene.x - (svg.box.width - scene.width) / 2, y: scene.y - (svg.box.height - scene.height) / 2, width: svg.box.width, height: svg.box.height } : null };
@@ -364,7 +417,13 @@ export async function loadReportDetails(input: ReportInput, folder: string | nul
     }
     // One viewBox for the pair: the union in board units; an export whose place is unknown gets a frame
     // of the same size as the target's, so the two are still drawn at one scale.
-    const finalBox = engine ? engine.box ?? engine.read.box : schematicBounds(state), targetBox = target ? schematicBounds(target) : null;
+    // A layout task's judged geometry (PADR-0047 decision 7): its canvases join the viewBox, its unmet
+    // clauses' reasons come from the same analysis that decided the verdict.
+    const overlays = conditions.flatMap(condition => condition.layout ? [condition.layout] : []);
+    const marks = overlays.length ? layoutMarks(state, conditions) : [];
+    const judged = judgedBounds(overlays);
+    const withJudged = (box: Box): Box => judged.length ? unionBox(box, ...judged) : box;
+    const finalBox = engine ? engine.box ? withJudged(engine.box) : engine.read.box : withJudged(schematicBounds(state)), targetBox = target ? withJudged(schematicBounds(target)) : null;
     let finalView = finalBox, targetView = targetBox;
     if (targetBox && (!engine || engine.box)) finalView = targetView = unionBox(finalBox, targetBox);
     else if (targetBox) { const width = Math.max(finalBox.width, targetBox.width), height = Math.max(finalBox.height, targetBox.height); finalView = { ...finalBox, width, height }; targetView = { ...targetBox, width, height }; }
@@ -375,19 +434,71 @@ export async function loadReportDetails(input: ReportInput, folder: string | nul
     const placed = !engine || engine.box !== null;
     // draw.io's own picture draws its text at 12 units: the pair is never drawn below one px per unit.
     const floor = engine && drawio ? PICTURE_FLOOR_DRAWIO : PICTURE_FLOOR;
+    if (overlays.length) detail.layout = { overlays, drawn: placed, marks, parts: { final: judgedParts(state, overlays), target: target ? judgedParts(target, overlays) : null } };
+    // Both pictures share one size class, wide enough that the export's smallest text (a frame's name) stays at 12 px.
+    const scale = engine && !drawio ? textFloorScale(engine.read.smallestText) : 1, sizeWidth = finalView.width * scale;
+    // The judged geometry is drawn like the group outline: on both pictures when they share coordinates,
+    // kept off each picture's own text and outlines.
+    const schematicContext = (of: State, groups: boolean): OverlayContext => ({ ...schematicText(of, { frames: true, groups, groupWord: words.group }), halo: schematicHalo(of, groups) });
     if (engine) {
       const offset: [number, number] | undefined = engine.box ? [engine.box.x - engine.read.box.x, engine.box.y - engine.read.box.y] : undefined;
-      const overlay = engine.box ? groupOutlines(state, words) : '';
-      detail.groupOverlay = overlay !== '';
-      detail.picture = { kind: 'engine', markup: engineSvgMarkup(engine.read, { prefix: `run${index}-engine`, label: words.finalBoard, classes: drawio ? 'engine-board engine-board--drawio' : 'engine-board', floor, ...(offset ? { offset } : {}), ...(overlay ? { overlay } : {}), viewBox: engine.box ? finalView : { ...engine.read.box, width: finalView.width, height: finalView.height } }) };
-    } else detail.picture = { kind: 'schematic', reason: reason!, markup: schematicSvg(state, { prefix: `run${index}-final`, label: words.finalBoard, words, viewBox: finalView }) };
-    if (target) { detail.target = schematicSvg(target, { prefix: `run${index}-target`, label: words.target, words, viewBox: targetView!, groups: placed, floor }); detail.targetObjects = boardObjects(target); }
-    detail.overflow = pictureOverflow(finalView.width, floor);
+      const groups = engine.box ? groupOutlines(state, words) : '';
+      let judgedFinal = '';
+      if (placed && overlays.length) {
+        const shift = (box: Box): Box => ({ ...box, x: box.x + offset![0], y: box.y + offset![1] });
+        // The export's own texts (labels, frame names); the schematic's label estimate where none was read.
+        const own = schematicText(state, { labels: engine.read.texts.length === 0, frames: false, groups: true, groupWord: words.group });
+        judgedFinal = judgedOverlay(state, overlays, placements(marks), words, `run${index}-final`, { texts: [...engine.read.texts.map(text => shift(text.box)), ...own.texts], outlines: [...engine.read.outlines.map(shift), ...own.outlines], arrowheads: engine.read.arrowheads.map(shift), halo: exportHalo(engine.read, offset!) });
+      }
+      const overlay = groups + judgedFinal;
+      detail.groupOverlay = groups !== '';
+      detail.picture = { kind: 'engine', markup: engineSvgMarkup(engine.read, { prefix: `run${index}-engine`, label: words.finalBoard, classes: drawio ? 'engine-board engine-board--drawio' : 'engine-board', floor, ...(offset ? { offset } : {}), ...(overlay ? { overlay } : {}), viewBox: engine.box ? finalView : { ...engine.read.box, width: finalView.width, height: finalView.height }, sizeWidth }) };
+    } else {
+      const judgedFinal = overlays.length ? judgedOverlay(state, overlays, placements(marks), words, `run${index}-final`, schematicContext(state, true)) : '';
+      detail.picture = { kind: 'schematic', reason: reason!, markup: schematicSvg(state, { prefix: `run${index}-final`, label: words.finalBoard, words, viewBox: finalView, sizeWidth, ...(judgedFinal ? { overlay: judgedFinal } : {}) }) };
+    }
+    if (target) { detail.target = schematicSvg(target, { prefix: `run${index}-target`, label: words.target, words, viewBox: targetView!, groups: placed, floor, sizeWidth: targetView!.width * scale, ...(placed && overlays.length ? { overlay: judgedOverlay(target, overlays, [], words, `run${index}-target`, schematicContext(target, placed)) } : {}) }); detail.targetObjects = boardObjects(target); }
+    detail.overflow = pictureOverflow(sizeWidth, floor);
     // draw.io's picture lies on its ground with space-2 (8 px) padding inside the frame's 1 px hairline.
-    if (floor >= PICTURE_FLOOR_DRAWIO) detail.fit = { final: Math.ceil(finalView.width) + 2 * 8 + 2, target: Math.ceil(finalView.width) + 2 };
-    // Where a scrolling pair opens: at the end where the first difference lies (only when they share coordinates).
-    const difference = target && placed ? firstDifference(state, target) : null;
-    detail.fromEnd = difference !== null && difference > finalView.x + finalView.width / 2;
+    if (floor >= PICTURE_FLOOR_DRAWIO) detail.fit = { final: Math.ceil(finalView.width) + DRAWIO_PADDING + 2, target: Math.ceil(finalView.width) + 2 };
+    // Where each scrolling picture opens (design review L1-F6): at the end where its own first
+    // difference lies, as long as a phone's window there shows one of its steps (else the other end).
+    if (target && placed) {
+      const steps = (of: State): Box[] => Object.values(of.objects).flatMap(object => object.type === 'step' && !object.deleted ? [object] : []);
+      // A sliver of a wide step can be visible while its name is out of sight. Where draw.io's
+      // label bounds are known, prefer an end that fits a whole label, in board coordinates.
+      const shift = engine?.box ? engine.box.x - engine.read.box.x : 0;
+      const labels = drawio && engine ? engine.read.texts.flatMap(text => text.stepLabel ? [{ ...text.box, x: text.box.x + shift }] : []) : [];
+      detail.opening = {
+        final: openingSide(finalView, sizeWidth, steps(state), firstDifference(target, state), floor, detail.fit ? DRAWIO_PHONE_WINDOW : PHONE_WINDOW, labels),
+        target: openingSide(targetView!, sizeWidth, steps(target), firstDifference(state, target), floor),
+      };
+    }
   }
   return { folder: 'read', runs, explanations };
+}
+
+/** The nominal opening window used by the schematic and Excalidraw reports. */
+export const PHONE_WINDOW = 280;
+const DRAWIO_PADDING = 2 * 8; // space-2 around the native export only (.board-picture)
+// At 320 px: space-4 page gutters, space-4 run-body padding, hairline and the export's own padding.
+// Checked against the actual bare scroller in Chromium (drawio-report-steps.test.ts).
+export const DRAWIO_PHONE_WINDOW = 320 - 2 * (16 + 16 + 1) - DRAWIO_PADDING;
+/**
+ * The end a scrolling picture opens at: the end whose half holds `difference` (the x of its first
+ * difference from the other picture), when a phone's window there shows at least one of `steps`; else
+ * the other end when that one does; else the start. Prefer a complete step label if only one
+ * end has one. The native draw.io picture has its own padded opening window.
+ */
+export function openingSide(view: Box, sizeWidth: number, steps: readonly Box[], difference: number | null, pictureFloor = PICTURE_FLOOR, phoneWidth = PHONE_WINDOW, labels: readonly Box[] = []): 'start' | 'end' {
+  const floor = pictureMinWidth(sizeWidth, pictureFloor);
+  const window = phoneWidth * view.width / floor;
+  const shows = (left: number): boolean => steps.some(step => step.x < left + window && step.x + step.width > left);
+  const start = shows(view.x), end = shows(view.x + view.width - window);
+  const prefer = difference !== null && difference > view.x + view.width / 2 ? 'end' : 'start';
+  const fits = (left: number): boolean => labels.some(label => label.x >= left && label.x + label.width <= left + window);
+  const labelAtStart = start && fits(view.x), labelAtEnd = end && fits(view.x + view.width - window);
+  if (labelAtStart !== labelAtEnd) return labelAtStart ? 'start' : 'end';
+  if (prefer === 'end' ? end : start) return prefer;
+  return prefer === 'end' ? 'start' : end ? 'end' : 'start';
 }

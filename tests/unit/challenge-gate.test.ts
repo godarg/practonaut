@@ -52,13 +52,22 @@ test('units: preregistered, approved by name (review: gate-maintainer-approval-n
     if ((FAMILIES as readonly string[]).includes(parseUnit(unit).family)) assert.equal(checkUnit(unit, false).id, unit);
     else refused(() => checkUnit(unit, false), 'family_unavailable', /no generator in this Practonaut yet/);
   }
-  assert.deepEqual(practonautUnits.filter(unit => !(FAMILIES as readonly string[]).includes(parseUnit(unit).family)), ['layout.practonaut', 'human-edit.practonaut']);
+  assert.deepEqual(practonautUnits.filter(unit => !(FAMILIES as readonly string[]).includes(parseUnit(unit).family)), ['human-edit.practonaut']);
+  assert.deepEqual(checkUnit('layout.practonaut', false), { id: 'layout.practonaut', family: 'layout', toolchain: 'practonaut', level: 'session' });
   refused(() => checkUnit('repair', true), 'unit_invalid');
   // The plan and the declaration record which unit the maintainer approved; another unit's approval refuses.
   assert.equal(planOf().maintainerApprovedUnit, UNIT);
   refused(() => planOf({ maintainerApprovedUnit: null }), 'unit_not_preregistered');
   refused(() => planOf({ maintainerApprovedUnit: 'injection.practonaut' }), 'unit_approval_mismatch', /approved injection\.practonaut, not repair\.practonaut/);
   refused(() => validateDeclaration(declared({ maintainerApprovedUnit: 'injection.practonaut' })), 'unit_approval_mismatch');
+});
+
+test('layout.practonaut can be planned at its own cap, with its own generator, only on the available toolchain', () => {
+  const options = { unit: 'layout.practonaut', maintainerApprovedUnit: null, generator: { id: 'challenge-layout', version: '1.0.0' }, bench: { ...planOf().bench, maxActions: 60 } };
+  assert.equal(planOf(options).unit, options.unit);
+  refused(() => planOf({ ...options, bench: { ...options.bench, maxActions: 61 } }), 'max_actions_above_cap', /above the layout cap of 60/);
+  refused(() => planOf({ ...options, generator: GENERATOR }), 'plan_invalid', /challenge-layout/);
+  refused(() => checkUnit('layout.excalidraw-mcp-0.3.2', false), 'toolchain_unavailable');
 });
 
 test('the probe plan: shape B, Opus through claude-code, seven distinct seeds, the round and probe limits, the family cap', () => {

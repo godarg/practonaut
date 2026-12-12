@@ -432,7 +432,16 @@ export interface FromStatesOptions extends FromScenesOptions {
   demonstration?: OracleStep[];
   /** A verified session keeps its adapter and structural constraints during verification. */
   sourceApp?: World['app'];
+  /** Goal clauses (predicate and sentence) appended after from-scenes' own, before anything is
+   * verified (PADR-0047 decision 9.9): a generator's layout clauses and size pin. With them a start
+   * that differs from the goal only in positions is no longer `start_accepted`. */
+  extraClauses?: Array<{ predicate: Predicate; text: Localized }>;
+  /** Near-miss candidates besides those derived from the reference: whole action sequences from the
+   * start, each kept when it fails (see `verifyTask`). */
+  nearMissCandidates?: NearMissCandidate[];
 }
+/** A near-miss candidate a caller supplies: its kind and its whole action sequence. */
+export interface NearMissCandidate { kind: string; steps: OracleStep[] }
 /**
  * The state-based core of from-scenes: a world/2 task from a start and a goal state (world/2 states,
  * as the checker's scene parser produces them), with goal clauses, error classes, a reference
@@ -493,6 +502,7 @@ export function fromStates(startInput: State, goalInput: State, options: FromSta
         `„${step.label}“ liegt bei (${step.x}, ${step.y}) und ist ${step.width} × ${step.height} px groß.`) });
     }
   }
+  for (const clause of options.extraClauses ?? []) clauses.push(structuredClone(clause));
   const goalPredicate = all(...clauses.map(c => c.predicate));
   const tokenize = (state: State): State => {
     const out = structuredClone(state);
@@ -503,7 +513,7 @@ export function fromStates(startInput: State, goalInput: State, options: FromSta
   if ('problem' in planned) return fail('oracle_unavailable', planned.problem);
   const oracleSteps = planned.steps.map(step => ({ name: step.name, params: Object.fromEntries(Object.entries(step.params).map(([key, value]) => [key, (key === 'label' || key === 'name') && typeof value === 'string' ? tokens.of(value) : value])) }));
   if (!oracleSteps.length) fail('scenes_identical', 'start and goal scene describe the same semantic state');
-  const sentences = options.demonstration ? [] : describePlan(oracleSteps, start.state, goalState, tokens.of, options.layout === 'relative' || options.align === true);
+  const sentences = options.demonstration ? [] : describePlan(oracleSteps, start.state, goalState, tokens.of, options.layout === 'relative' || options.align === true || (options.extraClauses?.length ?? 0) > 0);
   const counts = { steps: liveSteps(goalState).length, arrows: liveArrows(goalState).length, frames: liveFrames(goalState).length };
   const task: Task = {
     id: taskId,
@@ -527,7 +537,7 @@ export function fromStates(startInput: State, goalInput: State, options: FromSta
     initialState: { objects: {} }, tasks: [task], variants: { generator: 'finite-seeded-v1', cases },
     provenance: { authors: options.authors ?? ['Practonaut contributors'] }, rights: { license: 'CC0-1.0' },
   }));
-  const verified = checked(() => verifyTask(world, taskId, oracleSteps, tokenize(goalState), options.demonstration !== undefined));
+  const verified = checked(() => verifyTask(world, taskId, oracleSteps, tokenize(goalState), options.nearMissCandidates ?? [], options.demonstration !== undefined));
   return { world, task: world.tasks[0]!, oracle: verified, goal: tokenize(goalState), unmodeled, summary: { ...counts, clauses: clauses.length, errorClasses: task.errorClasses.length } };
 }
 
@@ -537,8 +547,11 @@ function readState(input: State, which: 'start' | 'goal'): State {
   catch (error) { return fail('state_invalid', `the ${which} state is not a world/2 state: ${error instanceof Error ? error.message : 'invalid'}`); }
 }
 
-/** For every variant: goal state passes (counter-probes included), oracle passes, near misses fail. */
-export function verifyTask(world: World, taskId: string, oracle: OracleStep[], goalState: State, demonstrated = false): TaskOracle {
+/** For every variant: goal state passes (counter-probes included), oracle passes, near misses fail.
+ * `candidates` are near misses a caller supplies (PADR-0047 decision 9.5): each one that is accepted
+ * by the core, leaves the start and fails is kept after the derived ones, once per kind and set of
+ * violated clauses. */
+export function verifyTask(world: World, taskId: string, oracle: OracleStep[], goalState: State, suppliedCandidates: readonly NearMissCandidate[] = [], demonstrated = false): TaskOracle {
   const seeds: Record<string, number> = {};
   for (let seed = 0; Object.keys(seeds).length < world.variants.cases.length && seed < 100_000; seed++) {
     const id = world.variants.cases[variantIndex(world, seed)]!.id;
@@ -590,6 +603,16 @@ export function verifyTask(world: World, taskId: string, oracle: OracleStep[], g
       const order = (miss: NearMiss): number => Number(miss.id.slice('near-'.length));
       nearMisses.sort((a, b) => a.violates.length - b.violates.length || order(a) - order(b));
       nearMisses = nearMisses.slice(0, NEAR_MISSES).map((miss, index) => ({ ...miss, id: `near-${index + 1}` }));
+      const supplied = new Set<string>();
+      for (const candidate of suppliedCandidates) {
+        const tried = runOracle(world, seed, taskId, candidate.steps);
+        if (!tried.ok || stateHash(tried.session.state) === startHash) continue;
+        const violates = clauses.flatMap((clause, index) => holds(clause, tried.session.state) ? [] : [index]);
+        const key = `${candidate.kind}:${violates.join(',')}`;
+        if (!violates.length || supplied.has(key)) continue;
+        supplied.add(key);
+        nearMisses.push({ id: `near-${nearMisses.length + 1}`, kind: candidate.kind, steps: structuredClone(candidate.steps), violates });
+      }
       if (!nearMisses.length) fail('near_miss_unavailable', `no near miss could be derived from the oracle of ${taskId}`);
     }
     for (const miss of nearMisses) {

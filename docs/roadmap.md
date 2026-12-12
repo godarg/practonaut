@@ -343,7 +343,8 @@ are accepted whenever they are ready.
   a rectangle the task names) and drawn in the Player and the report. *Acceptance:* oracle 100 %,
   random ≤ 5 %, every near miss fails in a checker process; the predicate cost on the stress boards
   is at most half the budget; the unit `layout.practonaut` has a pre-probe report and, if admitted
-  and funded, a gate report.
+  and funded, a gate report. See the [generator and development checks](benchmarks/README.md#spatial-layout)
+  and [PADR-0047](adr/0047-bounded-spatial-predicates.md). The pre-probe remains open.
 - **P6. Units on foreign toolchains** (after item 3): `repair`, `injection`, `long-horizon` and
   `layout` on each foreign toolchain of item 3, pre-probed and gated under PADR-0042.
   *Acceptance:* each preregistered unit has a pre-probe report; each admitted unit a gate report or

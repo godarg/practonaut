@@ -11,7 +11,7 @@ import { verifySessionHistory } from './replay.ts';
 import { refuseConstraintViolation } from "./constraints.ts";
 export { CheckerError } from "./errors.ts";
 export { parseExcalidraw } from "./excalidraw.ts";
-export { parseScene, type SceneReport, type Unmodeled } from "./scene.ts";
+export { parseScene, roundedSpan, type SceneGeometry, type SceneReport, type Unmodeled } from "./scene.ts";
 export { NATIVE_FORMATS, NATIVE_FORMAT_IDS, nativeFormat, type NativeFormat, type NativeFormatId, type NativeReading } from "./formats.ts";
 export { parseSession, validateSubmissionState } from "./state.ts";
 export { loadCheckerBundle, checkerDataFromBundle, validateCheckerData } from "./bundle.ts";
@@ -53,15 +53,25 @@ export function generateCheckerVariant(world: World, data: CheckerData, seed: nu
   }
   return validateCheckerData(output, world);
 }
+// generateVariant validates the complete source and the substituted result. A
+// separate bundle also needs the validated, unsubstituted source for its templates.
+// Never share this pair across submissions, even for the same world ID and seed.
+function prepareVariant(world: World, seed: number, data?: CheckerData) {
+  const source = data ? validateWorld(world) : world;
+  const variant = generateVariant(source, seed);
+  const bundle = data ? generateCheckerVariant(source, data, seed) : undefined;
+  return { variant, bundle };
+}
+
 /** Goal correctness only. Session claims/logs are never treated as proof of action provenance. */
 export function checkState(world: World, input: State, options: CheckOptions = {}): CheckerVerdict {
-  const validated = validateWorld(world);
-  const seed = options.seed ?? 0;
-  const variant = generateVariant(validated, seed);
-  const bundle = options.bundle ? generateCheckerVariant(validated, options.bundle, seed) : undefined;
-  const v2 = validated.schema === "practonaut.world/2";
+  return judgeVariant(prepareVariant(world, options.seed ?? 0, options.bundle), input, options);
+}
+
+function judgeVariant({ variant, bundle }: ReturnType<typeof prepareVariant>, input: State, options: Pick<CheckOptions, "taskId" | "fuel">): CheckerVerdict {
+  const v2 = variant.schema === "practonaut.world/2";
   const state = validateSubmissionState(input, v2 ? undefined : variant.app.fontFamilies, v2 ? 2 : 1);
-  if (v2) refuseConstraintViolation(state, validated.app.adapterId);
+  if (v2) refuseConstraintViolation(state, variant.app.adapterId);
   const allTasks = [...variant.tasks, ...(bundle?.heldOutTasks ?? [])];
   const tasks = options.taskId ? allTasks.filter(t => t.id === options.taskId) : variant.tasks;
   if (tasks.length === 0) throw new CheckerError("checker_invalid", "unknown task");
@@ -108,12 +118,12 @@ export function checkSubmission(world: World, input: string | Uint8Array, option
     const session = parseSession(input, world);
     if (options.seed !== undefined && options.seed !== session.seed) throw new CheckerError("artifact_invalid", "session seed/options mismatch");
     if (options.taskId !== undefined && options.taskId !== session.taskId) throw new CheckerError("artifact_invalid", "session task/options mismatch");
-    const validated = validateWorld(world), variant = generateVariant(validated, session.seed);
-    const bundle = options.bundle ? generateCheckerVariant(validated, options.bundle, session.seed) : undefined;
+    const prepared = prepareVariant(world, session.seed, options.bundle);
+    const { variant, bundle } = prepared;
     const task = [...variant.tasks, ...(bundle?.heldOutTasks ?? [])].find(task => task.id === session.taskId);
     if (!task) throw new CheckerError('artifact_invalid', 'session task is unknown');
     verifySessionHistory(variant, task, session);
-    return checkState(world, session.state, { ...options, seed: session.seed, taskId: session.taskId });
+    return judgeVariant(prepared, session.state, { ...options, taskId: session.taskId });
   }
   // The parser is the native format of the world's adapter, from the checker's own table (PADR-0045).
   // For Excalidraw, world/2 accepts any drawing through the tolerant parser; world/1 keeps its strict format.

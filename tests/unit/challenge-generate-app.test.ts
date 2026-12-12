@@ -6,11 +6,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('challenge generate takes an app for tuning only and refuses unknown apps', () => {
+for (const family of ['repair', 'layout']) test(`challenge generate ${family} takes an app for tuning only and refuses unknown apps`, () => {
   const dir = mkdtempSync(join(tmpdir(), 'pn-tuning-app-'));
   try {
     const run = (set: string, app: string, ...args: string[]) =>
-      spawnSync(process.execPath, ['tools/challenge.ts', 'generate', 'repair', '--app', app,
+      spawnSync(process.execPath, ['tools/challenge.ts', 'generate', family, '--app', app,
         '--set', set, '--out', join(dir, set), ...args], { encoding: 'utf8' });
     for (const [set, source] of [['probe', 'plan'], ['heldout', 'declaration']] as const) {
       const rejected = run(set, 'drawio');

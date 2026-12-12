@@ -245,3 +245,30 @@ test("held-out H1 has a forward runtime witness from its declared start, with ma
     assert.equal(checkSubmission(w, JSON.stringify(session.serialize()), { bundle: b }).passed, true);
   }
 });
+
+test("a previous verdict never admits a changed world with the same id and seed", () => {
+  const source = world();
+  assert.equal(checkState(source, good, { seed: 1 }).passed, true);
+  source.tasks[0]!.goal = { op: "true" };
+  assert.throws(() => checkState(source, good, { seed: 1 }), errorCode("counterprobe_failed"));
+  source.tasks[0]!.goal = count(2);
+  assert.equal(checkState(source, good, { seed: 1 }).passed, false);
+  assert.throws(() => checkState({ ...source, extra: true } as World, good, { seed: 1 }), errorCode("E_WORLD_INVALID"));
+});
+
+test("choosing one task still checks other tasks and the fully substituted world", () => {
+  const source = world();
+  source.tasks.push({ ...structuredClone(source.tasks[0]!), id: "T2" });
+  const selected = { seed: 1, taskId: "T1" };
+  assert.equal(checkState(source, good, selected).passed, true);
+  source.tasks[1]!.id = " ";
+  assert.throws(() => checkState(source, good, selected), errorCode("E_WORLD_INVALID"));
+  source.tasks[1]!.id = "T2";
+  const frame = source.initialState.objects.F!;
+  assert.ok(frame.type === "frame");
+  frame.name = "{{box}}";
+  source.variants.cases[0]!.labels.box = "X".repeat(256);
+  assert.equal(checkState(source, good, selected).passed, true);
+  source.variants.cases[0]!.labels.box += "X";
+  assert.throws(() => checkState(source, good, selected), errorCode("E_WORLD_INVALID"));
+});
