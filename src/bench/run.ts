@@ -254,7 +254,8 @@ async function benchedWorld(prepared: BenchWorld): Promise<{ world: World; bytes
   if (worldContentHash(world) !== prepared.contentHash) throw new Error('the world package differs from the world prepared for the bench');
   return { world, bytes, sha256: sha256Hex(bytes) };
 }
-/** Writes the world after the runs and reads it back: the stored bytes must be the bound ones. */
+/** Writes the world beside the runs (after them, or before a scheduled probe's capture is sealed) and
+ * reads it back: the stored bytes must be the bound ones. */
 async function storeWorld(directory: string, bytes: Buffer, sha256: string): Promise<void> {
   await writeRunArtifact(directory, BENCH_WORLD_FILE, bytes);
   if (sha256Hex(await readFile(join(directory, BENCH_WORLD_FILE))) !== sha256) throw new Error('the stored world differs from the world the runs used');
@@ -445,7 +446,8 @@ export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Pr
   // Refused before the first run: references that `report --verify` would not read back.
   const referencesFile = references.size ? referencesText(references, options.tasks) : null;
   if (referencesFile !== null) assertReferencesFit(referencesFile);
-  // The hosts load the world from these bytes; they reach the bench folder only after the runs.
+  // The hosts load the world from these bytes. They reach the bench folder after the runs, or, for a
+  // scheduled probe, as soon as its agent has ended and before its capture is sealed.
   const { world, bytes: worldBytes, sha256: worldSha256, scenario } = probe
     ? await beginProbe(options, probe, false) : { ...await benchedWorld(prepared), scenario: undefined };
   const paths = await resolvedDataPaths(), id = benchId(), directory = join(paths.home, 'bench', id);

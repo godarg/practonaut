@@ -15,6 +15,9 @@ All notable changes are recorded here. The format follows
   tab without repeating your last action.
 - Internal scenario host for scripted changes during a task ([PADR-0048](docs/adr/0048-co-actor-scenario.md)).
   Ordinary practice and benchmarks still refuse scheduled worlds until all acceptance checks pass.
+  On that host the Player lists the colleague's announced changes with the outcome first and marks
+  who made each edit, EN and DE; `observe` and the Player describe a planned change as an
+  instruction ("Rename step …"), so a pending or refused one never reads as done.
 
 - `tasks from-session` checks a practice export from Excalidraw or draw.io against
   the original task and saves a new task pack with the demonstrated route.

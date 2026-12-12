@@ -92,7 +92,7 @@ Keep 1.0.0 drafts only for regression vectors. Reject a release if the old blind
 with all turns retained on a selected task, if a new task lacks a reference or if the same
 inputs produce different worlds under different locales. Reassess before family admission.
 
-## Addendum 2026-12-12 — wrapped labels in the application's own export
+## Addendum accepted 2026-12-12 — wrapped labels in the application's own export
 
 **Finding.** Decision 8 asks for a colleague transaction on stress boards with the real mirror.
 A real history of all 53 owner changes, six of them adding a label at the 4,096-character action
@@ -119,6 +119,36 @@ keeps the line feeds below 4,096. A file can still not carry more than either bo
 or line feed over a bound is refused; both red without the change),
 `tests/integration/wrapped-label-export.test.ts` (the real engine, both readers) and the full
 history in `tests/integration/schedule-stress.test.ts`.
+
+## Addendum 2026-12-12 — a retained fault, planned-change wording and the declared ladder
+
+**Finding.** Three statements below no longer matched the code. Decision 10 said a co-actor run
+whose log is incomplete stays `infra_error` (`evidence_incomplete`) on `bench --recover`. Since
+the internal close hands the caller its witness when the capture is sealed, that witness also
+keeps a `co_actor_fault` with its stage and code; reporting such a run as `evidence_incomplete`
+would let lost files reclassify a recorded fault. Decision 3 said the host writes each entry with
+the history's action templates; a pending or refused entry then read as if the colleague had
+already made the change. And the descriptive co-actor metrics behind decision 12 took their
+denominators from the runs a caller passed in, so a declared ladder slot without a run could
+drop out of the 1 % threshold and the 5 % void rule.
+
+**Decision.** Decisions 3 and 10 are restated below as the code behaves. Recovery and the gate
+reader refuse (`bench_report_invalid`) a run whose caller-held witness records a `co_actor_fault`
+while its mutation log is missing, and they refuse a fault whose replayed stage or code differs
+from the witness; restoring the original files brings back the recorded fault, never another
+attempt. The schedule's entry descriptions use preview templates, the instruction form of the
+history templates ("Rename step “Ship” to “Sent”."); only the status says whether an entry was
+applied or refused, and an applied entry is still announced with its history text. The
+co-actor metrics take the declared ladder (every declared model on every held-out instance):
+a declared slot without a run counts as missing infrastructure, and a run outside the declaration
+refuses. The gate itself already counts every declared agent and instance (PADR-0042 decision 10).
+
+**Evidence.** `tests/integration/bench-scheduled.test.ts` ("the witness of a co-actor fault binds
+its class, stage and code", "a co-actor fault whose mutation log is lost is neither replaced nor
+reclassified"), `tests/unit/co-actor.test.ts` and `tests/e2e/co-actor-player.test.ts` (preview
+wording), `tests/unit/human-edit.test.ts` ("every declared ladder slot stays in the
+denominators") and `tests/unit/challenge-gate.test.ts` ("a declared ladder agent without a
+held-out report refuses the gate").
 
 ## Context
 
@@ -314,8 +344,9 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
    same task and the same goal).
    - The view gains `schedule` (the Player's task panel; `observe` compact and full): the owner's
      count `changes`, and per entry its `after`, its action as written (targets by label), a sentence
-     the host generates from the entry with the history's action templates in EN and DE ("After your
-     2nd change, a colleague adds the step “Check stock”."), and its status — `pending`, `done`
+     the host generates from the entry in EN and DE with the preview templates, the instruction form
+     of the history's action templates ("Scripted colleague, planned change 1, after your change 2:
+     Add step “Check stock” at 120, 40."; addendum 2026-12-12), and its status — `pending`, `done`
      with the step it landed at, or `refused` with its code. No world-authored text describes an
      entry, so an announcement cannot differ from what happens.
    - The goal states the final board, the colleague's changes included; the prompt says that a
@@ -550,7 +581,10 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       with another valid session is refused.
     - `bench --recover` re-derives `coActor` from the log's co-actor records and runs
       `verifySchedule` on a judged run; a run whose log is incomplete stays `infra_error`
-      (`evidence_incomplete`). The trace replays co-actor records like agent acts. The session file
+      (`evidence_incomplete`), unless the caller holds a witness that records a `co_actor_fault`:
+      then recovery and the gate reader refuse (`bench_report_invalid`) until the original files are
+      restored, so lost evidence neither clears nor reclassifies the fault nor permits another
+      attempt (addendum 2026-12-12). The trace replays co-actor records like agent acts. The session file
       (`practonaut.session/1`) is unchanged and carries no actor; attribution lives in the mutation
       log and the host's history.
 
