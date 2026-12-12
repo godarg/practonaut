@@ -86,7 +86,7 @@ for (const name of ['codex', 'codex-oss', 'opencode-local']) test(name + ': one 
     assert.match(html, /Tool isolation unverified/);
     assert.match(html, /separate checker judges the task/);
     assert.match(html, /ran under the same OS account as <span class="name">Practonaut<\/span>/);
-    assert.match(html, /<dt>Requested model \(unverified\)<\/dt><dd><code>test\+v1<\/code><\/dd>/);
+    assert.match(html, /<dt>Requested model \(unverified\)<\/dt><dd class="model-value"><code class="id">test\+v1<\/code><\/dd>/);
   } finally { await p.close(); }
 });
 
