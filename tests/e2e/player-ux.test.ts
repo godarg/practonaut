@@ -127,10 +127,17 @@ test('Create offers both ways side by side at the top; the object list follows t
   } finally { await browser.close(); await host.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('the theme label fits beside the language controls at 320 px', async () => {
+for (const wide of [false, true]) test('the theme label fits beside the language controls at 320 px' + (wide ? ' with wide system metrics' : ''), async () => {
   const f = await fixture({ width: 320, mirror: 'off' });
   const errors: string[] = [];
   try {
+    // Linux measured 55.22 px for System. Make this case exercise that much
+    // space even on platforms whose default system face is narrower.
+    if (wide) await f.page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('.shell-bar')!.style;
+      root.setProperty('--pn-font-sans', 'monospace');
+      root.setProperty('--pn-tracking-subhead', '0.05em');
+    });
     const session = await f.page.context().newCDPSession(f.page);
     for (const pointer of ['fine', 'coarse'] as const) {
       await setPointer(session, pointer);
@@ -161,6 +168,7 @@ test('the theme label fits beside the language controls at 320 px', async () => 
               overflow: document.documentElement.scrollWidth > innerWidth,
             };
           });
+          if (wide && theme === 'system') assert.ok(metrics.width >= 55.22, JSON.stringify(metrics));
           if (metrics.width > metrics.available || metrics.overflow) errors.push(JSON.stringify({ pointer, language, theme, ...metrics }));
         }
       }
