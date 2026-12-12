@@ -4,7 +4,7 @@
 // records, declares and gates a unit's round from a checkout.
 //
 // Tuning (development seeds 1–999, throwaway checks 10000–19999):
-//   node tools/challenge.ts generate <family> --set dev|check [--seed <n>] [--count <k>] [--difficulty 1|2|3|mixed] --out <dir> [--force]
+//   node tools/challenge.ts generate <family> --set dev|check [--seed <n>] [--count <k>] [--difficulty 1|2|3|mixed] [--app excalidraw|drawio] --out <dir> [--force]
 //   node tools/challenge.ts verify <dir>
 //   node tools/challenge.ts args <dir> [--tasks <id,…>]
 // The release ledger (local: one per user and repository under PRACTONAUT_HOME, shared by every clone and
@@ -21,7 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { SEED_RANGES, generateSet, type SeedSet } from '../src/challenge/build.ts';
+import { CHALLENGE_APPS, SEED_RANGES, generateSet, type ChallengeApp, type SeedSet } from '../src/challenge/build.ts';
 import { declarationHash, fileHash, GATE_PRESET, heldOutSeeds } from '../src/challenge/declaration.ts';
 import { FAMILIES, type Difficulty, type Family } from '../src/challenge/families.ts';
 import { committedFile, declareFromFiles, gateFromFiles, heldOutSet, ledgerPaths, makePlan, preflightFromFiles, probeFromFiles, probeSet, readDeclaration, readPlan, roundFiles, scanUnledgered, setArgs, setIdentities, verifySet, writeSet } from '../src/challenge/files.ts';
@@ -37,7 +37,7 @@ import { commandBench } from '../src/cli/bench.ts';
 import { PACKAGE_VERSION } from '../src/version.ts';
 
 const usage = `usage:
-  node tools/challenge.ts generate <family> --set dev|check [--seed <n>] [--count <k>] [--difficulty 1|2|3|mixed] --out <dir> [--force]
+  node tools/challenge.ts generate <family> --set dev|check [--seed <n>] [--count <k>] [--difficulty 1|2|3|mixed] [--app excalidraw|drawio] --out <dir> [--force]
   node tools/challenge.ts generate <unit> --set probe --plan <file> --out <dir> [--force]
   node tools/challenge.ts generate <unit> --set heldout --declaration <file> --out <dir> [--force]
   node tools/challenge.ts verify <dir>
@@ -106,7 +106,7 @@ function checkedPaths(folder: string, local: string): LedgerPaths & { gitPath: s
 const noPositional = (positional: string[]): void => { if (positional.length) fail(`unexpected argument ${positional[0]}`); };
 
 async function generate(args: string[]): Promise<void> {
-  const { values, flags, positional } = options(args, ['--set', '--seed', '--count', '--difficulty', '--out', '--declaration', '--plan'], ['--force']);
+  const { values, flags, positional } = options(args, ['--set', '--seed', '--count', '--difficulty', '--out', '--declaration', '--plan', '--app'], ['--force']);
   if (positional.length !== 1) fail('name one family (tuning sets) or one unit (a round\'s sets)');
   const set = values['--set'] as SeedSet | 'probe';
   if (!['dev', 'check', 'heldout', 'probe'].includes(set)) fail('--set must be dev, check, probe or heldout');
@@ -114,7 +114,7 @@ async function generate(args: string[]): Promise<void> {
   const started = performance.now();
   if (set === 'probe' || set === 'heldout') {
     // A round's set comes from its committed and pushed plan or declaration alone (PADR-0044 decision 8).
-    for (const name of ['--seed', '--count', '--difficulty']) if (values[name] !== undefined) fail(`${name} is fixed by the ${set === 'probe' ? 'plan' : 'declaration'}`);
+    for (const name of ['--seed', '--count', '--difficulty', '--app']) if (values[name] !== undefined) fail(`${name} is fixed by the ${set === 'probe' ? 'plan' : 'declaration'}`);
     const from = set === 'probe' ? values['--plan'] ?? fail('a pre-probe set is generated from its probe plan: --plan <file> (commit and push it first)') : values['--declaration'] ?? fail('a held-out set is generated from its round declaration: --declaration <file> (commit and push it first)');
     const value = set === 'probe' ? await readPlan(from) : await readDeclaration(from);
     if (value.unit !== positional[0]) fail(`the ${set === 'probe' ? 'plan' : 'declaration'} is for ${value.unit}, not ${positional[0]}`);
@@ -130,6 +130,9 @@ async function generate(args: string[]): Promise<void> {
     process.stdout.write(`bench commands${set === 'heldout' ? ' (oracle and random first, then gate --preflight, then the ladder)' : ''}:\n${written.commands.map(command => `  ${command}`).join('\n')}\n`);
     return;
   }
+  // The chosen app changes the tuning world only. A committed round fixes its own app.
+  const app = (values['--app'] ?? 'excalidraw') as ChallengeApp;
+  if (!CHALLENGE_APPS.includes(app)) fail(`--app must be ${CHALLENGE_APPS.join(' or ')}`);
   const family = positional[0] as Family;
   if (!FAMILIES.includes(family)) fail(`name one family: ${FAMILIES.join(', ')}`);
   for (const name of ['--declaration', '--plan']) if (values[name] !== undefined) fail(`${name} belongs to a round's sets`);
@@ -140,7 +143,7 @@ async function generate(args: string[]): Promise<void> {
   if (first < low || first + count - 1 > high) fail(`--set ${set} uses seeds ${low} to ${high}; ${first}…${first + count - 1} is outside`);
   const difficulty = difficultyOf(values['--difficulty']);
   const seeds = Array.from({ length: count }, (_, index) => first + index);
-  const generated = generateSet(family, seeds, difficulty, set);
+  const generated = generateSet(family, seeds, difficulty, set, app);
   const written = await writeSet(generated, out, { family, set, difficulty: String(difficulty), seeds }, flags.has('--force'));
   const lengths = generated.instances.map(instance => instance.oracle.steps.length);
   process.stdout.write(`${family}: ${count} instances, seeds ${first}…${first + count - 1}, difficulty ${difficulty}, world ${generated.world.id}\n`);

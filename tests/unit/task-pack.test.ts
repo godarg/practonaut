@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseBenchArguments, prepareBench } from '../../src/cli/bench.ts';
 import { prepareTaskPack } from '../../src/bench/task-pack.ts';
-import { loadLibrary } from '../../src/library/index.ts';
+import { loadLibraryOf, type LibraryApp } from '../../src/library/index.ts';
 
 const refused = { code: 'task_pack_invalid' };
 const options = (...args: string[]) => parseBenchArguments(['--agent', 'oracle', ...args]);
@@ -21,18 +21,32 @@ test('pack flags are explicit and cannot silently fall back to another source', 
   ]) assert.throws(() => options(...args), { code: 'usage' });
 });
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, app: LibraryApp = 'excalidraw') {
   const parent = await mkdtemp(join(tmpdir(), 'pn-task-pack-'));
   t.after(() => rm(parent, { recursive: true, force: true }));
   const root = join(parent, 'team'), dir = join(root, 'oracles');
   await mkdir(join(root, 'world'), { recursive: true });
   await mkdir(dir);
-  const { world, library } = loadLibrary();
+  const { world, library } = loadLibraryOf(app);
   await writeFile(join(root, 'world', 'world.json'), JSON.stringify(world));
   for (const task of library.tasks) await writeFile(join(dir, task.id + '.json'), JSON.stringify(task.oracle));
   const read = (name = 'team') => prepareTaskPack({ parent, name }, ['connect'], [1]);
   return { root, dir, parent, read, arrow: library.tasks.find(task => task.id === 'connect')!.oracle };
 }
+
+test('a pack uses its own app and task ids independently of the bundled library prefixes', async t => {
+  const { parent } = await fixture(t, 'drawio');
+  const args = options('--pack', 'team', '--packs-dir', parent, '--tasks', 'connect');
+  assert.equal(args.library, undefined);
+  const agent = { kind: 'builtin', name: 'oracle' };
+  const prepared = await prepareBench(args, agent);
+  assert.equal(prepared.world.source, 'own');
+  assert.equal(prepared.world.world.app.adapterId, 'drawio');
+  assert.deepEqual(prepared.tasks, ['connect']);
+  assert.equal(prepared.references.get('connect')!.source, 'oracle-file');
+  const unknown = options('--pack', 'team', '--packs-dir', parent, '--tasks', 'drawio/connect');
+  await assert.rejects(prepareBench(unknown, agent), { code: 'task_unknown' });
+});
 
 test('a filtered multi-task pack keeps only the chosen steps, checks all bindings and needs complete coverage', async t => {
   const { parent, root, dir, read, arrow } = await fixture(t);
