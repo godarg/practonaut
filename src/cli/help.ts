@@ -218,8 +218,9 @@ history and a separate checker after the agent stops. Defaults: the task library
 --seeds (1), 1 repeat, 300 s, 50 actions.
 --pack loads a world and its references from ./packs/<name>. Omit --world and --oracle.
 --world benches your own world (for example one made with tasks from-scenes); --oracle gives a task's
-reference solution (the oracle.json beside the world), which the checker must pass before any run and which
-never reaches the agent. Without a reference a task has no efficiency. After the last agent has ended, the
+reference solution (the oracle.json beside the world). The checker must accept it before any run.
+MCP omits references. Agents with file access may still read them. Isolate the source files and previous
+bench folders. Without a reference a task has no efficiency. After the last agent has ended, the
 world and the references are stored in the bench folder, so report --verify can re-judge it anywhere.
 --checks <n> allows n checks per run. A task's own limits (actions, checks) always apply; --checks can only
 lower its check limit, and --max-actions stays the outer cap on act, undo and reset calls.
@@ -252,8 +253,9 @@ mit einem getrennten Prüfer nach dem Ende des Agenten. Standard: die Aufgabenbi
 --seeds die Seeds 1…n (1), 1 Wiederholung, 300 s, 50 Aktionen.
 --pack lädt Welt und Referenzen aus ./packs/<Name>. --world und --oracle weglassen.
 --world bewertet Ihre eigene Welt (zum Beispiel eine aus tasks from-scenes); --oracle gibt die Referenzlösung
-einer Aufgabe (die oracle.json neben der Welt), die der Prüfer vor jedem Lauf bestätigen muss und die den Agenten
-nie erreicht. Ohne Referenz hat eine Aufgabe keine Effizienz. Nach dem Ende des letzten Agenten werden Welt und
+einer Aufgabe an (oracle.json neben der Welt). Der Prüfer muss sie vor dem Start bestätigen.
+MCP übermittelt keine Referenzen. Agenten mit Dateizugriff können sie lesen. Schützen Sie die Quelldateien
+und frühere Bench-Ordner. Ohne Referenz entfällt die Effizienz. Nach dem letzten Lauf werden Welt und
 Referenzen im Bench-Ordner gespeichert, sodass report --verify ihn überall neu beurteilen kann.
 --checks <n> erlaubt n Prüfungen je Lauf. Die eigenen Limits einer Aufgabe (Aktionen, Prüfungen) gelten immer;
 --checks kann ihr Prüflimit nur senken, und --max-actions bleibt die äußere Grenze für act, undo und reset.

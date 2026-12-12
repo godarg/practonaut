@@ -92,19 +92,19 @@ npx practonaut tasks init first-flow
 npx practonaut bench --pack first-flow --agent oracle --mirror off
 ```
 
-To use your own drawings, replace the example with a **new** pack using
+To use your own drawings, create a **new** pack using
 `tasks from-scenes start.excalidraw goal.excalidraw --out packs/my-flow`.
 Keep the oracle and earlier run folders outside the agent's file access.
 
 ### Share a task with your team
 
-In the [development build](docs/release.md#5-try-a-development-build), the folder created above
-is already a [task pack](docs/authoring-guide.md#share-a-local-task-pack). From its parent,
+In the [development build](docs/release.md#5-try-a-development-build), the `packs/first-flow` folder created above
+is already a [task pack](docs/authoring-guide.md#share-a-local-task-pack). From the installation directory,
 check every reference and run the real app with the built-in oracle.
 
 ```bash
-npx practonaut tasks validate-pack my-task --packs-dir .
-npx practonaut bench --agent oracle --pack my-task --packs-dir . --mirror required
+npx practonaut tasks validate-pack first-flow
+npx practonaut bench --agent oracle --pack first-flow --mirror required
 ```
 
 Share the folder with other benchmark authors. Give agents access through MCP so the reference

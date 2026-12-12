@@ -64,7 +64,7 @@ misses must fail. If any of these fails, no task is written and the error says w
 model does not have yet, such as creating a frame or leaving a loose arrow end).
 
 Output: `my-task/world/world.json` (a `practonaut.world/2` world, see [world format](world-format.md))
-and `my-task/oracle.json` beside it (reference solution and near misses; never shown to agents).
+and `my-task/oracle.json` beside it (reference solution and near misses, omitted from MCP).
 Drawing elements the model does not cover (for example images) are reported as ignored.
 
 **Bench it.** Score any MCP agent on your task, with the oracle as its reference
@@ -81,7 +81,8 @@ A task from two drawings has one variant: every seed shows the same board. Run i
 so on stderr, `seeds_share_variant`).
 
 Before any run the checker must accept the oracle for every seed (`bench_oracle_invalid` otherwise);
-it never reaches the agent, and the report's efficiency compares each run with its length. Without
+the report compares each run with its length. MCP omits the oracle. If the agent has filesystem tools,
+keep the source and earlier bench folders outside its readable files. Without
 `--oracle` a task is benched with "no reference". The bench folder stores the world and the
 reference, so `report --verify` re-judges it anywhere, also after `my-task/` was edited or deleted.
 Keep `oracle.json` beside the world folder, not inside it: a world folder packs only `world.json`
