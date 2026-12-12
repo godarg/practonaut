@@ -34,6 +34,19 @@ on stderr (most clients show it in their MCP log); `--open` opens it in your def
 through a private launcher file. The link carries a code that works once within 5 minutes; keep
 it private. stdout is JSON-RPC only, so an interactive terminal shows no prompt.
 
+**If Chromium works in your terminal but the MCP server cannot find it**, check the server's
+environment. Some clients filter environment variables when they start a stdio server. If you
+used a custom browser cache for setup, set `PLAYWRIGHT_BROWSERS_PATH` to that absolute path in
+the server's `env`. Also pass `PRACTONAUT_HOME` if you use a private data directory and
+`PRACTONAUT_CHROMIUM_SANDBOX=require` if you require the sandbox. Never copy your entire shell
+environment into the client configuration.
+
+With a missing browser, `--mirror auto` can start in model-only mode. Check `observe` for
+`practiceEvidence: true` when you need the real engine. With `--mirror required` the server
+instead exits before the handshake, which may look like a protocol negotiation failure.
+Run `npx practonaut doctor` with the server's environment and run `npx practonaut setup`
+there if Chromium is missing.
+
 **Attach to a session a person is using.** Start it with `practonaut play <task>` (or `serve`),
 which prints **Host origin** and **Token file**, then connect the agent with
 `practonaut mcp --host <origin> --token-file <path>` (or the environment variables

@@ -17,7 +17,7 @@
 // that `practonaut tasks from-scenes` writes has this shape; a parameter {"created": k} is the id the
 // k-th action created. With --mistake the last action is left out, so the goal is not met.
 //
-// Needs the MCP SDK beside this file: npm install @modelcontextprotocol/client@2.3.1
+// Needs the MCP SDK beside this file: npm install @modelcontextprotocol/client@2.5.0
 import { readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
