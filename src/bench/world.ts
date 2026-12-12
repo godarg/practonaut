@@ -21,7 +21,8 @@ import { cliText } from '../cli/messages.ts';
 import { displayPath, safeText } from '../cli/output.ts';
 import { CHECKER_ATTEMPTS, checkInProcess, isCheckerTimeout, retryCheckerTimeout, RuntimeError } from '../cli/runtime.ts';
 import { loadLibrary, LIBRARY_WORLD_DIR } from '../library/index.ts';
-import { PackageError, packWorld, readArchiveFile, readWorldPackage } from '../package/index.ts';
+import { LIMITS, PackageError, packWorld, readArchiveFile, readWorldPackage } from '../package/index.ts';
+import { packWorldJson } from '../package/packer.ts';
 import { parseJsonEntry } from '../package/json.ts';
 import { PACKAGE_VERSION } from '../version.ts';
 import { loadWorldPackage } from '../world/index.ts';
@@ -52,8 +53,20 @@ export async function libraryBenchWorld(): Promise<BenchWorld> {
  * refused), a package file is read with the archive limits; both go through the package reader. */
 export async function ownBenchWorld(path: string): Promise<BenchWorld> {
   const info = await stat(path).catch(() => { throw new RuntimeError('usage', cliText('worldMissing', { path: safeText(displayPath(path)) })); });
+  return loadOwnWorld(path, () => info.isDirectory() ? packWorld(path) : readArchiveFile(path));
+}
+
+/** Keep the same world rejection codes when reading a pack from its inspected file. */
+export function taskPackWorld(path: string, size: bigint, read: () => Promise<Buffer>): Promise<BenchWorld> {
+  return loadOwnWorld(path, async () => {
+    if (size > LIMITS.maxEntryBytes) throw new PackageError('E_ENTRY_TOO_LARGE', `${size} > ${LIMITS.maxEntryBytes} bytes`, 'world.json');
+    return packWorldJson(await read());
+  });
+}
+
+async function loadOwnWorld(path: string, pack: () => Promise<Buffer>): Promise<BenchWorld> {
   try {
-    const bytes = info.isDirectory() ? await packWorld(path) : await readArchiveFile(path);
+    const bytes = await pack();
     const world = await worldFromPackage(bytes);
     return { source: 'own', bytes, world, contentHash: worldContentHash(world) };
   } catch (error) {
