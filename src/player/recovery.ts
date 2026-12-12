@@ -72,7 +72,7 @@ const en = {
   task1: 'Delete {middle}.', task2: 'Connect {first} to {last} with one of the arrows.', task3: 'Delete the arrow that is left over.', recordThen: 'Then stop in the bar at the top and review the recording.',
   gestureHelp: 'How to do this in Excalidraw', gestureSteps: 'Select an arrow with the selection tool (V). Drag its end to the edge of the remaining step until Excalidraw highlights that step, then release. To delete a step, select it near a corner and press Delete. Select the extra arrow and delete it too. If an end stays loose, fix it before you stop.',
   rights: 'I release my recording freely (CC0).', rightsMore: 'What this means', rightsText: 'The recording stays on this computer. CC0-1.0 means that what you demonstrate here may be reused without conditions, including in the exercise it creates.',
-  source: 'Who demonstrates?', sourceName: 'Demonstrator', chooseSource: 'Choose', human: 'A person', scripted: 'A program (automated)',
+  source: 'Who demonstrates?', sourceName: 'Demonstrator', chooseSource: 'Choose', human: 'A person', scripted: 'A program',
   start: 'Record demonstration', stop: 'Stop and review', reload: 'Reload starting scene', editorLink: 'Go to the drawing surface', editorLinkFailed: 'The drawing surface did not open – show',
   recordingLabel: 'Recording', waiting: 'The editor is still loading. Recording stays off.',
   progress1: '1 change recorded so far', progressN: '{n} changes recorded so far', progress0: 'No change recorded yet',
@@ -84,7 +84,7 @@ const en = {
   reviewLead: 'Review the recorded changes. Check that each one matches what you did.', demo: 'Demonstration {n}', observed: 'Observed', excluded: 'Excluded',
   excludedWhy: 'Contains a change that is not modeled yet. It is kept but not used.', beforeLabel: 'Before', afterLabel: 'After',
   stepRemoved: 'Step {a} removed', arrowRemoved: 'Arrow {a} → {b} removed', looseArrowTo: 'Loose arrow into {b} removed', looseArrowFrom: 'Loose arrow from {a} removed', arrowConnected: 'Arrow reconnected: {a} → {b}', loose1: '1 arrow with a loose end', looseN: '{n} arrows with a loose end',
-  noChange: 'No recognized change', loose: 'loose end', details: 'Technical details', analyze: 'Derive rules', stopped: 'Recording saved. Review the changes now.', stoppedConfirm: 'Recording saved. Choose the matching changes below.',
+  noChange: 'No recognized change', loose: 'loose end', details: 'Technical details', analyze: 'Derive rules', emptyTake: 'This recording has no changes. Open Record, reload the starting scene and demonstrate the changes.', stopped: 'Recording saved. Review the changes now.', stoppedConfirm: 'Recording saved. Choose the matching changes below.',
   noRecords: 'No demonstration yet', noRecordsText: 'Record one in the step before. It appears here with before and after.',
   // Confirm
   need: 'Only another demonstration counts as confirmation.', confirmedLabel: 'Confirmed',
@@ -114,7 +114,7 @@ const en = {
   completeTitle: 'Exercise created', complete: 'The rules of the exercise rest on your demonstrations. Tasks, solutions and examples passed the check.', noProject: 'Prepare your scene first.',
   // Summaries of closed steps
   sumPlanNone: 'Name the process', sumPlan: '{title} · 3 steps named', sumRecord0: 'No demonstration yet', sumRecord1: '1 demonstration', sumRecordN: '{n} demonstrations', sumRecording: 'Recording',
-  sumReview0: 'After recording', sumReviewPending: 'Ready to review', sumReview1: '1 rule derived', sumReviewN: '{n} rules derived',
+  sumReview0: 'After recording', sumReviewEmpty: 'No changes recorded', sumReviewPending: 'Ready to review', sumReview1: '1 rule derived', sumReviewN: '{n} rules derived',
   sumEvidence0: 'After review', sumEvidence: '{c} of {n} rules confirmed', sumBuild0: 'After confirming', sumBuildOpen: 'Examples not reviewed yet', sumBuild: 'Goal set · examples reviewed',
   sumFinish0: 'Last step', sumFinishReady: 'Ready to create', sumFinishOpen1: '1 item open', sumFinishOpenN: '{n} items open', sumFinish: 'Exercise created',
   // Engine panel empty state
@@ -142,7 +142,7 @@ const de: { [K in W]: string } = {
   task1: 'Lösche {middle}.', task2: 'Verbinde {first} mit {last} über einen der Pfeile.', task3: 'Lösche den Pfeil, der übrig bleibt.', recordThen: 'Stoppe danach in der Leiste oben und prüfe die Aufnahme.',
   gestureHelp: 'So geht es in Excalidraw', gestureSteps: 'Wähle einen Pfeil mit dem Auswahlwerkzeug (V). Ziehe sein Ende an den Rand des verbleibenden Schritts, bis Excalidraw ihn hervorhebt, und lass los. Zum Löschen wähle den Schritt nahe einer Ecke und drücke Entf. Wähle auch den überflüssigen Pfeil und lösche ihn. Bleibt ein Ende lose, korrigiere es vor dem Stoppen.',
   rights: 'Ich stelle meine Aufnahme frei zur Verfügung (CC0).', rightsMore: 'Was das heißt', rightsText: 'Die Aufnahme bleibt auf diesem Rechner. CC0-1.0 heißt: Was du hier vorführst, darf ohne Bedingungen weiterverwendet werden, auch in der Übung, die daraus entsteht.',
-  source: 'Wer führt vor?', sourceName: 'Vorführende Person', chooseSource: 'Bitte wählen', human: 'Ein Mensch', scripted: 'Ein Programm (automatisch)',
+  source: 'Wer führt vor?', sourceName: 'Vorführende Person', chooseSource: 'Bitte wählen', human: 'Ein Mensch', scripted: 'Ein Programm',
   start: 'Vorführung aufnehmen', stop: 'Stoppen und prüfen', reload: 'Ausgangsszene erneut laden', editorLink: 'Zur Zeichenfläche', editorLinkFailed: 'Zeichenfläche nicht geöffnet – ansehen',
   recordingLabel: 'Aufnahme läuft', waiting: 'Der Editor lädt noch. Die Aufnahme bleibt aus.',
   progress1: 'Bisher 1 Änderung aufgenommen', progressN: 'Bisher {n} Änderungen aufgenommen', progress0: 'Noch keine Änderung aufgenommen',
@@ -153,7 +153,7 @@ const de: { [K in W]: string } = {
   reviewLead: 'Prüfe, ob die aufgenommenen Änderungen mit deiner Vorführung übereinstimmen.', demo: 'Vorführung {n}', observed: 'Beobachtet', excluded: 'Ausgeschlossen',
   excludedWhy: 'Enthält eine Änderung, die noch nicht modelliert ist. Sie bleibt erhalten, wird aber nicht verwendet.', beforeLabel: 'Vorher', afterLabel: 'Nachher',
   stepRemoved: 'Schritt {a} entfernt', arrowRemoved: 'Pfeil {a} → {b} entfernt', looseArrowTo: 'Loser Pfeil zu {b} entfernt', looseArrowFrom: 'Loser Pfeil von {a} entfernt', arrowConnected: 'Pfeil neu verbunden: {a} → {b}', loose1: '1 Pfeil mit losem Ende', looseN: '{n} Pfeile mit losem Ende',
-  noChange: 'Keine erkannte Änderung', loose: 'loses Ende', details: 'Technische Details', analyze: 'Regeln ableiten', stopped: 'Aufnahme gespeichert. Prüfe jetzt die Änderungen.', stoppedConfirm: 'Aufnahme gespeichert. Wähle unten die passenden Änderungen aus.',
+  noChange: 'Keine erkannte Änderung', loose: 'loses Ende', details: 'Technische Details', analyze: 'Regeln ableiten', emptyTake: 'Diese Aufnahme enthält keine Änderungen. Öffne „Aufnehmen“, lade die Ausgangsszene neu und zeige die Änderungen.', stopped: 'Aufnahme gespeichert. Prüfe jetzt die Änderungen.', stoppedConfirm: 'Aufnahme gespeichert. Wähle unten die passenden Änderungen aus.',
   noRecords: 'Noch keine Vorführung', noRecordsText: 'Nimm im Schritt davor eine auf. Sie erscheint hier mit Vorher und Nachher.',
   need: 'Nur eine weitere Vorführung zählt als Bestätigung.', confirmedLabel: 'Bestätigt',
   confirmedBy: 'Bestätigt durch Vorführung {n}', chooseEvidence: 'Wähle eine neue Vorführung, die das zeigt:', confirm: 'Verwenden', confirmedProgress: '{c} von {n} Regeln bestätigt.',
@@ -179,7 +179,7 @@ const de: { [K in W]: string } = {
   met: 'erledigt', openItem: 'offen', compile: 'Prüfen und Übung erzeugen', launch: 'Meine Übung öffnen', launchAgain: 'Übung erneut öffnen',
   completeTitle: 'Übung erzeugt', complete: 'Die Regeln der Übung stützen sich auf deine Vorführungen. Aufgaben, Lösungen und Beispiele haben die Prüfung bestanden.', noProject: 'Bereite zuerst deine Szene vor.',
   sumPlanNone: 'Ablauf benennen', sumPlan: '{title} · 3 Schritte benannt', sumRecord0: 'Noch keine Vorführung', sumRecord1: '1 Vorführung', sumRecordN: '{n} Vorführungen', sumRecording: 'Aufnahme läuft',
-  sumReview0: 'Nach der Aufnahme', sumReviewPending: 'Bereit zum Prüfen', sumReview1: '1 Regel abgeleitet', sumReviewN: '{n} Regeln abgeleitet',
+  sumReview0: 'Nach der Aufnahme', sumReviewEmpty: 'Keine Änderungen aufgenommen', sumReviewPending: 'Bereit zum Prüfen', sumReview1: '1 Regel abgeleitet', sumReviewN: '{n} Regeln abgeleitet',
   sumEvidence0: 'Nach dem Prüfen', sumEvidence: '{c} von {n} Regeln bestätigt', sumBuild0: 'Nach dem Bestätigen', sumBuildOpen: 'Beispiele noch nicht geprüft', sumBuild: 'Ziel festgelegt · Beispiele geprüft',
   sumFinish0: 'Letzter Schritt', sumFinishReady: 'Bereit zum Erzeugen', sumFinishOpen1: '1 Punkt offen', sumFinishOpenN: '{n} Punkte offen', sumFinish: 'Übung erzeugt',
   sceneTitle: 'Hier öffnet sich die Zeichenfläche', sceneText: 'Sobald du deine Szene vorbereitest, öffnet sich hier der echte Editor mit deinen drei Schritten.',
@@ -465,7 +465,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     await context.command('stop'); await context.stopped();
     const reply = await context.api<{ view: AuthorView; recordingId: string }>('record/stop', { expectedRevision: view!.revision });
     // A first demonstration is reviewed next; a confirming one stays in Confirm, where its changes are chosen.
-    await change(reply.view); stageOverride = confirming ? 'evidence' : 'review'; resetStages = true; messageKey = confirming ? 'stoppedConfirm' : 'stopped';
+    await change(reply.view); stageOverride = confirming ? 'evidence' : 'review'; resetStages = true; messageKey = recordings.get(reply.recordingId)?.gestures.length === 0 ? 'emptyTake' : confirming ? 'stoppedConfirm' : 'stopped';
   }
   async function reloadScene(): Promise<void> {
     if (!preparedScene) { const r = await context.api<AuthorPreparedReply>('author/open', { expectedRevision: view!.revision, projectId: view!.project!.id }); preparedScene = r.scene; await change(r.view); }
@@ -562,12 +562,13 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     const saved = view?.savedProjects?.find(p => p.id === view?.project?.id);
     return saved ? fill(c('savedLine'), { time: new Date(saved.savedAt).toLocaleTimeString(context.language(), { hour: '2-digit', minute: '2-digit' }) }) : c('notSaved');
   };
+  const hasChanges = (): boolean => [...recordings.values()].some(r => r.gestures.length > 0);
   function stageSummary(stage: Stage): string {
     const v = view!, n = v.recordings.length, found = rules().length;
     switch (stage) {
       case 'plan': return v.project ? fill(c('sumPlan'), { title: q(value('recovery-title', v.project.repair?.title[context.language()] ?? defaultTitle())) }) : c('sumPlanNone');
       case 'record': return !v.project ? c('afterPlan') : v.recording.active && !hypotheses().length ? c('sumRecording') : n === 0 ? c('sumRecord0') : count(n, 'sumRecord1', 'sumRecordN');
-      case 'review': return hypotheses().length ? count(found, 'sumReview1', 'sumReviewN') : n && !v.recording.active ? c('sumReviewPending') : c('sumReview0');
+      case 'review': return hypotheses().length ? count(found, 'sumReview1', 'sumReviewN') : n && !v.recording.active ? c(hasChanges() ? 'sumReviewPending' : 'sumReviewEmpty') : c('sumReview0');
       case 'evidence': return v.recording.active && hypotheses().length ? c('sumRecording') : found ? fill(c('sumEvidence'), { c: confirmedCount(), n: found }) : c('sumEvidence0');
       case 'build': return !v.project ? c('afterPlan') : v.project.repair?.reviewedExamples ? c('sumBuild') : c('sumBuildOpen');
       case 'finish': {
@@ -681,9 +682,16 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
       h('div', { class: 'create-fields create-fields--two' }, input('projectName', 'recovery-title', v.project?.repair?.title[context.language()] ?? defaultTitle(), { hint: 'projectHint', required: true, group: 'plan' }), input('author', 'recovery-author', v.project?.authors[0] ?? '', { hint: 'authorHint', required: true, group: 'plan' })),
       steps, planFigure(), h('div', { class: 'create-step-footer' }, slot('plan'), row(prepare)), saved];
   }
+  function activeRecording(stage: 'record' | 'evidence'): Child[] {
+    return [
+      h('div', { class: 'create-dock-row', attrs: { 'aria-hidden': 'true' } }),
+      h('div', { class: 'create-record-instructions' }, ...recordingPanel()),
+      slot(stage), row(hiddenStart()),
+    ];
+  }
   function recordStage(): Child[] {
     const v = view!, active = v.recording.active;
-    if (active && !hypotheses().length) return [h('div', { class: 'create-record-instructions' }, ...recordingPanel()), slot('record'), row(hiddenStart())];
+    if (active && !hypotheses().length) return activeRecording('record');
     const nodes: Child[] = [];
     if (v.recordings.length) nodes.push(lead(c('recordAgain')));
     else nodes.push(lead(c('recordLead')), tasks(), h('p', { class: 'create-footnote', text: c('recordThen') }));
@@ -711,7 +719,8 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
   function reviewStage(): Child[] {
     const v = view!, numbers = demoNumbers(), nodes: Child[] = [];
     if (!recordings.size) nodes.push(h('div', { class: 'create-empty' }, h('p', { class: 'create-empty__title', text: c('noRecords') }), h('p', { class: 'create-footnote', text: c('noRecordsText') })));
-    else nodes.push(lead(c('reviewLead')));
+    else if (hasChanges()) nodes.push(lead(c('reviewLead')));
+    else if (messageKey !== 'emptyTake') nodes.push(lead(c('emptyTake')));
     const ordered = [...recordings.values()].sort((a, b) => (numbers.get(a.manifest.id) ?? 0) - (numbers.get(b.manifest.id) ?? 0));
     ordered.forEach((r, index) => {
       const key = 'obs:' + r.manifest.id, frame = recordingFrame(r);
@@ -735,12 +744,12 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
       }
       group.append(h('div', { class: 'create-obs__body' }, list)); nodes.push(group);
     });
-    nodes.push(slot('review'), row(action(c('analyze'), 'recovery-analyze', async () => { await change(await context.api<AuthorView>('author/analyze', { expectedRevision: view!.revision })); messageKey = undefined; }, { variant: hypotheses().length ? 'secondary' : 'primary', disabled: v.recording.active || !v.recordings.length })));
+    nodes.push(slot('review'), row(action(c('analyze'), 'recovery-analyze', async () => { await change(await context.api<AuthorView>('author/analyze', { expectedRevision: view!.revision })); messageKey = undefined; }, { variant: hypotheses().length ? 'secondary' : 'primary', disabled: v.recording.active || !hasChanges() })));
     return nodes;
   }
   function evidenceStage(): Child[] {
     const v = view!, numbers = demoNumbers(), blocked = blockedEvidence();
-    if (v.recording.active && hypotheses().length) return [h('div', { class: 'create-record-instructions' }, ...recordingPanel()), slot('evidence'), row(hiddenStart())];
+    if (v.recording.active && hypotheses().length) return activeRecording('evidence');
     const nodes: Child[] = [lead(c('need'))];
     // A message about the list (new recording saved, progress) stands above it; errors of the action stay at the action.
     const listMessage = !failed && !busy && (messageKey === 'stoppedConfirm' || messageKey === 'confirmedProgress');
@@ -1038,6 +1047,20 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     return node;
   }
 
+  // A reserved row immediately below the open heading keeps Stop off the title when the
+  // guide is in view. The stage-level dock can still stick over the editor farther down.
+  function alignDock(): void {
+    const dock = context.recordingDock;
+    if (!dock) return;
+    const row = view?.recording.active ? root.querySelector('.pn-step[open] .create-dock-row') : null;
+    const top = row?.getBoundingClientRect().top ?? 0;
+    // Keep Stop in the upper half of the viewport when the reader scrolls back to Plan.
+    const offset = top > 0 && top < innerHeight / 2 ? Math.ceil(top) : 0;
+    dock.style.setProperty('--_dock-offset', `${offset}px`);
+  }
+  const dockLayout = new ResizeObserver(alignDock);
+  root.addEventListener('toggle', alignDock, true);
+
   // ---------- Render ----------
   function focusKey(element: Element | null): string | undefined {
     if (!element || !root.contains(element)) return undefined;
@@ -1103,7 +1126,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     const list = stepper({ label: c('stepsLabel') }, ...steps);
     // Errors and progress stay with the step that caused them; a result that opens the next step travels with it.
     const status = statusNode();
-    const forward = !failed && !busy && (messageKey === 'preparedLabel' || messageKey === 'stopped' || messageKey === 'stoppedConfirm');
+    const forward = !failed && !busy && (messageKey === 'preparedLabel' || messageKey === 'emptyTake' || messageKey === 'stopped' || messageKey === 'stoppedConfirm');
     const target = forward ? current : messageStage ?? current;
     const openStage = (stage: Stage): boolean => steps[STAGES.indexOf(stage)]!.open;
     let host = openStage(target) ? slots.get(target) : undefined;
@@ -1127,8 +1150,15 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
         action(c('stop'), 'recovery-stop-visible', stopRecording, { variant: 'primary', icon: 'stop' })));
     }
     root.replaceChildren(fragment);
-    // Include the dock and its gap in the first measurement so the page can scroll far enough.
     document.body.toggleAttribute('data-recording', view.recording.active);
+    dockLayout.disconnect();
+    window.removeEventListener('scroll', alignDock);
+    if (view.recording.active) {
+      window.addEventListener('scroll', alignDock, { passive: true });
+      dockLayout.observe(root);
+      dockLayout.observe(list);
+      alignDock();
+    }
     // The bar docks above the guide when a recording starts; the record step stays where it was
     // (browsers without scroll anchoring would let it jump by the bar's height, R5-01).
     if (keepInPlace && view?.recording.active) {
@@ -1157,7 +1187,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
         }
         scrollBy(0, anchor.getBoundingClientRect().top - top);
       };
-      hold(); requestAnimationFrame(() => { hold(); requestAnimationFrame(hold); });
+      hold(); alignDock(); requestAnimationFrame(() => { hold(); alignDock(); requestAnimationFrame(hold); });
     }
     if (!view.recording.active && !busy && root.hasAttribute('data-record-hold')) {
       keepInPlace = undefined;
@@ -1187,6 +1217,11 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
         // Stop in the docked bar is already in view; scrolling to its place in the flow would jump to the top (R5-01).
         fallback?.focus({ preventScroll: !!fallback.closest('.create-recording-bar') });
       }
+    }
+    // On a phone the retry button can fall just below the viewport when the error expands.
+    if (failed && !busy && messageStage === 'record' && want === 't:recovery-start') {
+      const retry = root.querySelector<HTMLElement>('[data-testid="recovery-start"]');
+      if (retry && retry.getBoundingClientRect().bottom > innerHeight) retry.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     }
     rendered = true;
   }

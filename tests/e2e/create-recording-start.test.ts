@@ -136,6 +136,32 @@ test("create: a refused start keeps the guide in view and retry anchors before t
     await stop.click();
     await stop.waitFor({ state: "detached" });
     await page.locator("[data-stage=review][open]").waitFor();
+    await page.locator("[data-stage=record] > summary").click();
+    // With the header just under the app bar, a dock at the top of the guide would cover
+    // Record. It must have a row of its own without moving Record or covering Plan.
+    await header.evaluate(node => node.scrollIntoView({ block: "start" }));
+    await settle(page);
+    const top = await position();
+    await start.click();
+    await stop.waitFor();
+    await settle(page);
+    const visible = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const bar = box(".create-recording-bar");
+      return {
+        heading: box("[data-stage=record] > summary").bottom <= bar.top,
+        plan: box("[data-stage=plan] > summary").bottom <= bar.top,
+        instructions: box(".create-progress").top >= bar.bottom,
+        stop: bar.top >= box(".shell-bar").bottom && bar.bottom <= innerHeight,
+      };
+    });
+    assert.ok(Math.abs(await position() - top) <= 2, "repeat moved the heading");
+    assert.deepEqual(visible, { heading: true, plan: true, instructions: true, stop: true });
+    await stop.click();
+    await stop.waitFor({ state: "detached" });
+    await page.locator("[data-stage=review][open]").waitFor();
+    assert.equal(await page.getByTestId("recovery-analyze").isDisabled(), true);
+    assert.match(await page.getByTestId("recovery-status").innerText(), /no changes/i);
     assert.deepEqual(s.external, []);
   } finally { await s.close(); }
 });
