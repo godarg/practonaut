@@ -529,7 +529,7 @@ Two levels of checking, and the output always says which one ran:
   Practonaut's presets when the report was made with this version, and the output says when they were
   not. The 0.2.0 challenge gate takes a `/3` report only when every value was re-derived and the
   preset checked, and exempts a `/3` run from the budget only for a usage limit or a login or billing
-  error before model work that the shipped parser re-derives from the run's own bound stdout. A task's action limit is counted from the agent's own records. An artifact-level
+  error before model work that `claude-code-stream/1` re-derives from the run's own bound stdout. A task's action limit is counted from the agent's own records. An artifact-level
   report and a co-actor run are not re-verified by this version (they are refused by name).
 
   What the stored world is anchored to, `--verify` says: a library bench of this Practonaut's library
@@ -1069,8 +1069,10 @@ catches the overlap only then. A `PRACTONAUT_HOME` that is not named fully (a re
 `\pn` on Windows), another folder from each directory or drive, is refused. A start that would pass
 800 is refused before the client starts (`release_budget_exhausted`). Every start counts until its
 run-end record releases it — a run of a local model attested `local`, or a run the client refused
-before any model work (a usage limit or a login error, classified by a shipped parser from the run's
-own output, with no host call and no tokens); none of the latter is decided from a note's words.
+before any model work. Only `claude-code-stream/1` can establish this refusal from the run's
+own output for a usage limit or an authentication or billing error. It requires no host call
+beyond the bridge's startup read and no reported token use. Experimental parsers cannot
+grant this exemption, even if a stored record claims `beforeModelWork: true`.
 Built-in agents start no client and take no entry. `probe` and `declare` register what they decided
 (an admission or refusal, a declaration with its held-out world, each with the task identities of
 its instances) in the ledger, so funding and earlier declarations are read from the one shared

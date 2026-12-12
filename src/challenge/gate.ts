@@ -23,7 +23,7 @@ import type { SessionReportV3, SessionRunV3 } from '../bench/report.ts';
 import { SHIPPED_PARSERS } from '../bench/parsers.ts';
 import { safeText } from '../cli/output.ts';
 import { ALPHA, GATE_PRESET, SHAPE_B, declarationHash, developmentDigest, digestRunOf, fileHash, fundingAt, heldOutRuns, type Declaration, type DigestRun, type DigestSession, type Plan, type ProbeRecord } from './declaration.ts';
-import { countLedger, prefixOf, released, RELEASE_CAP, roundEvents, roundStarts, spentStart, type Ledger, type RunEndRecord, type StartRecord } from './ledger.ts';
+import { countLedger, isExemptionParser, prefixOf, released, RELEASE_CAP, roundEvents, roundStarts, spentStart, type Ledger, type RunEndRecord, type StartRecord } from './ledger.ts';
 import { generatorId, type Family } from './families.ts';
 import { taskIdOf } from './build.ts';
 
@@ -63,14 +63,14 @@ export function attests(source: Pick<GateReport, 'rederived'>, run: SessionRunV3
 }
 /**
  * Whether a run is exempt from every budget (PADR-0044 decision 9, bench/3 review): only by structure —
- * its failure is a usage limit or a login or billing error before model work, classified by a parser
- * this Practonaut ships and re-derived by it from the run's own stdout, with no host call but the
+ * its failure is a usage limit or a login or billing error before model work, classified by an eligible
+ * parser and re-derived by it from the run's own stdout, with no host call but the
  * bridge's start-up read and no tokens. Never by the note's words, tool-call counts or missing tokens
  * alone.
  */
 export function exemptRun(run: Pick<SessionRunV3, 'id' | 'status' | 'failure' | 'toolCalls' | 'client'>, source: Pick<GateReport, 'rederived' | 'failures'>): boolean {
   const failure = run.failure;
-  if (run.status !== 'infra_error' || !failure || (failure.reason !== 'usage_limit' && failure.reason !== 'auth') || failure.beforeModelWork !== true || failure.parser === null || !SHIPPED_PARSERS.has(failure.parser)) return false;
+  if (run.status !== 'infra_error' || !failure || (failure.reason !== 'usage_limit' && failure.reason !== 'auth') || failure.beforeModelWork !== true || !isExemptionParser(failure.parser)) return false;
   if (!source.rederived.has(run.id)) return false;
   const again = source.failures?.get(run.id) ?? null;
   if (again === null || again.reason !== failure.reason || again.parser !== failure.parser || again.code !== failure.code || again.beforeModelWork !== true) return false;

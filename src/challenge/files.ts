@@ -19,7 +19,6 @@ import { BENCH_REFERENCES_FILE, BENCH_SCHEMA_V3, validateBenchReport, type Sessi
 import { toView } from '../bench/view.ts';
 import { verifyBenchV3 } from '../bench/verify.ts';
 import { clientFailure, hashFile, MAX_LOG_BYTES, readLogHead, wholeLog } from '../bench/evidence.ts';
-import { SHIPPED_PARSERS } from '../bench/parsers.ts';
 import { ReferencesFileSchema, readOracleFile, readRegularFile, worldFromPackage } from '../bench/world.ts';
 import { RUN_ARTIFACTS, libraryWorld } from '../bench/run.ts';
 import { identityCache } from '../bench/identity.ts';
@@ -30,7 +29,7 @@ import { generatorId, generatorVersion, type Difficulty, type Family } from './f
 import { DECLARATION_SCHEMA, GATE_PRESET, PLAN_SCHEMA, PROBE_SCHEMA, RoundError, SHAPE_B, ALPHA, ROUND_RULES, admits, checkRetune, declarationHash, familyOf, fileHash, fundingAt, heldOutRuns, heldOutSeeds, refuseRecordedProbe, refuseRedeclaration, subscriptionAgents, validateDeclaration, validatePlan, validateProbe, type Declaration, type DigestSession, type Plan, type ProbeRecord } from './declaration.ts';
 import { checkOutside, computeGate, GATE_SEEDS, preflightGate, probeRuns, renderGate, renderPreflight, GateInputError, type GateReport, type GateResult, type LedgerInput, type PreflightResult, type RederivedFailure } from './gate.ts';
 import { commitPushed, declarationAtCommit, declarationCommit, declarationVersions, DeclarationGitError, isShallowRepository } from './git.ts';
-import { isPrefix, ledgerHead, parseLedger, RELEASE, RELEASE_CAP, roundEvents, type Ledger, type RoundBody } from './ledger.ts';
+import { isExemptionParser, isPrefix, ledgerHead, parseLedger, RELEASE, RELEASE_CAP, roundEvents, type Ledger, type RoundBody } from './ledger.ts';
 import { readLedger, type LedgerPaths } from './ledger-file.ts';
 import { parseUnit, unitSlug } from './units.ts';
 
@@ -172,11 +171,11 @@ export async function verifySet(dir: string, seeds: readonly number[] = [1]): Pr
   return { world, instances: world.tasks.length, references: { total: oracles.length * seeds.length, passed }, nearMisses: await judgeNearMisses(world, oracles, seeds) };
 }
 
-/** A /3 run's failure as a shipped parser re-derives it from the run's own stdout, when the report binds
- * that stdout and names a shipped parser; null otherwise (nothing then exempts the run). */
+/** A /3 run's failure as the exemption parser re-derives it from the run's own stdout, when the report binds
+ * that stdout and names that same parser; null otherwise (nothing then exempts the run). */
 export async function rederivedFailure(runFolder: string, run: { failure?: unknown; stdout?: unknown }): Promise<RederivedFailure | null> {
   const parser = (run.failure as { parser?: unknown } | undefined)?.parser, bound = run.stdout as { sha256?: unknown; bytes?: unknown } | null | undefined;
-  if (typeof parser !== 'string' || !SHIPPED_PARSERS.has(parser) || !bound) return null;
+  if (!isExemptionParser(parser) || !bound) return null;
   const path = join(runFolder, 'agent.stdout'), hashed = await hashFile(path);
   if (!hashed || hashed.sha256 !== bound.sha256 || hashed.bytes !== bound.bytes) return null;
   // The same reading as the runner's and --verify's (client-evidence.ts): the whole output, or no exemption.

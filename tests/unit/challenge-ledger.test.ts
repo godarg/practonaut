@@ -293,3 +293,18 @@ test('a start records either a valid preset request or a historical client model
     assert.throws(() => build([start(0, { model })]));
   }
 });
+
+test('budget exemption parser: canonical records remain readable but experimental and unknown parsers count', () => {
+  for (const reason of ['usage_limit', 'auth'] as const) {
+    for (const parser of ['claude-code-stream/1', 'codex-exec-json/0', 'opencode-run-json/0', 'codex-rollout/0', 'opencode-export/0', 'future/1', 'claude-code-stream/2']) {
+      const allowed = parser === 'claude-code-stream/1';
+      const body = end(1, { status: 'infra_error', judged: null, checker: null,
+        failure: { reason, parser, code: 'rejected', beforeModelWork: true }, hostCalls: 0, reads: 1, tokens: 0 });
+      const ledger = parseLedger(build([start(0), body]));
+      assert.equal(ledger.ends.get(1)?.failure?.parser, parser);
+      assert.deepEqual(countLedger(ledger), {
+        starts: 1, counted: allowed ? 0 : 1, exempt: allowed ? 1 : 0, local: 0, open: 0,
+      }, reason + ' ' + parser);
+    }
+  }
+});
