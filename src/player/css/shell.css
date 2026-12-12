@@ -16,14 +16,24 @@
 .shell-modes { justify-self: center; }
 .shell-controls { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: var(--pn-space-2); }
 @media (max-width: 47.99em) {
-  .shell-bar { grid-template-columns: 1fr auto; grid-template-areas: "brand controls" "modes modes"; padding-bottom: var(--pn-space-3); }
-  .shell-brand { grid-area: brand; }
-  .shell-controls { grid-area: controls; grid-column: auto; }
-  .shell-modes { grid-area: modes; justify-self: stretch; }
+  /* Native system fonts vary. Wrap the control group as a unit before the
+     browser has to shorten the selected theme. Keep modes on their own row. */
+  .shell-bar { display: flex; flex-wrap: wrap; padding-bottom: var(--pn-space-3); }
+  .shell-controls { margin-inline-start: auto; flex: none; }
+  .shell-controls .pn-select { flex: none; }
+  .shell-controls .pn-select select { width: auto; }
+  .shell-modes { order: 1; flex: 0 0 100%; min-width: 0; }
   .shell-modes .pn-segmented { display: grid; width: 100%; }
   .shell-modes .pn-segmented__item { padding: 0 var(--pn-space-2); }
   .shell-controls .pn-select--capsule select { padding-left: var(--pn-space-3); padding-right: var(--pn-space-8); }
   .shell-controls .pn-select > .pn-icon { right: var(--pn-space-2); }
+}
+/* Keep the longest theme name legible without shrinking the language touch targets. */
+@media (max-width: 22em) {
+  .shell-bar { column-gap: var(--pn-space-2); padding-inline: var(--pn-space-2); }
+  .shell-controls { gap: var(--pn-space-1); }
+  .shell-controls .pn-select--capsule select { padding-left: var(--pn-space-2); padding-right: var(--pn-space-6); }
+  .shell-controls .pn-select > .pn-icon { right: var(--pn-space-1); }
 }
 
 #practice-mount, #workbench { display: contents; }

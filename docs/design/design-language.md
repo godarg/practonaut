@@ -835,3 +835,34 @@ derive rules. Round 2 on `5f64118` passed with zero blockers, zero majors and on
 The bar has its own row, the source label fits and empty takes explain how to retry. The global
 theme selector still shortens “Dunkel” at 320 px. Manual assistive technology and zoom checks
 were outside this review.
+
+### Narrow theme selector and board colours
+
+On 2026-12-12 an independent Claude Opus reviewer passed `ceac221` with no blockers or majors.
+The review covered 64 views of practice, failure, success and an outdated check in German and
+English, both themes, at 320, 390, 1280 and 1366 px. The 320 px selector now fits “Dunkel” and
+“System”. Two minor gaps concerned colour examples and touch targets. A second review passed
+four additional views of the red error step at 390 px and keyboard focus at 320 px. The touch
+test checks both languages and the theme selector at 44 px. Three minor observations concern
+the proximity of the selection ring to the outline, coverage of other controls and small labels
+in the drawing. The object list repeats the label and names both colours. These checks cover
+Chromium and leave manual zoom and screen reader checks open.
+
+### System font widths in the theme selector
+
+On 2026-12-12 the Linux job for #101 measured “System” at 55.22 px with only 41 px available
+on touch screens. The selector now takes the space its options need. The controls can wrap as
+a group. On `48501d7` an independent Codex reviewer inspected 16 normal views in German and
+English, both themes, at 320, 390, 1280 and 1366 px, plus eight mobile views with wider type.
+All 24 passed with no visible findings. The selector showed “System” with a closed focus ring
+and room for the chevron. Automated checks also measure the other two labels. The wider type
+simulates differences in font metrics. The Linux job remains a separate check.
+
+### Recording after retry
+
+On 2026-12-12 an independent Codex reviewer inspected 16 views on `cf71a5c` after a second
+recording started. Both languages and themes passed at 320, 390, 1280 and 1366 px with no
+blockers, majors or minors. The stop action fits and the recording bar leaves the instructions
+and canvas clear. At 320 px the status remains in the line below. Chromium measured no shift
+and kept focus on the stop button. The screenshots follow a click and do not show keyboard
+focus styling or motion.

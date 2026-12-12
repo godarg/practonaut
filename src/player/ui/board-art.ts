@@ -4,6 +4,7 @@
  * module; behaviour (focus, click, keys, aria text) is attached by the caller through `decorate`.
  * Display geometry only: the host owns semantic positions.
  */
+import type { FillColor, StrokeColor } from '../../world/types.ts';
 import { motion } from './motion.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -11,11 +12,23 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export interface SceneStep {
   id: string; label: string; x: number; y: number; width: number; height: number; /** Preview position while a step is picked up. */ at?: { x: number; y: number };
   /** world/2 shape and palette names; the board maps them to semantic tokens and states them in text elsewhere. */
-  shape?: 'rectangle' | 'ellipse' | 'diamond'; fill?: string; stroke?: string;
+  shape?: 'rectangle' | 'ellipse' | 'diamond'; fill?: FillColor; stroke?: StrokeColor;
 }
 // Palette names map to content tokens with Excalidraw's own values (CSS); no colour value lives in code.
-const FILL_CLASS: Readonly<Record<string, string>> = { red: 'step-box--fill-red step-box--filled', green: 'step-box--fill-green step-box--filled', blue: 'step-box--fill-blue step-box--filled', yellow: 'step-box--fill-yellow step-box--filled' };
-const STROKE_CLASS: Readonly<Record<string, string>> = { black: 'step-box--line-black', red: 'step-box--line-red', green: 'step-box--line-green', blue: 'step-box--line-blue', orange: 'step-box--line-orange' };
+type Paint = (box: SVGElement) => void;
+const paintFill: Record<Exclude<FillColor, 'none'>, Paint> = {
+  red: box => box.classList.add('step-box--fill-red', 'step-box--filled'),
+  green: box => box.classList.add('step-box--fill-green', 'step-box--filled'),
+  blue: box => box.classList.add('step-box--fill-blue', 'step-box--filled'),
+  yellow: box => box.classList.add('step-box--fill-yellow', 'step-box--filled'),
+};
+const paintStroke: Record<StrokeColor, Paint> = {
+  black: box => box.classList.add('step-box--line-black'),
+  red: box => box.classList.add('step-box--line-red'),
+  green: box => box.classList.add('step-box--line-green'),
+  blue: box => box.classList.add('step-box--line-blue'),
+  orange: box => box.classList.add('step-box--line-orange'),
+};
 export interface SceneArrow { id: string; from: string | null; to: string | null }
 export interface BoardScene {
   frameName: string;
@@ -153,12 +166,13 @@ export function drawBoard(scene: BoardScene, hooks: BoardHooks = {}): SVGSVGElem
     const group = node('g', { class: `step ${step.id === scene.selectedId ? 'selected' : ''} ${picked ? 'picked' : ''}` });
     group.dataset.objectId = step.id; group.dataset.objectType = 'step';
     group.setAttribute('tabindex', step.id === hooks.roving ? '0' : '-1');
-    const boxClass = ['step-box', step.fill ? FILL_CLASS[step.fill] : undefined, step.stroke ? STROKE_CLASS[step.stroke] : undefined].filter(Boolean).join(' ');
     const shapeNode = step.shape === 'ellipse'
-      ? node('ellipse', { cx: String(at.x + step.width / 2), cy: String(at.y + step.height / 2), rx: String(step.width / 2), ry: String(step.height / 2), class: boxClass })
+      ? node('ellipse', { cx: String(at.x + step.width / 2), cy: String(at.y + step.height / 2), rx: String(step.width / 2), ry: String(step.height / 2), class: 'step-box' })
       : step.shape === 'diamond'
-        ? node('polygon', { points: `${at.x + step.width / 2},${at.y} ${at.x + step.width},${at.y + step.height / 2} ${at.x + step.width / 2},${at.y + step.height} ${at.x},${at.y + step.height / 2}`, class: boxClass })
-        : node('rect', { x: String(at.x), y: String(at.y), width: String(step.width), height: String(step.height), rx: '14', class: boxClass });
+        ? node('polygon', { points: `${at.x + step.width / 2},${at.y} ${at.x + step.width},${at.y + step.height / 2} ${at.x + step.width / 2},${at.y + step.height} ${at.x},${at.y + step.height / 2}`, class: 'step-box' })
+        : node('rect', { x: String(at.x), y: String(at.y), width: String(step.width), height: String(step.height), rx: '14', class: 'step-box' });
+    if (step.fill && step.fill !== 'none' && Object.hasOwn(paintFill, step.fill)) paintFill[step.fill](shapeNode);
+    if (step.stroke && Object.hasOwn(paintStroke, step.stroke)) paintStroke[step.stroke](shapeNode);
     group.append(node('rect', { x: String(at.x - 5), y: String(at.y - 5), width: String(step.width + 10), height: String(step.height + 10), rx: '19', class: 'step-ring' }), shapeNode);
     // Native text, centred; a text alternative elsewhere carries long labels at narrow widths.
     const sizes = crop ? ([['large', 34], ['title1', 28], ['title2', 24], ['title3', 20]] as const) : ([['body', 17]] as const);
