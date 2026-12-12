@@ -147,7 +147,8 @@ const runWords = (step: Mapping): string[] => typeof step.run === 'string' ? wor
 
 test('the required checks keep their names and every CI platform uploads native-transfer evidence after its tests fail', () => {
   const jobs = map(workflow(CI).jobs), matrixJob = map(jobs.test);
-  assert.equal(matrixJob.name, 'test (${{ matrix.os }})');
+  assert.equal(matrixJob.name, "test (${{ matrix.os == 'ubuntu-latest' && 'ubuntu-core' || matrix.os }})");
+  assert.equal(map(jobs.linux).name, 'test (ubuntu-latest)');
   assert.deepEqual(map(map(matrixJob.strategy).matrix).os, PLATFORMS);
   assert.equal(map(jobs.secrets).name, 'secret scan');
   for (const job of [matrixJob, map(jobs.node)]) {
@@ -159,23 +160,76 @@ test('the required checks keep their names and every CI platform uploads native-
   }
 });
 
-// The browser layers run in the required `test` job on Linux; a job of their own would take them out of
-// the required checks. Measured in October 2026 (GitHub job and step times of twelve runs): that job took
-// 44 to 58 minutes, and two runs on `main` were cancelled at the former 60-minute limit, both in test:a11y
-// after an 8-minute Chromium install on a cache miss. The slowest measured steps add up to about 66 minutes.
-const BROWSER_LAYERS = ['npm run demo', 'npm run test:adapter', 'npm run test:e2e', 'npm run test:a11y'];
-const MEASURED_LINUX_MINUTES = 66;
-
-test('the required Linux job runs every browser layer and has a time limit well above what it was measured to take', () => {
-  const matrixJob = map(map(workflow(CI).jobs).test), all = list(matrixJob.steps).map(map);
-  for (const layer of BROWSER_LAYERS) {
-    const step = all.find(candidate => runWords(candidate).join(' ') === layer);
-    assert.ok(step, `${layer} runs in the required test job`);
-    assert.match(String(step.if), /runner\.os == 'Linux'/, `${layer} runs on Linux`);
+// Keep every browser layer on the required path. The old serial job needed more than its
+// 90 minutes (run 48971161212). Each parallel job keeps the full 90-minute allowance.
+test('Linux requires the platform tests, accessibility and sandboxed conformance on the same revision', () => {
+  const jobs = map(workflow(CI).jobs), gate = map(jobs.linux);
+  assert.deepEqual(gate.needs, ['test', 'accessibility', 'drawio']);
+  assert.equal(gate.if, '${{ always() }}');
+  assert.equal(gate['continue-on-error'], undefined);
+  for (const [id, layers] of [
+    ['test', ['npm run demo', 'npm run test:adapter', 'npm run test:e2e']],
+    ['accessibility', ['npm run test:a11y']],
+    ['drawio', ['npm run test:drawio']],
+  ] as const) {
+    const job = map(jobs[id]), all = list(job.steps).map(map);
+    assert.equal(job.if, undefined);
+    assert.equal(job['continue-on-error'], undefined);
+    assert.ok(Number(job['timeout-minutes']) >= 90);
+    if (id !== 'test') assert.equal(job['runs-on'], 'ubuntu-latest');
+    if (id === 'drawio') {
+      const prep = all.findIndex(step => step.run === 'npm run engine:build && npm run player:build');
+      const proof = all.findIndex(step => String(step.run).includes('tests/integration/browser-start.test.ts'));
+      assert.ok(prep >= 0 && proof > prep && proof < all.findIndex(step => String(step.run).includes('setup --app drawio')));
+      assert.equal(map(all[proof]!.env).PRACTONAUT_CHROMIUM_SANDBOX, 'require');
+      assert.ok(String(all.find(step => String(step.run).includes('npm run test:drawio'))?.run)
+        .includes('node tools/require-drawio-summary.ts .local/drawio-conformance/summary.json'));
+    }
+    const checkout = all.find(step => String(step.uses).startsWith('actions/checkout@'));
+    assert.ok(checkout && map(checkout.with).ref === undefined && map(checkout.with)['persist-credentials'] === 'false');
+    for (const layer of layers) {
+      const matches = all.filter(step => runWords(step).join(' ') === layer);
+      assert.equal(matches.length, 1, layer);
+      assert.equal(matches[0]!.if, "${{ !cancelled() && runner.os == 'Linux' }}", layer);
+      assert.equal(matches[0]!['continue-on-error'], undefined);
+    }
   }
-  const limit = Number(matrixJob['timeout-minutes']);
-  assert.ok(limit >= MEASURED_LINUX_MINUTES * 1.3,
-    `timeout-minutes ${String(matrixJob['timeout-minutes'])}: the Linux job was measured at about ${MEASURED_LINUX_MINUTES} minutes; leave at least 30 % on top`);
+});
+
+test('the required Linux status fails closed for every incomplete combination', () => {
+  const jobs = map(workflow(CI).jobs), gate = map(jobs.linux), all = list(gate.steps).map(map);
+  assert.equal(all.length, 1);
+  const step = all[0]!;
+  assert.equal(step.if, undefined);
+  assert.equal(step['continue-on-error'], undefined);
+  assert.equal(step.shell, 'bash');
+  assert.deepEqual(step.env, {
+    PLATFORM: '${{ needs.test.result }}', ACCESSIBILITY: '${{ needs.accessibility.result }}', DRAWIO: '${{ needs.drawio.result }}',
+  });
+  assert.equal(String(step.run).trim(), '[[ "$PLATFORM" == success && "$ACCESSIBILITY" == success && "$DRAWIO" == success ]]');
+  // Run the actual Bash from the workflow on every non-Windows runner.
+  if (process.platform !== 'win32') {
+    const outcomes = ['success', 'failure', 'cancelled', 'skipped', ''];
+    for (const platform of outcomes) for (const accessibility of outcomes) for (const drawio of outcomes) {
+      const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eu', '-c', String(step.run)], {
+        env: { PLATFORM: platform, ACCESSIBILITY: accessibility, DRAWIO: drawio },
+      });
+      const values = [platform, accessibility, drawio];
+      assert.equal(result.status, values.every(value => value === 'success') ? 0 : 1, values.join('/'));
+    }
+  }
+});
+
+test('tag preparation also requires accessibility on the tagged source', () => {
+  const jobs = map(workflow('.github/workflows/release.yml').jobs), accessibility = map(jobs.accessibility);
+  assert.equal(map(jobs.prepare).needs, 'accessibility');
+  assert.equal(map(jobs.prepare).if, undefined);
+  assert.equal(accessibility['runs-on'], 'ubuntu-latest');
+  for (const key of ['if', 'permissions', 'environment', 'continue-on-error']) assert.equal(accessibility[key], undefined);
+  const all = list(accessibility.steps).map(map);
+  assert.ok(all.every(step => step.if === undefined && step['continue-on-error'] === undefined));
+  assert.equal(map(all[0]!.with).ref, undefined);
+  assert.equal(all.at(-1)!.run, 'npm run test:a11y');
 });
 
 test('the native Open repeat runs only the H1 native file test, by hand, 20 times on each CI platform, and fails unless it passed', () => {
@@ -266,7 +320,7 @@ test('only a successful main push offers a smoke-tested development tarball with
   assert.equal(preview.permissions, undefined);
   assert.equal(preview.environment, undefined);
   assert.equal(preview.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
-  assert.deepEqual(new Set(list(preview.needs)), new Set(['test', 'node', 'secrets']));
+  assert.deepEqual(new Set(list(preview.needs)), new Set(['test', 'linux', 'node', 'secrets']));
   const all = list(preview.steps).map(map);
   for (const step of all) {
     assert.equal(step.if, undefined, 'each step requires success');
