@@ -855,6 +855,17 @@ frame of draw.io's picture, a step outside the only frame not named in words, th
 origins opening on the notice alone), all fixed and checked on new captures
 ([pull request #70](https://github.com/godarg/practonaut/pull/70)).
 
+[Linux run 48976095304](https://github.com/godarg/practonaut/actions/runs/48976095304)
+caught a judged line showing through the text area of “Done” at 320 and 390 px.
+Changing glyph spacing reproduced the same intersection at (817, 331) on macOS.
+The board now expands the cutout around the measured SVG text as font metrics change.
+On 2026-12-12 an independent agent reviewed 32 views of `dc457ae`, including enlarged
+details of “Done”. Both languages and themes passed at 320, 390, 1280 and 1366 px with
+normal and wider lettering. No visual findings. The line clears the D, the arrowhead
+and ellipse remain visible. The phone views show the right end of the scrolled board.
+The starting diagram intentionally overlaps Check and Decide. The review did not
+test scrolling in motion or assistive technology.
+
 The layout review ([pull request #74](https://github.com/godarg/practonaut/pull/74)) found a major
 issue on `0031b23`: the Start ellipse covered the name of Lane B (L2-F1). On 2026-12-12 an independent
 reviewer checked the revised Player and schematic on `a16c2a2` in DE and EN, light and dark, at 320,
