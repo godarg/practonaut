@@ -271,14 +271,12 @@ html:has(> body[data-recording]) { --_bar: calc(var(--pn-target-coarse) + 2 * va
 .create-record-instructions { display: grid; gap: var(--pn-space-5); min-width: 0; }
 /* When the form folds, keep the instructions below Stop even if the step heading is already
    above the viewport. The spacer lets the instructions follow the reader back up the card. */
-@media (min-width: 72em) {
-  [data-record-hold] .pn-step__body:has(> .create-record-instructions) { display: block; }
-  [data-record-hold] .create-record-instructions {
-    position: sticky; top: calc(var(--_appbar) + var(--pn-space-2) + var(--_bar) + var(--pn-space-4));
-  }
-  [data-record-hold] .pn-step__body:has(> .create-record-instructions)::after {
-    content: ""; display: block; height: var(--_record-space);
-  }
+[data-record-hold] .pn-step__body:has(> .create-record-instructions) { display: block; }
+[data-record-hold] .create-record-instructions {
+  position: sticky; top: calc(var(--_appbar) + var(--pn-space-2) + var(--_bar) + var(--pn-space-4));
+}
+[data-record-hold] .pn-step__body:has(> .create-record-instructions)::after {
+  content: ""; display: block; height: var(--_record-space);
 }
 .create-recording-dock { display: none; }
 body[data-workspace="author"][data-recording] .create-recording-dock {

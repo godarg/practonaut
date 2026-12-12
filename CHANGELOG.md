@@ -13,6 +13,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- Starting a guided recording keeps the instructions in place while the host responds and
+  when you retry after an error. The review step waits for the current recording to stop.
+
 - Pack validation and bench check for changed files and directory entries during loading.
   Keep the source unchanged until loading finishes.
 

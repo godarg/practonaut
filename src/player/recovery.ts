@@ -68,7 +68,7 @@ const en = {
   errSource: 'Choose who demonstrates.', errConsent: 'Recording starts only with this permission.', consentName: 'Permission',
   fixOne: 'Fill in the marked field: {fields}.', fixMany: 'Fill in the marked fields: {fields}.',
   // Record
-  recordLead: 'Start the recording, then make three changes in the drawing surface:', recordAgain: 'You record further demonstrations in Confirm, which reloads the starting scene for you. Here works too: reload the starting scene, then record.',
+  recordLead: 'Start the recording, then make three changes in the drawing surface:', recordAgain: 'To record another demonstration here, reload the starting scene first. The Confirm step reloads it for you.',
   task1: 'Delete {middle}.', task2: 'Connect {first} to {last} with one of the arrows.', task3: 'Delete the arrow that is left over.', recordThen: 'Then stop in the bar at the top and review the recording.',
   gestureHelp: 'How to do this in Excalidraw', gestureSteps: 'Select an arrow with the selection tool (V). Drag its end to the edge of the remaining step until Excalidraw highlights that step, then release. To delete a step, select it near a corner and press Delete. Select the extra arrow and delete it too. If an end stays loose, fix it before you stop.',
   rights: 'I release my recording freely (CC0).', rightsMore: 'What this means', rightsText: 'The recording stays on this computer. CC0-1.0 means that what you demonstrate here may be reused without conditions, including in the exercise it creates.',
@@ -81,7 +81,7 @@ const en = {
   interrupted: 'Recording was on when the page reloaded. Completed changes are kept; only a change that was still unfinished at the reload can be missing. Stop and review this recording; recording does not restart on its own.',
   unavailableProjects:'Some saved projects are damaged or unsafe and cannot be opened. They are kept unchanged. Healthy projects and a new exercise remain available.', openQuestion:'Question to resolve', deleteProject:'Delete project',deleteProjectTitle:'Delete this saved project?',deleteProjectText:'Only this saved project is removed. Recordings and compiled packages stay on this computer. This cannot be undone.',deleteProjectError:'The project could not be removed safely. It is kept unchanged.',cancel:'Cancel',ignoredMetadata:'The .DS_Store system entry is ignored; it is not a project.',
   // Review
-  reviewLead: 'This is what the recording saw. Check that each change is right.', demo: 'Demonstration {n}', observed: 'Observed', excluded: 'Excluded',
+  reviewLead: 'Review the recorded changes. Check that each one matches what you did.', demo: 'Demonstration {n}', observed: 'Observed', excluded: 'Excluded',
   excludedWhy: 'Contains a change that is not modeled yet. It is kept but not used.', beforeLabel: 'Before', afterLabel: 'After',
   stepRemoved: 'Step {a} removed', arrowRemoved: 'Arrow {a} → {b} removed', looseArrowTo: 'Loose arrow into {b} removed', looseArrowFrom: 'Loose arrow from {a} removed', arrowConnected: 'Arrow reconnected: {a} → {b}', loose1: '1 arrow with a loose end', looseN: '{n} arrows with a loose end',
   noChange: 'No recognized change', loose: 'loose end', details: 'Technical details', analyze: 'Derive rules', stopped: 'Recording saved. Review the changes now.', stoppedConfirm: 'Recording saved. Choose the matching changes below.',
@@ -138,7 +138,7 @@ const de: { [K in W]: string } = {
   errTitle: 'Gib dem Projekt einen Namen.', errAuthor: 'Gib den Autor an.', errLabel: 'Gib diesem Schritt einen Namen.', errLabelDup: 'Dieser Name kommt schon vor.',
   errSource: 'Wähle, wer vorführt.', errConsent: 'Ohne diese Erlaubnis startet keine Aufnahme.', consentName: 'Erlaubnis',
   fixOne: 'Fülle das markierte Feld aus: {fields}.', fixMany: 'Fülle die markierten Felder aus: {fields}.',
-  recordLead: 'Starte die Aufnahme und mach dann in der Zeichenfläche drei Änderungen:', recordAgain: 'Weitere Vorführungen nimmst du im Schritt Bestätigen auf; dort wird die Ausgangsszene für dich neu geladen. Hier geht es auch: Ausgangsszene neu laden, dann aufnehmen.',
+  recordLead: 'Starte die Aufnahme und mach dann in der Zeichenfläche drei Änderungen:', recordAgain: 'Lade vor einer weiteren Aufnahme hier die Ausgangsszene neu. Im Schritt Bestätigen geschieht das automatisch.',
   task1: 'Lösche {middle}.', task2: 'Verbinde {first} mit {last} über einen der Pfeile.', task3: 'Lösche den Pfeil, der übrig bleibt.', recordThen: 'Stoppe danach in der Leiste oben und prüfe die Aufnahme.',
   gestureHelp: 'So geht es in Excalidraw', gestureSteps: 'Wähle einen Pfeil mit dem Auswahlwerkzeug (V). Ziehe sein Ende an den Rand des verbleibenden Schritts, bis Excalidraw ihn hervorhebt, und lass los. Zum Löschen wähle den Schritt nahe einer Ecke und drücke Entf. Wähle auch den überflüssigen Pfeil und lösche ihn. Bleibt ein Ende lose, korrigiere es vor dem Stoppen.',
   rights: 'Ich stelle meine Aufnahme frei zur Verfügung (CC0).', rightsMore: 'Was das heißt', rightsText: 'Die Aufnahme bleibt auf diesem Rechner. CC0-1.0 heißt: Was du hier vorführst, darf ohne Bedingungen weiterverwendet werden, auch in der Übung, die daraus entsteht.',
@@ -150,7 +150,7 @@ const de: { [K in W]: string } = {
   change1: '1 Änderung', changeN: '{n} Änderungen', reloaded: 'Ausgangsszene neu geladen.',
   interrupted: 'Die Aufnahme lief, als die Seite neu geladen wurde. Abgeschlossene Änderungen bleiben erhalten; fehlen kann höchstens eine Änderung, die beim Neuladen noch nicht fertig war. Stoppe und prüfe diese Aufnahme; sie startet nicht von selbst neu.',
   unavailableProjects:'Einige gespeicherte Projekte sind beschädigt oder unsicher und lassen sich nicht öffnen. Sie bleiben unverändert erhalten. Intakte Projekte und eine neue Übung sind weiter verfügbar.', openQuestion:'Offene Rückfrage', deleteProject:'Projekt löschen',deleteProjectTitle:'Dieses gespeicherte Projekt löschen?',deleteProjectText:'Nur dieses gespeicherte Projekt wird entfernt. Aufnahmen und kompilierte Pakete bleiben auf diesem Computer. Das lässt sich nicht rückgängig machen.',deleteProjectError:'Das Projekt ließ sich nicht sicher entfernen. Es bleibt unverändert erhalten.',cancel:'Abbrechen',ignoredMetadata:'Der Systemeintrag .DS_Store wird ignoriert; er ist kein Projekt.',
-  reviewLead: 'Das hat die Aufnahme gesehen. Prüfe, ob jede Änderung stimmt.', demo: 'Vorführung {n}', observed: 'Beobachtet', excluded: 'Ausgeschlossen',
+  reviewLead: 'Prüfe, ob die aufgenommenen Änderungen mit deiner Vorführung übereinstimmen.', demo: 'Vorführung {n}', observed: 'Beobachtet', excluded: 'Ausgeschlossen',
   excludedWhy: 'Enthält eine Änderung, die noch nicht modelliert ist. Sie bleibt erhalten, wird aber nicht verwendet.', beforeLabel: 'Vorher', afterLabel: 'Nachher',
   stepRemoved: 'Schritt {a} entfernt', arrowRemoved: 'Pfeil {a} → {b} entfernt', looseArrowTo: 'Loser Pfeil zu {b} entfernt', looseArrowFrom: 'Loser Pfeil von {a} entfernt', arrowConnected: 'Pfeil neu verbunden: {a} → {b}', loose1: '1 Pfeil mit losem Ende', looseN: '{n} Pfeile mit losem Ende',
   noChange: 'Keine erkannte Änderung', loose: 'loses Ende', details: 'Technische Details', analyze: 'Regeln ableiten', stopped: 'Aufnahme gespeichert. Prüfe jetzt die Änderungen.', stoppedConfirm: 'Aufnahme gespeichert. Wähle unten die passenden Änderungen aus.',
@@ -437,15 +437,16 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
 
   // ---------- Actions ----------
   let building: Stage | undefined;
-  interface ActionOptions { variant?: ButtonVariant; icon?: IconName; size?: 'sm' | 'md'; disabled?: boolean; hidden?: boolean }
+  interface ActionOptions { variant?: ButtonVariant; icon?: IconName; size?: 'sm' | 'md'; disabled?: boolean; hidden?: boolean; recordAt?: 'record' | 'evidence' }
   function action(text: string, testid: string, fn: () => Promise<void> | void, options: ActionOptions = {}): HTMLButtonElement {
     const stage = building;
-    const node = button({ label: text, testid, variant: options.variant ?? 'secondary', ...(options.icon ? { icon: options.icon } : {}), ...(options.size ? { size: options.size } : {}), busy: busy && busyId === testid, disabled: (busy && busyId !== testid) || !!options.disabled, onClick: () => { void run(fn, testid, stage); } });
+    const node = button({ label: text, testid, variant: options.variant ?? 'secondary', ...(options.icon ? { icon: options.icon } : {}), ...(options.size ? { size: options.size } : {}), busy: busy && busyId === testid, disabled: (busy && busyId !== testid) || !!options.disabled, onClick: () => { void run(fn, testid, stage, options.recordAt); } });
     if (options.hidden) node.hidden = true;
     return node;
   }
-  async function run(fn: () => Promise<void> | void, testid?: string, stage?: Stage): Promise<void> {
+  async function run(fn: () => Promise<void> | void, testid?: string, stage?: Stage, recordAt?: ActionOptions['recordAt']): Promise<void> {
     if (busy) return;
+    if (recordAt) holdRecordingStep(recordAt);
     context.clearEngineAlert?.();
     busy = true; busyId = testid; failed = false; messageKey = 'busy'; messageStage = stage; render();
     try { await fn(); if (messageKey === 'busy') messageKey = undefined; }
@@ -470,19 +471,32 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     if (!preparedScene) { const r = await context.api<AuthorPreparedReply>('author/open', { expectedRevision: view!.revision, projectId: view!.project!.id }); preparedScene = r.scene; await change(r.view); }
     await context.command('resync', { elements: preparedScene });
   }
-  async function startRecording(): Promise<void> {
-    const header = root.querySelector('[data-stage="record"] > summary');
-    if (header) keepInPlace = { selector: '[data-stage="record"] > summary', top: header.getBoundingClientRect().top };
-    // The record form folds away while recording. Without a floor the page would get shorter than the
-    // reader's scroll position and the browser would pull the step down to the top (R5-01).
+  let keepInPlace: { selector: string; top: number } | undefined;
+  // Measure before the busy render removes the previous status. At the end of the page
+  // the browser would otherwise clamp scrollY by the height of that message, even on a retry.
+  function holdRecordingStep(stage: 'record' | 'evidence'): void {
+    const selector = `[data-stage="${stage}"] > summary`;
+    const header = root.querySelector(selector);
+    if (!header) return;
+    keepInPlace = { selector, top: header.getBoundingClientRect().top };
     root.style.setProperty('--_record-space', '0px');
-    const holdFloor = Math.ceil(root.getBoundingClientRect().height);
-    root.style.setProperty('--_record-hold', `${holdFloor}px`); root.toggleAttribute('data-record-hold', true);
-    const started = await context.command('start');
+    root.style.setProperty('--_record-hold', `${Math.ceil(root.getBoundingClientRect().height)}px`);
+    root.toggleAttribute('data-record-hold', true);
+  }
+  async function startRecording(): Promise<void> {
+    let admitted: AuthorView;
     try {
-      await change(await context.api<AuthorView>('record/start', { expectedRevision: view!.revision, initial: started.initial, fontsReady: started.fontsReady, metadata: { author: value('recovery-author', view!.project?.authors[0] ?? ''), license: 'CC0-1.0', consent: `${c('rights')} ${c('rightsText')}`, demonstration: value('recovery-source', '') } }));
-      messageKey = undefined;
-    } catch (error) { root.toggleAttribute('data-record-hold', false); await context.command('stop'); throw error; }
+      const started = await context.command('start');
+      admitted = await context.api<AuthorView>('record/start', { expectedRevision: view!.revision, initial: started.initial, fontsReady: started.fontsReady, metadata: { author: value('recovery-author', view!.project?.authors[0] ?? ''), license: 'CC0-1.0', consent: `${c('rights')} ${c('rightsText')}`, demonstration: value('recovery-source', '') } });
+    } catch (error) {
+      // Even if an acknowledgement was lost, do not leave the editor recording silently.
+      await context.command('stop');
+      await context.refresh();
+      throw error;
+    }
+    // A failure refreshing the guide after admission must not roll back only the native side.
+    await change(admitted);
+    messageKey = undefined;
   }
   const invalidateReview = (id: string): void => {
     if (!(id.startsWith('recovery-task-') || id.startsWith('recovery-case-') || ['recovery-removedStepId', 'recovery-predecessorId', 'recovery-successorId'].includes(id))) return;
@@ -553,7 +567,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     switch (stage) {
       case 'plan': return v.project ? fill(c('sumPlan'), { title: q(value('recovery-title', v.project.repair?.title[context.language()] ?? defaultTitle())) }) : c('sumPlanNone');
       case 'record': return !v.project ? c('afterPlan') : v.recording.active && !hypotheses().length ? c('sumRecording') : n === 0 ? c('sumRecord0') : count(n, 'sumRecord1', 'sumRecordN');
-      case 'review': return hypotheses().length ? count(found, 'sumReview1', 'sumReviewN') : n ? c('sumReviewPending') : c('sumReview0');
+      case 'review': return hypotheses().length ? count(found, 'sumReview1', 'sumReviewN') : n && !v.recording.active ? c('sumReviewPending') : c('sumReview0');
       case 'evidence': return v.recording.active && hypotheses().length ? c('sumRecording') : found ? fill(c('sumEvidence'), { c: confirmedCount(), n: found }) : c('sumEvidence0');
       case 'build': return !v.project ? c('afterPlan') : v.project.repair?.reviewedExamples ? c('sumBuild') : c('sumBuildOpen');
       case 'finish': {
@@ -598,16 +612,14 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     const [first, middle, last] = view?.project?.repair?.cases[0]?.labels ?? planLabels();
     return h('ol', { class: compact ? 'create-tasks create-tasks--compact' : 'create-tasks' }, ...[fill(c('task1'), { middle: q(middle) }), fill(c('task2'), { first: q(first), last: q(last) }), c('task3')].map((text, i) => h('li', {}, h('span', { class: 'create-tasks__index', text: String(i + 1), attrs: { 'aria-hidden': 'true' } }), h('span', { text }))));
   }
-  /** While a recording runs, the current step shows what to do and how far it is; the bar holds the one Stop. */
-  /** "Go to the drawing surface": after a failure it leads to the panel's Try again instead of the (inert) editor. */
-  let keepInPlace: { selector: string; top: number } | undefined;
+  /** After a failure this leads to the panel's Try again instead of the inert editor. */
   const goEditor = (): void => { if (context.engineFailed?.()) context.focusEngine?.(); else context.showEditor(); };
   /** On narrow screens the panel is below the steps: the link itself says that the drawing surface failed (R4-10). */
   const editorLinkLabel = (): string => c(context.engineFailed?.() ? 'editorLinkFailed' : 'editorLink');
+  /** The current step shows instructions and progress. The dock holds the only Stop. */
   function recordingPanel(): Child[] {
     const v = view!, nodes: Child[] = [];
     if (context.interrupted?.()) nodes.push(banner({ tone: 'warning', text: c('interrupted') }));
-    // Status and hint lead the step, so they sit high and the floating bar at the bottom edge never lies on them.
     nodes.push(h('p', { class: 'create-progress' }, h('span', { class: 'create-progress__dot', attrs: { 'aria-hidden': 'true' } }), v.recording.gestures ? count(v.recording.gestures, 'progress1', 'progressN') : c('progress0')),
       h('p', { class: 'create-footnote', text: c('recordingHint') }),
       lead(c('recordingLead')), tasks(),
@@ -688,7 +700,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
     const start = action(c('start'), 'recovery-start', async () => {
       if (!validate('recording', 'record')) return;
       await startRecording();
-    }, { variant: v.recordings.length ? 'secondary' : 'primary', icon: 'record', disabled: !context.ready() || !v.project });
+    }, { variant: v.recordings.length ? 'secondary' : 'primary', icon: 'record', recordAt: 'record', disabled: !context.ready() || !v.project });
     const reload = action(c('reload'), 'recovery-reload', async () => { await reloadScene(); messageKey = 'reloaded'; }, { variant: 'plain', icon: 'reset', size: 'sm', disabled: !v.project });
     const editor = button({ label: editorLinkLabel(), testid: 'recovery-go-editor', variant: 'plain', size: 'sm', disabled: !v.project || busy, onClick: goEditor });
     nodes.push(row(start), h('div', { class: 'create-actions create-actions--quiet' }, reload, editor));
@@ -728,7 +740,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
   }
   function evidenceStage(): Child[] {
     const v = view!, numbers = demoNumbers(), blocked = blockedEvidence();
-    if (v.recording.active && hypotheses().length) return [...recordingPanel(), slot('evidence'), row(hiddenStart())];
+    if (v.recording.active && hypotheses().length) return [h('div', { class: 'create-record-instructions' }, ...recordingPanel()), slot('evidence'), row(hiddenStart())];
     const nodes: Child[] = [lead(c('need'))];
     // A message about the list (new recording saved, progress) stands above it; errors of the action stay at the action.
     const listMessage = !failed && !busy && (messageKey === 'stoppedConfirm' || messageKey === 'confirmedProgress');
@@ -797,7 +809,7 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
       nodes.push(row(action(c('confirmRecord'), 'recovery-confirm-record', async () => {
         if (!validate('recording', 'record')) { stageOverride = 'record'; resetStages = true; return; }
         await reloadScene(); await startRecording();
-      }, { variant: 'primary', icon: 'record', disabled: !context.ready() || v.recording.active || blocked })));
+      }, { variant: 'primary', icon: 'record', recordAt: 'evidence', disabled: !context.ready() || v.recording.active || blocked })));
     }
     return nodes;
   }
@@ -1147,7 +1159,12 @@ export function createRecovery(root: HTMLElement, context: RecoveryContext): { r
       };
       hold(); requestAnimationFrame(() => { hold(); requestAnimationFrame(hold); });
     }
-    if (!view.recording.active && !busy) root.toggleAttribute('data-record-hold', false);
+    if (!view.recording.active && !busy && root.hasAttribute('data-record-hold')) {
+      keepInPlace = undefined;
+      root.toggleAttribute('data-record-hold', false);
+      root.style.removeProperty('--_record-space');
+      root.style.removeProperty('--_record-hold');
+    }
     renderEmptyScene();
     renderRecordingTasks();
     for (const [id, key] of invalid) markField(id, key);
