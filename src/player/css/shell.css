@@ -25,6 +25,10 @@
   .shell-controls .pn-select--capsule select { padding-left: var(--pn-space-3); padding-right: var(--pn-space-8); }
   .shell-controls .pn-select > .pn-icon { right: var(--pn-space-2); }
 }
+/* Keep the longest theme name legible without shrinking the language touch targets. */
+@media (max-width: 22em) {
+  .shell-bar { column-gap: var(--pn-space-2); padding-inline: var(--pn-space-3); }
+}
 
 #practice-mount, #workbench { display: contents; }
 
