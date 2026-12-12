@@ -858,6 +858,14 @@ minor finding on that picture concerned mark 8.1 covering part of an arrowhead (
 placement now reserves the arrowhead, with a browser test on the real export. Screen reader
 and 200% zoom checks remain open.
 
+On 2026-12-12 an independent reviewer inspected 96 captures of the Player and the layout
+reports on `8b230b2`, then another 48 captures of the schematic and the two native reports
+on `79eaa5c`. Both rounds covered DE and EN, light and dark, at 320, 390, 1280 and 1366 px.
+Lane B and the arrowhead by Pack remain visible. At 320 px the wider report body leaves
+room for the draw.io label “Detect alert”. The diagrams scroll inside the page on narrow
+screens. Overlapping shapes in the Excalidraw example belong to the faulty input.
+The visual review passed. It did not cover screen readers or browser zoom.
+
 Round R1 of the bench report v3 pages of 0.3.0 (the artifact-judged report, a report whose client
 values were not re-derived, the compare pages across worlds and the refusals of the regression gate
 and of runs judged in different ways) was reviewed on 2026-10-19 by an independent agent started from
