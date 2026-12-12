@@ -4,6 +4,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Frame, type Page } from 'playwright';
+import { setPointer } from '../support/player-states.ts';
 import { fixture, changed } from './harness.ts';
 import { loadLibrary } from '../../src/library/index.ts';
 import { startHost } from '../../src/host/server.ts';
@@ -124,4 +125,54 @@ test('Create offers both ways side by side at the top; the object list follows t
     // No other action: the list catches up with the drawing on its own.
     await page.locator('.native-objects__list').filter({ hasText: 'Order' }).waitFor({ timeout: 5_000 });
   } finally { await browser.close(); await host.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+for (const wide of [false, true]) test('the theme label fits beside the language controls at 320 px' + (wide ? ' with wide system metrics' : ''), async () => {
+  const f = await fixture({ width: 320, mirror: 'off' });
+  const errors: string[] = [];
+  try {
+    // Linux measured 55.22 px for System. Make this case exercise that much
+    // space even on platforms whose default system face is narrower.
+    if (wide) await f.page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('.shell-bar')!.style;
+      root.setProperty('--pn-font-sans', 'monospace');
+      root.setProperty('--pn-tracking-subhead', '0.05em');
+    });
+    const session = await f.page.context().newCDPSession(f.page);
+    for (const pointer of ['fine', 'coarse'] as const) {
+      await setPointer(session, pointer);
+      for (const language of ['de', 'en']) {
+        await f.page.getByTestId('language-' + language).click();
+        const selector = f.page.getByTestId('theme-select');
+        if (pointer === 'coarse') {
+          for (const id of ['language-en', 'language-de', 'theme-select']) {
+            const box = await f.page.getByTestId(id).boundingBox();
+            assert.ok(box && box.width >= 44 && box.height >= 44, id + ' ' + JSON.stringify(box));
+          }
+        }
+        for (const theme of ['dark', 'light', 'system']) {
+          await selector.selectOption(theme);
+          const metrics = await selector.evaluate(async node => {
+            await document.fonts.ready;
+            const control = node as HTMLSelectElement;
+            const style = getComputedStyle(control);
+            const probe = document.createElement('span');
+            probe.textContent = control.selectedOptions[0]!.text;
+            Object.assign(probe.style, { position: 'absolute', whiteSpace: 'nowrap', font: style.font, letterSpacing: style.letterSpacing });
+            document.body.append(probe);
+            const width = probe.getBoundingClientRect().width;
+            probe.remove();
+            return {
+              width, label: probe.textContent,
+              available: control.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+              overflow: document.documentElement.scrollWidth > innerWidth,
+            };
+          });
+          if (wide && theme === 'system') assert.ok(metrics.width >= 55.22, JSON.stringify(metrics));
+          if (metrics.width > metrics.available || metrics.overflow) errors.push(JSON.stringify({ pointer, language, theme, ...metrics }));
+        }
+      }
+    }
+    assert.deepEqual(errors, []);
+  } finally { await f.close(); }
 });
