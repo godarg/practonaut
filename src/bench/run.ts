@@ -11,6 +11,9 @@
  * kept in memory; the world and the references are written to the bench folder only after the last
  * agent has ended (PADR-0036), so no agent finds them there while it runs.
  */
+import { attribution, beginProbe, lostProbeJudgement, probeFile, probeSettings, processContext, storedProbe, type ReplayedProbe, type ScenarioProbe } from './scenario-bench.ts';
+import { readScenario, sealCapture, transcript } from './scenario.ts';
+import { replayBenchCapture } from './scenario-replay.ts';
 import { definitionOf, presetSettings } from './presets/registry.ts';
 import { configurePreset } from './presets/config.ts';
 import { prepareClient, type Installation, type Launch } from './presets/client.ts';
@@ -24,14 +27,16 @@ import { constants, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { arch, homedir, release } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packWorld, readWorldPackage } from '../package/index.ts';
 import { loadWorldPackage } from '../world/index.ts';
 import { LIBRARIES, loadLibraryOf, type LibraryApp, type LibraryEntry } from '../library/index.ts';
-import { startHost } from '../host/server.ts';
-import { createPracticeController, createPracticeSession, type PracticeSessionOptions } from '../host/session.ts';
+import { bindNative, nativeOf } from './scenario-native.ts';
+import { startHost, startScenarioProbe } from '../host/server.ts';
+import { createScenarioController, createPracticeController, createPracticeSession, type PracticeSessionOptions } from '../host/session.ts';
 import type { MirrorFactory } from '../host/mirror.ts';
+import { CO_ACTOR_OUTCOMES } from '../host/protocol.ts';
 import type { ActRequest, Actor, ControllerFactory, HostReply, MirrorMode, MutationReply, PracticeController, RunningHost } from '../host/protocol.ts';
 import { ensurePrivateDirectory, isPrivateFile } from '../platform/private-fs.ts';
 import { resolvedDataPaths } from '../platform/paths.ts';
@@ -117,10 +122,24 @@ export interface RunCounters { observe: number; act: number; accepted: number; r
  * changes nothing it decides. */
 export function countingController(inner: PracticeController, counters: RunCounters, maxActions: number, recorder?: MutationRecorder): PracticeController {
   const exhausted = <T>(): HostReply<T> => ({ ok: false, error: { code: 'action_budget_exhausted', message: `This run's action budget (${maxActions} act, undo or reset calls) is used up` } });
+  // A parallel refusal can finish between the owner's and the colleague's commits. Neither
+  // record has reached us at that point. Linearise the refusal at the last complete pair.
+  const position = () => {
+    const now = inner.view();
+    if (!now.schedule) return { step: now.step, revision: now.revision };
+    const previous = recorder?.records.at(-1);
+    return { step: previous?.step ?? 0, revision: previous?.revision ?? 0 };
+  };
   const note = (op: 'act' | 'undo' | 'reset', reply: HostReply<MutationReply>, extra: { action?: ActRequest['action']; client?: string | null } = {}): void => {
     if (!recorder) return;
-    if (reply.ok) { const { step, revision } = reply.value.view; recorder.record({ op, ...extra, outcome: 'accepted', position: () => ({ step, revision }) }); return; }
-    recorder.record({ op, ...extra, outcome: 'rejected', code: reply.error.code, position: () => { const now = inner.view(); return { step: now.step, revision: now.revision }; } });
+    if (reply.ok) {
+      const { step, revision } = reply.value.view;
+      recorder.record({ op, ...extra, outcome: 'accepted', position: () => ({ step, revision }) });
+      const outcomes = reply.value[CO_ACTOR_OUTCOMES];
+      if (outcomes) recorder.follow(outcomes);
+      return;
+    }
+    recorder.record({ op, ...extra, outcome: 'rejected', code: reply.error.code, position });
   };
   const clientOf = (actor: Actor | undefined): string | null => actor?.kind === 'agent' ? actor.client : null;
   const controller: PracticeController = {
@@ -154,7 +173,7 @@ export function countingController(inner: PracticeController, counters: RunCount
     check: async (request, context) => {
       counters.check++;
       const reply = await inner.check(request, context);
-      recorder?.record({ op: 'check', client: null, outcome: reply.ok ? 'accepted' : 'rejected', ...(reply.ok ? {} : { code: reply.error.code }), position: () => { const now = inner.view(); return { step: now.step, revision: now.revision }; } });
+      recorder?.record({ op: 'check', client: null, outcome: reply.ok ? 'accepted' : 'rejected', ...(reply.ok ? {} : { code: reply.error.code }), position });
       return reply;
     },
     // Nothing to count: the bench host is single-task and refuses every variant and hint request.
@@ -195,7 +214,7 @@ export const nativeFile = (adapterId: string): string => nativeFileName(adapterI
 export const BRIDGE_TOOLS: readonly string[] = Object.freeze([...MCP_TOOL_NAMES]);
 /** Writes a judged artifact through a fresh temporary file and a rename, so it replaces whatever the
  * agent may have left under that name; anything that is not a replaceable file fails the write. */
-async function writeRunArtifact(directory: string, name: string, text: string | Uint8Array): Promise<void> {
+export async function writeRunArtifact(directory: string, name: string, text: string | Uint8Array): Promise<void> {
   const temporary = join(directory, `.${name}.${randomBytes(6).toString('hex')}.tmp`);
   try { await writeFile(temporary, text, { mode: 0o600, flag: 'wx' }); await rename(temporary, join(directory, name)); }
   catch (error) { await rm(temporary, { force: true }); throw error; }
@@ -293,7 +312,7 @@ export function verdictOf(verdict: CheckerVerdict, taskId: string): { passed: bo
 
 interface AgentOutcome { status: SessionRunV3['status'] | 'interrupted'; exitCode: number | null; note?: string; stdout?: string; failure?: RunFailure }
 /** A failure the runner itself decided (no parser, no client code, unknown model work). */
-const runnerFailure = (reason: Extract<RunFailure['reason'], 'no_tool_call' | 'interrupted' | 'runner'>): RunFailure => ({ reason, parser: null, code: null, beforeModelWork: null });
+const runnerFailure = (reason: Extract<RunFailure['reason'], 'no_tool_call' | 'interrupted' | 'runner' | 'co_actor_fault' | 'evidence_incomplete'>): RunFailure => ({ reason, parser: null, code: null, beforeModelWork: null });
 /** How a run's note names a client failure; the gate reads the first two (rejected by the client). */
 export const CLIENT_FAILURE_WORDS = Object.freeze({ usage_limit: 'a usage or rate limit', auth: 'an authentication or billing error', api_error: 'an API error' });
 /** An external run the client's own stream marks as an infrastructure error: not judged. */
@@ -413,7 +432,7 @@ const parsedFailure = (failure: NonNullable<ClientEvidence['failure']>): RunFail
 
 /** Runs the planned task × seed × repeat grid and returns a validated `practonaut.bench/3` report at
  * session level (`null` when it was interrupted before the first run finished). */
-export async function runBench(options: BenchOptions): Promise<{ report: SessionReportV3 | null; directory: string; interrupted: boolean; planned: number; refused?: Error }> {
+export async function runBench(options: BenchOptions, probe?: ScenarioProbe): Promise<{ report: SessionReportV3 | null; directory: string; interrupted: boolean; planned: number; refused?: Error }> {
   if (options.agent.kind === 'preset') {
     const { agent } = options;
     options = { ...options, agent: configurePreset(agent, agent.model, agent.endpoint, options.keepEnv ?? []) };
@@ -427,7 +446,8 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
   const referencesFile = references.size ? referencesText(references, options.tasks) : null;
   if (referencesFile !== null) assertReferencesFit(referencesFile);
   // The hosts load the world from these bytes; they reach the bench folder only after the runs.
-  const { world, bytes: worldBytes, sha256: worldSha256 } = await benchedWorld(prepared);
+  const { world, bytes: worldBytes, sha256: worldSha256, scenario } = probe
+    ? await beginProbe(options, probe, false) : { ...await benchedWorld(prepared), scenario: undefined };
   const paths = await resolvedDataPaths(), id = benchId(), directory = join(paths.home, 'bench', id);
   await ensurePrivateDirectory(join(paths.home, 'bench'));
   await mkdir(directory, { mode: 0o700 });
@@ -441,6 +461,8 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
   const identityOf = identityCache(world);
   const preset = definitionOf(options.agent);
   let installation: Installation | undefined;
+  let probeAnchor: string | null = null;
+  let completedRevision: number | undefined;
   for (const [index, item] of plan.entries()) {
     if (interrupted || options.signal?.aborted) { interrupted = true; break; }
     const reference = references.get(item.taskId), runId = `${item.taskId}-s${item.seed}-r${item.repeat}`;
@@ -457,9 +479,13 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
     const recorder = new MutationRecorder('v3'), clientCalls: ClientCall[] = [];
     let inner: PracticeController | undefined; let host: RunningHost | undefined;
     const factory: ControllerFactory = async (value, settings) => {
-      inner = options.mirrorFactory ? await createPracticeController(value, (settings ?? {}) as PracticeSessionOptions, options.mirrorFactory) : await createPracticeSession(value, (settings ?? {}) as PracticeSessionOptions);
+      inner = scenario ? await createScenarioController(scenario.source, (settings ?? {}) as PracticeSessionOptions)
+        : options.mirrorFactory ? await createPracticeController(value, (settings ?? {}) as PracticeSessionOptions, options.mirrorFactory) : await createPracticeSession(value, (settings ?? {}) as PracticeSessionOptions);
       return countingController(inner, counters, options.maxActions, recorder);
     };
+    let owner: Awaited<ReturnType<typeof startScenarioProbe>> | undefined;
+    let ownNative: string | undefined;
+    let captured: ReplayedProbe = null, anchor: string | null = null;
     let outcome: AgentOutcome; let checker: SessionRunV3['checker'] = null; let artifacts: SessionRunV3['artifacts']; let wallMs = 0; let finalActions = 0;
     let launch: Launch | undefined, presetRefusal: RuntimeError | undefined;
     let pendingChecker: string | undefined, hostClosed = false;
@@ -469,7 +495,17 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       // A bench host publishes only the run's own task (and refuses every task or variant change, so
       // the judged session keeps the run's seed, and every hint, which nothing here would count),
       // without task-list facts: no reference length of any task is the agent's to see.
-      host = await startHost(world, { seed: item.seed, taskId: item.taskId, mirror: options.mirror, singleTask: true, taskInfo: {}, tokenDirectory: join(home, 'host'), controllerFactory: factory, ...(options.checks !== undefined ? { checks: options.checks } : {}) });
+      const settings = { seed: item.seed, taskId: item.taskId, tokenDirectory: join(home, 'host'),
+        ...(options.checks !== undefined ? { checks: options.checks } : {}) };
+      if (scenario && probe?.ownExport) {
+        owner = await startScenarioProbe(scenario.source, settings, session => {
+          inner = session;
+          return countingController(session, counters, options.maxActions, recorder);
+        }, options.mirrorFactory);
+        host = owner.host;
+      } else {
+        host = await startHost(world, { ...settings, mirror: options.mirror, singleTask: true, taskInfo: {}, controllerFactory: factory });
+      }
       // The agent gets the attach-mode bridge: origin and token-file path, never the token value.
       // The bridge's call log goes into the run folder, outside the agent's own folder (PADR-0039).
       const entry: McpServerEntry = { command: process.execPath, args: [CLI_ENTRY, 'mcp', '--host', host.origin, '--token-file', host.tokenFile, '--call-log', join(home, RUN_EVIDENCE.bridgeCalls)], env: { PRACTONAUT_HOME: agentDirectory } };
@@ -515,19 +551,45 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       // The session names its world by id and version only; the view's adapter id is not session data.
       const session: SessionData = { schema: 'practonaut.session/1', world: { id: view.world.id, version: view.world.version }, seed: view.seed, taskId: view.task.id, toolVersion: PACKAGE_VERSION, log: view.log, state: view.state, hash: view.hash };
       const sessionText = JSON.stringify(session);
+      if (scenario) {
+        // Seal and independently replay the complete owner/guest history before writing a
+        // judgement. The original package is still private to the runner at this point.
+        logsTried = true;
+        const { text: _, fault, ...observed } = transcript(recorder, counters, view);
+        if (owner && !fault) {
+          const pair = await owner.finish(view.revision);
+          ownNative = nativeOf(pair, view.revision, world, session);
+          completedRevision = pair.revision;
+        }
+        logs = await writeRunLogs(home, recorder, undefined);
+        if (!fault) await writeRunArtifact(home, RUN_ARTIFACTS.session, sessionText);
+        anchor = await sealCapture(home, { ...observed, binding: scenario.binding, counters, settings: probeSettings(options, options.mirror) },
+          fault ? null : sha256Hex(sessionText));
+        const replay = await replayBenchCapture(home, anchor, worldBytes, 'verify');
+        if (!('proof' in replay) || replay.revision !== view.revision)
+          throw new BenchReportError('missing or inconsistent scenario capture');
+        captured = replay;
+        if (replay.result.status === 'infra_error') throw new ClientInfraError({ status: 'infra_error', exitCode: outcome.exitCode,
+          note: 'co_actor_fault', failure: runnerFailure('co_actor_fault') });
+      }
       const sessionRaw = await checkRunArtifact('session', world, sessionText, item);
       let nativeText: string | null = null, nativeRaw: CheckerVerdict | null = null;
       if (options.mirror === 'required') {
-        const exported = await inner!.export({ expectedRevision: view.revision });
-        if (!exported.ok) throw new Error(`native export failed: ${exported.error.code}`);
-        nativeText = exported.value.native.utf8;
+        if (owner) {
+          if (ownNative === undefined) throw new BenchReportError('missing original application export');
+          nativeText = ownNative;
+        } else {
+          const exported = await inner!.export({ expectedRevision: view.revision });
+          if (!exported.ok) throw new Error(`native export failed: ${exported.error.code}`);
+          nativeText = exported.value.native.utf8;
+        }
         // The app's export from this run's own host, equal to the session state (PADR-0049 6.8).
         nativeRaw = await checkRunArtifact('native', world, nativeText, item);
       }
       // The judged artifacts stay in the run directory and the report binds their hashes, so
       // `practonaut report --verify` can re-run the checker on them later.
       const checkerText = JSON.stringify({ session: sessionRaw, native: nativeRaw }) + '\n';
-      await writeRunArtifact(home, RUN_ARTIFACTS.session, sessionText);
+      if (!scenario) await writeRunArtifact(home, RUN_ARTIFACTS.session, sessionText);
       if (nativeText !== null) await writeRunArtifact(home, nativeFile(world.app.adapterId), nativeText);
       const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
       await writeRunArtifact(home, PRESET_EXIT, presetExitRecord(binding, outcome.status));
@@ -537,8 +599,8 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       else await writeRunArtifact(home, RUN_ARTIFACTS.checker, checkerText);
       // The logs first: the trace follows the mutation log and is bound only beside it.
       logsTried = true;
-      logs = await writeRunLogs(home, recorder, options.agent.kind === 'builtin' ? clientCalls : undefined).catch(() => undefined);
-      artifacts = { session: sha256Hex(sessionText), native: nativeText === null ? null : sha256Hex(nativeText), checker: sha256Hex(checkerText), ...await pictureAndTrace(home, world, item, sessionText, view.revision, recorder, inner!, options.mirror, logs !== undefined) };
+      if (!scenario) logs = await writeRunLogs(home, recorder, options.agent.kind === 'builtin' ? clientCalls : undefined).catch(() => undefined);
+      artifacts = { session: sha256Hex(sessionText), native: nativeText === null ? null : sha256Hex(nativeText), checker: sha256Hex(checkerText), ...await pictureAndTrace(home, world, item, sessionText, view.revision, recorder, inner!, owner ? 'off' : options.mirror, logs !== undefined) };
       checker = { session: verdictOf(sessionRaw, item.taskId), native: nativeRaw === null ? null : verdictOf(nativeRaw, item.taskId) };
     } catch (error) {
       if (error instanceof RuntimeError && error.code.startsWith('bench_') && !options.signal?.aborted) presetRefusal = error;
@@ -571,7 +633,19 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       }
     }
     outcome = budgetOutcome(outcome, refusedBefore);
+    if (scenario && captured && !hostClosed) throw new BenchReportError('scenario host failed to close');
+    if (scenario && !captured) {
+      // Never publish partial owner/guest counts or an unverified verdict.
+      logs = undefined;
+      outcome = { status: 'infra_error', exitCode: outcome.exitCode, note: outcome.note ?? 'evidence_incomplete', failure: runnerFailure('evidence_incomplete') };
+      for (const key of Object.keys(counters) as (keyof RunCounters)[]) counters[key] = 0;
+    }
     const run = sessionRun({ runId, item, outcome, finalActions, counters, wallMs, reference: reference ? reference.steps.length : null, checker, artifacts, logs, evidence, kind: options.agent.kind });
+    if (scenario && probe) {
+      if (captured?.result.status === 'replayed' && !run.checker) throw new BenchReportError('incomplete scenario judgement');
+      Object.assign(run, attribution(scenario, captured));
+      probeAnchor = captured ? anchor : null;
+    }
     run.pass = derivedPass(run, options.mirror);
     runs.push(run);
     // The run's end, judged or not, with the hashes its record binds (PADR-0044 decision 8). A run-end
@@ -615,12 +689,26 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
     if (refused) { await rm(directory, { recursive: true, force: true }); throw refused; }
     return { report: null, directory, interrupted, planned: plan.length };
   }
-  const report = await assembleReport({ options, ...(installation ? { installation } : {}), mirror: options.mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: interrupted && runs.length < plan.length, ...(stopped ? { stopped } : {}) });
+  const report = await assembleReport({ options, scenario, ...(installation ? { installation } : {}), mirror: options.mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: interrupted && runs.length < plan.length, ...(stopped ? { stopped } : {}) });
+  if (probe) {
+    const run = runs[0]!;
+    probe.witness = { anchor: probeAnchor, context: processContext(report, run), status: run.status,
+      exit: run.agentExitCode, bench: basename(directory) };
+    if (probe.ownExport) {
+      if (run.checker) {
+        if (completedRevision === undefined) throw new BenchReportError('missing completion revision');
+        probe.witness.native = bindNative(probe.witness, run, completedRevision);
+      }
+      // Refuse to hand out a report until all persisted files pass the independent reader.
+      const { verifyBenchV3 } = await import('./verify.ts');
+      await verifyBenchV3(report, directory, libraryWorld, probe);
+    }
+  }
   return { report, directory, interrupted: interrupted || !!options.signal?.aborted, planned: plan.length, ...(refused ? { refused } : {}) };
 }
 
 /** One /3 session run from what the runner counted and read (PADR-0044): the /2 fields, the agent's own
- * actions (no co-actor yet: all of the final history), the isolation and its evidence, the stdout
+ * actions (overridden by replay for a scheduled probe), the isolation and its evidence, the stdout
  * binding and the client block of an external run, and the failure of a run that was not judged. */
 function sessionRun(input: {
   runId: string; item: { taskId: string; seed: number; repeat: number }; outcome: AgentOutcome; finalActions: number; counters: Pick<RunCounters, 'observe' | 'act' | 'accepted' | 'rejected' | 'undoCalls' | 'undos' | 'resetCalls' | 'resets' | 'check'>;
@@ -645,12 +733,13 @@ function sessionRun(input: {
  * every agent of the bench has ended (or, for a recovered bench, after it was killed). */
 async function assembleReport(input: {
   installation?: Installation;
+  scenario: Awaited<ReturnType<typeof readScenario>> | undefined;
   options: Pick<BenchOptions, 'tasks' | 'seeds' | 'repeats' | 'timeoutSeconds' | 'maxActions' | 'mirrorRequested' | 'agent' | 'keepEnv' | 'label' | 'checks'>;
   mirror: MirrorMode; prepared: BenchWorld; world: World; worldBytes: Buffer; worldSha256: string; references: ReadonlyMap<string, BenchReference>; referencesFile: string | null;
   directory: string; runs: SessionRunV3[]; reported: Reported; requestedModel: AgentV3['requestedModel']; planned: number; partial: boolean; stopped?: { run: string; remaining: string[] }; recovered?: true; createdAt?: string;
 }): Promise<SessionReportV3> {
   const { options, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported } = input;
-  await storeWorld(directory, worldBytes, worldSha256);
+  if (!input.scenario || !input.recovered) await storeWorld(directory, worldBytes, worldSha256);
   let referencesBinding: BenchReportV3['references'] = null;
   if (referencesFile !== null) {
     await writeRunArtifact(directory, BENCH_REFERENCES_FILE, referencesFile);
@@ -671,10 +760,10 @@ async function assembleReport(input: {
       practonaut: PACKAGE_VERSION, node: process.version, os: { platform: process.platform, release: release(), arch: arch() },
       // The pinned app version the world names (the world table refuses any other, PADR-0045), not Excalidraw's.
       app: { adapterId: world.app.adapterId, version: world.app.versionRange }, mirror: input.mirror,
-      world: { source: prepared.source, worldId: world.id, version: world.version, contentHash: prepared.contentHash, package: { path: BENCH_WORLD_FILE, sha256: worldSha256 }, generated, ...(limits.length ? { limits } : {}) },
+      world: { source: prepared.source, worldId: world.id, version: world.version, contentHash: prepared.contentHash, package: { path: BENCH_WORLD_FILE, sha256: worldSha256 }, generated, ...(input.scenario ? { scenarios: input.scenario.binding.scenarios } : {}), ...(limits.length ? { limits } : {}) },
     },
     toolchain: { kind: 'practonaut', id: 'practonaut', tools: [...BRIDGE_TOOLS] },
-    instances: instanceIdentities(world, options.tasks, options.seeds, ran),
+    instances: input.scenario ? [input.scenario.binding.instance] : instanceIdentities(world, options.tasks, options.seeds, ran),
     agent: {
       kind: spec.kind, name: spec.name, command: displayCommand(probed ? [probed.binary, ...spec.command.slice(1)] : spec.command), isolation: presetIsolation(spec.kind, runs),
       model, modelSource: model === null ? 'none' : source,
@@ -715,11 +804,13 @@ async function assembleReport(input: {
  * whatever its folder holds; a run whose record states a judged run is rebuilt from its folder as
  * above, and a folder that no longer holds that verdict is refused by the run's name.
  */
-export async function recoverBench(options: BenchOptions, directory: string, recorded?: ReadonlyMap<string, RecordedOutcome>): Promise<{ report: SessionReportV3; remaining: string[] }> {
+export async function recoverBench(options: BenchOptions, directory: string, recorded?: ReadonlyMap<string, RecordedOutcome>, probe?: ScenarioProbe): Promise<{ report: SessionReportV3; remaining: string[] }> {
   const prepared = options.world ?? await libraryBenchWorld();
   const references: ReadonlyMap<string, BenchReference> = options.references ?? (prepared.source === 'library' ? libraryReferences(options.tasks) : new Map());
   const referencesFile = references.size ? referencesText(references, options.tasks) : null;
-  const { world, bytes: worldBytes, sha256: worldSha256 } = await benchedWorld(prepared);
+  const { world, bytes: worldBytes, sha256: worldSha256, scenario } = probe
+    ? await beginProbe(options, probe, true) : { ...await benchedWorld(prepared), scenario: undefined };
+  const captured = probe && scenario ? await storedProbe(directory, probe, 'recover', scenario) : null;
   const plan = options.tasks.flatMap(taskId => options.seeds.flatMap(seed => Array.from({ length: options.repeats }, (_, index) => ({ taskId, seed, repeat: index + 1 }))));
   // Every run folder of the bench folder is recovered: one outside these arguments' plan, or after a
   // planned run without a folder, would be left out of the report (and refuse a challenge round).
@@ -730,7 +821,8 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
   const runs: SessionRunV3[] = [];
   const reported: Reported = { model: null, apiKeySource: null, version: null };
   let native = false, lastActivity = 0;
-  const file = async (home: string, name: string): Promise<string | null> => readFile(join(home, name), 'utf8').catch(() => null);
+  const file = async (home: string, name: string): Promise<string | null> => scenario
+    ? (await probeFile(home, name))?.toString('utf8') ?? null : readFile(join(home, name), 'utf8').catch(() => null);
   const external = options.agent.kind !== 'builtin', nativeName = nativeFile(world.app.adapterId);
   for (const item of plan) {
     const runId = `${item.taskId}-s${item.seed}-r${item.repeat}`, home = join(directory, runId);
@@ -745,13 +837,21 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
       if (evidence) noteReported(reported, evidence);
       // The host-side mutation log gives the counters, the normalised call log the reads; both are
       // written when a run ends, so a run the kill cut short has neither.
+      if (scenario && !captured) {
+        const previous = recorded?.get(runId);
+        if (previous && previous.status !== 'infra_error') throw new BenchReportError('missing evidence for a recorded judgement');
+        const counters = { observe: 0, act: 0, accepted: 0, rejected: 0, undoCalls: 0, undos: 0, resetCalls: 0, resets: 0, check: 0 };
+        runs.push(sessionRun({ runId, item, outcome: { status: 'infra_error', exitCode: null, failure: runnerFailure('evidence_incomplete') },
+          finalActions: 0, counters, wallMs: 0, reference: null, checker: null, artifacts: undefined, logs: undefined, evidence, kind: options.agent.kind }));
+        continue;
+      }
       const mutationsText = await file(home, RUN_EVIDENCE.mutations), callsText = await file(home, RUN_EVIDENCE.calls);
       let records: ReturnType<typeof parseMutations> = [];
       if (mutationsText !== null) {
         try { records = parseMutations(mutationsText, 'v3'); }
         catch { throw new BenchReportError(`run ${runId}: its mutation log is not a bench/3 log (written by an earlier Practonaut, or changed); recover it with the Practonaut that ran it`); }
       }
-      if (records.some(record => record.actor === 'co-actor')) throw new BenchReportError(`run ${runId} holds co-actor records; this Practonaut does not recover co-actor runs`);
+      if (!captured && records.some(record => record.actor === 'co-actor')) throw new BenchReportError(`run ${runId} holds co-actor records; this Practonaut does not recover co-actor runs`);
       const counted = mutationCounts(records);
       const calls = callsText === null ? [] : parseCallLog(callsText);
       const reads = calls.filter(call => call.tool === 'observe' || call.tool === 'list_actions' || call.tool === 'explain_result').length + (calls.length ? 1 : 0);
@@ -767,6 +867,13 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
       const wallMs = Math.max(0, Math.round(ended - started.birthtimeMs)), reference = references.get(item.taskId)?.steps.length ?? null;
       // A run-end record appended as the run ended states how it ended; the folder does not change that.
       const known = recorded?.get(runId);
+      if (captured?.result.status === 'infra_error') {
+        if (sessionText !== null || checkerText !== null || nativeText !== null || (known && known.failure?.reason !== 'co_actor_fault'))
+          throw new BenchReportError('inconsistent scenario fault');
+        runs.push(sessionRun({ runId, item, outcome: { status: 'infra_error', exitCode: null, failure: runnerFailure('co_actor_fault') },
+          finalActions: 0, counters, wallMs, reference, checker: null, artifacts: undefined, logs, evidence, kind: options.agent.kind }));
+        continue;
+      }
       if (known?.status === 'infra_error') {
         const failure = known.failure ?? runnerFailure('runner');
         runs.push(sessionRun({ runId, item, outcome: { status: 'infra_error', exitCode: null, note: `${failure.reason} (as its run-end record states)`, failure }, finalActions: 0, counters, wallMs, reference, checker: null, artifacts: undefined, logs, evidence, kind: options.agent.kind }));
@@ -805,8 +912,14 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
   if (!runs.length) throw new BenchReportError(`the bench folder holds no run folder of these arguments' plan`);
   // The mirror as run: a judged run with a native export ran with it; none judged, as requested.
   const mirror: MirrorMode = native ? 'required' : runs.some(run => run.checker !== null) || options.mirrorRequested !== 'required' ? 'off' : 'required';
+  if (scenario) Object.assign(runs[0]!, attribution(scenario, captured));
   for (const run of runs) run.pass = derivedPass(run, mirror);
-  const report = await assembleReport({ options, mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: { value: null, source: 'none' }, planned: plan.length, partial: runs.length < plan.length, recovered: true, createdAt: new Date(lastActivity || Date.now()).toISOString() });
+  const report = await assembleReport({ options, scenario, mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: { value: null, source: 'none' }, planned: plan.length, partial: runs.length < plan.length, recovered: true, createdAt: new Date(lastActivity || Date.now()).toISOString() });
+  if (probe) {
+    const { verifyBenchV3 } = await import('./verify.ts');
+    await verifyBenchV3(report, directory, libraryWorld, probe);
+    if (lostProbeJudgement(probe, report)) return { report, remaining: [] };
+  }
   // Tasks without a judged run for every planned seed and repeat: what a resumed bench takes.
   const remaining = options.tasks.filter(task => plan.some(entry => entry.taskId === task && !runs.some(run => run.id === `${entry.taskId}-s${entry.seed}-r${entry.repeat}` && run.status !== 'infra_error')));
   return { report, remaining };

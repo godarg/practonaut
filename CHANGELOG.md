@@ -13,6 +13,8 @@ All notable changes are recorded here. The format follows
   folders or packages. See the [authoring guide](docs/authoring-guide.md).
 - After a temporary connection failure during reload, you can retry in the same
   tab without repeating your last action.
+- Internal scenario host for scripted changes during a task ([PADR-0048](docs/adr/0048-co-actor-scenario.md)).
+  Ordinary practice and benchmarks still refuse scheduled worlds until all acceptance checks pass.
 
 - `tasks from-session` checks a practice export from Excalidraw or draw.io against
   the original task and saves a new task pack with the demonstrated route.

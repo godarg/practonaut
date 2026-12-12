@@ -340,6 +340,17 @@ params substitute in labels, frame names, localized texts and literals. **Tasks*
 `conditionTexts`, one EN/DE sentence per top-level goal clause (exactly as many as clauses), which
 the Player shows instead of the formal narration.
 
+**Reserved task schedule (internal).** [PADR-0048](adr/0048-co-actor-scenario.md) defines an
+optional `schedule` with 1–16 entries. Each entry has a strictly increasing `after` count (1–1000)
+and an `action` with its declared `name` and exact `params`. An object parameter names a step by
+`{ "step": "Ship" }`, a frame by `{ "frame": "Intake" }` or an arrow by
+`{ "arrow": { "from": "Receive", "to": "Check" } }`. A nullable reference can also be null.
+Each target must identify one live start object in every case. The internal host substitutes
+variant tokens once and offsets action coordinates like start coordinates. The field has no
+default. Existing tasks keep their representation. The JSON schema describes the data shape,
+but public loading rejects scheduled worlds with `E_WORLD_INVALID` until the Player, recorder and
+independent verifier support the whole scenario. Omit the field for regular tasks.
+
 **Task set.** A world may name the task set it belongs to: `taskSet: { "id", "version" }`, with the
 patterns of the world's own `id` and `version`, optional and without a default
 ([PADR-0044](adr/0044-bench-report-v3.md) decision 3). A seed selects a variant case by the first 32

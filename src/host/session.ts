@@ -10,6 +10,9 @@ import { sha256Hex, stateHash } from '../canonical/index.ts';
 import { isLayoutPredicate, type Action, type Effect, type Localized, type Predicate, type Task, type World, type State, type Value } from '../world/types.ts';
 import { layoutFormal, layoutOverlay, layoutSentence } from './layout-text.ts';
 import type { ActRequest, HistoryItem, HostErrorCode, HostEvent, HostReply, HostView, MutationDelta, MutationReply, PracticeController, PracticeLimits, PublicCheck, PublicCondition, ResetRequest, RevisionRequest, ServeOptions, VariantRequest,TransactionContext } from './protocol.ts';
+import { CO_ACTOR_OUTCOMES, type CoActorOutcome, type CoActorStage, type PublicSchedule } from './protocol.ts';
+import { prepareScenario, type ScheduleFor } from '../world/schedule.ts';
+import { publicEntries, refusal, resolveEntry, setStatus } from './schedule.ts';
 import { TASK_LIMITS } from '../world/schema.ts';
 import { toRaw } from '../adapters/excalidraw/raw.ts';
 import { readBackAgrees } from '../adapters/registry.ts';
@@ -51,7 +54,7 @@ export interface PracticeSessionOptions extends ServeOptions {
 function actionDescription(action: Action, before: State, after: State): Localized {
   const p = action.params;
   const object = before.objects[String(p.id ?? '')];
-  const added = Object.values(after.objects).find(candidate => !before.objects[candidate.id]);
+  const added = action.name === 'add_step' ? Object.values(after.objects).find(candidate => !before.objects[candidate.id]) : undefined;
   const arrow = object?.type === 'arrow' ? object : undefined;
   const newArrow = action.name === 'reconnect_end' && arrow ? after.objects[arrow.id] : undefined;
   const key = action.name === 'reconnect_end' && p.end === 'start' ? 'reconnect_start' : action.name === 'set_frame' && p.frameId === null ? 'set_frame_none' : action.name;
@@ -63,7 +66,7 @@ function actionDescription(action: Action, before: State, after: State): Localiz
       return candidate?.type === 'step' ? candidate.label : templates.detached;
     };
     const fields: Record<string, string | number> = {
-      label: action.name === 'add_step' && added?.type === 'step' ? added.label : action.name === 'rename_step' ? String(p.label) : object?.type === 'step' ? object.label : templates.detached,
+      label: action.name === 'add_step' ? (added?.type === 'step' ? added.label : String(p.label)) : action.name === 'rename_step' ? String(p.label) : object?.type === 'step' ? object.label : templates.detached,
       oldLabel: object?.type === 'step' ? object.label : templates.detached,
       x: Number(p.x ?? 0), y: Number(p.y ?? 0),
       from: newArrow?.type === 'arrow' ? name(newArrow.from, after) : action.name === 'connect' ? name(String(p.from)) : name(arrow?.from),
@@ -234,8 +237,42 @@ export async function createPracticeSession(world: World, options: PracticeSessi
 }
 /** Dependency seam for process-boundary fault probes; production always uses the real engine. */
 export async function createPracticeController(input: World, options: PracticeSessionOptions, factory: MirrorFactory): Promise<PracticeController> {
+  return controller(input, options, factory);
+}
+
+/** Internal scenario runner. No public entry point loads scheduled tasks until their independent
+ * evidence path is available. The HTTP and MCP request contracts cannot select a schedule. */
+export async function createScenarioController(input: World, options: PracticeSessionOptions = {}, factory: MirrorFactory = createPracticeMirror): Promise<PracticeController> {
+  const { world, scheduleFor } = prepareScenario(input);
+  return controller(world, options, factory, scheduleFor);
+}
+type Finish = (revision: number, deadline: number) => Promise<HostReply<CurrentSessionExport>>;
+
+/** Kept by the single-task host owner. No finish method is attached to the controller. */
+export async function createScenarioOwner(input: World, options: PracticeSessionOptions, factory: MirrorFactory = createPracticeMirror) {
+  const { world, scheduleFor } = prepareScenario(input);
+  let finish!: Finish;
+  const session = await controller(world, { ...options, mirror: 'required', singleTask: true }, factory, scheduleFor,
+    operation => { finish = operation; });
+  return { session, finish };
+}
+
+async function controller(input: World, options: PracticeSessionOptions, factory: MirrorFactory, scheduleFor?: ScheduleFor,
+  registerFinish?: (operation: Finish) => void): Promise<PracticeController> {
   const original = structuredClone(input);
   let session = new Session(original, options.seed ?? 0, options.taskId ?? original.tasks[0]!.id);
+  const forSession = (candidate: Session, previous?: PublicSchedule['entries']) => {
+    const fixed = scheduleFor?.(candidate.taskId, selectVariant(original, candidate.seed)) ?? [];
+    let entries = fixed.length ? publicEntries(fixed, candidate.state, actionDescription) : [];
+    previous?.forEach((item, i) => {
+      if (item.status === 'done') entries = setStatus(entries, i, { status: 'done', step: item.step });
+      if (item.status === 'refused') entries = setStatus(entries, i, { status: 'refused', code: item.code });
+    });
+    return { fixed, entries };
+  };
+  let plan = forSession(session);
+  // A machine failure invalidates this attempt, even if a later undo or reset hides the board.
+  let coActorFault: HostErrorCode | undefined;
   const mode = options.mirror ?? 'required';
   const listInfo = options.taskInfo ?? libraryTaskInfo(original);
   let mirror: PracticeMirror | undefined = mode === 'required' ? await factory(session.state, original, options.signal ? { signal: options.signal } : {}) : undefined;
@@ -243,6 +280,7 @@ export async function createPracticeController(input: World, options: PracticeSe
   let revision = 0, attempt = 1, hintsOpened = 0;
   let history: HistoryItem[] = [], result: PublicCheck | null = null;
   let busy = false, closed = false, recoveries = 0;
+  let sealed = false, late = false;
   // Limits of the current attempt (PADR-0040): accepted changes and evaluated checks since the task
   // or variant was opened. Reset and undo give nothing back.
   if (options.checks !== undefined && (!Number.isSafeInteger(options.checks) || options.checks < 0 || options.checks > TASK_LIMITS.checks)) throw new Error(`checks must be a whole number from 0 to ${TASK_LIMITS.checks}`);
@@ -260,14 +298,14 @@ export async function createPracticeController(input: World, options: PracticeSe
   const task = (): Task => session.world.tasks.find(value => value.id === session.taskId)!;
   const consequences = (candidate: Session = session): Array<{ id: string; explanation: Localized }> => candidate.world.tasks.find(value => value.id === candidate.taskId)!.errorClasses.flatMap(error => {
     const condition = evaluate(error.when, candidate.state);
-    if (!condition.ok) throw new Error(condition.error.code);
+    if (!condition.ok) throw condition.error;
     return condition.value ? [{ id: error.id, explanation: error.explanation }] : [];
   });
   // Error classes are evaluated against the board like the goal: while a check limit applies they
   // would be a free partial check, so they appear only in a check's result, which is counted
   // (PADR-0040). Views, mutation replies, history and explain_result carry none.
   const visibleConsequences = (candidate: Session = session): Array<{ id: string; explanation: Localized }> => limitsOf(candidate)?.checks ? [] : consequences(candidate);
-  const makeView = (candidate = session, overrides: Partial<HostView> = {}, counts: { actions: number; checks: number } = { actions: actionsUsed, checks: checksUsed }): HostView => {
+  const makeView = (candidate = session, overrides: Partial<HostView> = {}, counts: { actions: number; checks: number } = { actions: actionsUsed, checks: checksUsed }, currentPlan = plan): HostView => {
     const selectedTask = candidate.world.tasks.find(value => value.id === candidate.taskId)!;
     const limits = limitsOf(candidate, counts.actions, counts.checks);
     return structuredClone({
@@ -275,13 +313,16 @@ export async function createPracticeController(input: World, options: PracticeSe
       seed: candidate.seed, variantId: selectVariant(original, candidate.seed).id,
       task: { id: selectedTask.id, title: selectedTask.title, prompt: selectedTask.prompt, conditions: publicConditions(selectedTask).map(shownCondition), hintCount: selectedTask.hints.length },
       tasks: candidate.world.tasks.filter(({ id }) => !options.singleTask || id === candidate.taskId).map(({ id, title }) => ({ id, title, ...(listInfo[id] ? { level: listInfo[id].level, referenceActions: listInfo[id].referenceActions } : {}) })), state: candidate.state, hash: candidate.hash, step: candidate.step,
+      ...(currentPlan.entries.length ? { schedule: { changes: counts.actions, entries: currentPlan.entries } } : {}),
       log: candidate.log, history, actions: candidate.world.actions, rules: candidate.world.rules, mirror: mode,
       mirrorHealth: { status: closed ? 'closed' : mode === 'off' ? 'model-only' : mirror ? 'available' : 'unavailable', recoveries },
-      practiceEvidence: !closed && mode === 'required' && !!mirror, attempt, hintsOpened, hints: selectedTask.hints.slice(0, hintsOpened), result, errors: visibleConsequences(candidate), ...(limits ? { limits } : {}), ...overrides,
+      practiceEvidence: !scheduleFor && !closed && mode === 'required' && !!mirror, attempt, hintsOpened, hints: selectedTask.hints.slice(0, hintsOpened), result, errors: visibleConsequences(candidate), ...(limits ? { limits } : {}), ...overrides,
     });
   };
   const admit = (value: HostView): void => {
-    if (Buffer.byteLength(JSON.stringify(value)) > 3 * 1024 * 1024) throw { code: 'result_too_large', message: 'Practice view exceeds the observable session limit' };
+    // A due entry's eventual refusal extends its pending status on the owner's existing view.
+    const reserved = value.schedule?.entries.some(e => e.status === 'pending' && e.after === value.schedule?.changes) ? 128 : 0;
+    if (Buffer.byteLength(JSON.stringify(value)) + reserved > 3 * 1024 * 1024) throw { code: 'result_too_large', message: 'Practice view exceeds the observable session limit' };
     options.admitView?.(value);
   };
   const view = (): HostView => makeView();
@@ -301,6 +342,7 @@ export async function createPracticeController(input: World, options: PracticeSe
   /** `replay`: the committed session's full replay, before every result check and export
    * (architecture §9). Mutations replay their candidate instead (PADR-0037). */
   const guard = <T>(request: RevisionRequest,context:TransactionContext,replayCommitted=true): HostReply<T> | undefined => {
+    if (sealed) { late = true; return reject('session_busy', 'Session has ended'); }
     if (closed) return reject('mirror_unavailable', 'Session closed');
     if (busy) return reject('session_busy', 'A transaction is in progress');
     if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision !== revision) return { ok: false, error: { code: 'stale_base', message: `Board changed since this request; the current step is ${session.step} and the current revision ${revision}`, details: { step: session.step, revision } } };
@@ -370,54 +412,148 @@ export async function createPracticeController(input: World, options: PracticeSe
     catch (error) { const loggingCode = (error as { code?: string }).code; return reject(loggingCode === 'diagnostic_limit' ? 'diagnostic_limit' : 'diagnostic_unavailable', 'Private mirror diagnostics failed; the board was not changed'); }
     return reject(code!, mirror ? 'Mirror rejected the action and was restored; the board was not changed' : 'Mirror unavailable; restart the session. The board was not changed');
   };
-  /** `counted`: an accepted change uses one action of the attempt's limit; `newAttempt` (a new task or
-   * variant) starts fresh counts instead. */
-  const mutate = async (request: RevisionRequest, build: (context:TransactionContext) => { candidate: Session; action?: Action; effects?: HistoryItem['effects']; reset?: boolean; attempt?: number; actor?: HistoryItem['actor'] },suppliedContext?:TransactionContext, accounting: { counted: boolean; newAttempt?: boolean } = { counted: true }): Promise<HostReply<MutationReply>> => {
-    const context=contextFor(suppliedContext),invalid = guard<MutationReply>(request,context,false); if (invalid) return rejected(invalid);
-    const actionLimit = limitsOf(session)?.actions;
-    if (accounting.counted && actionLimit && actionLimit.used >= actionLimit.limit) return rejected(reject('action_budget_exhausted', `This attempt's action limit (${actionLimit.limit} changes, undo and reset included) is used up`));
-    const counts = accounting.newAttempt ? { actions: 0, checks: 0 } : { actions: actionsUsed + (accounting.counted ? 1 : 0), checks: checksUsed };
-    busy = true;
+  type Build = (context: TransactionContext) => { candidate: Session; action?: Action; effects?: HistoryItem['effects']; reset?: boolean; attempt?: number; actor?: HistoryItem['actor'] };
+  type WriteResult = { ok: true; value: MutationReply } | { ok: false; stage: CoActorStage; error: { code: HostErrorCode; message: string; details?: Record<string, string | number | boolean | null> } };
+  /** One candidate, one deadline, one await-free commit. The caller retains the writer lock. */
+  const write = async (build: Build, context: TransactionContext, counts: { actions: number; checks: number }): Promise<WriteResult> => {
+    let stage: CoActorStage = 'core';
     const started = performance.now();let mirrorWritten=false;
     try {
-      const next = build(context);deadline(context);
-      const replay = next.candidate.checkReplay({continue:()=>continues(context)});deadline(context);
-      if (!replay.ok) return rejected(reject(replay.error.code, replay.error.message));
+      const next = build(context); deadline(context);
+      // Board-derived refusals precede replay, so the checker can independently reproduce them.
+      stage = 'view';
+      let projected = next.reset ? forSession(next.candidate, next.candidate.taskId === session.taskId ? plan.entries : undefined) : plan;
+      if (next.actor?.kind === 'co-actor') {
+        projected = { ...plan, entries: setStatus(plan.entries, next.actor.entry, { status: 'done', step: next.candidate.step }) };
+      }
       const candidateConsequences = visibleConsequences(next.candidate);
       const description = next.action ? actionDescription(next.action, session.state, next.candidate.state) : undefined;
       const projectedHistory = next.reset ? [] : next.action ? [...history, { description: description!, actor: structuredClone(next.actor ?? { kind: 'human' as const }), step: next.candidate.step, action: structuredClone(next.action), hash: next.candidate.hash, effects: next.effects ?? [], consequences: candidateConsequences, ruleIds: next.candidate.world.rules.filter(rule => rule.action === next.action!.name).map(rule => rule.id), mirrorConfirmed: mode === 'required', latencyMs: 999999999 }] : history.slice(0, next.candidate.step);
       // A new task starts at attempt 1; a reset or a new variant of the same task counts on.
       const nextAttempt = next.attempt ?? (next.candidate.taskId === session.taskId ? attempt + 1 : 1);
-      admit(makeView(next.candidate, { revision: revision + 1, history: projectedHistory, result: null, ...(next.reset ? { attempt: nextAttempt, hintsOpened: 0, hints: [] } : {}) }, counts));
+      admit(makeView(next.candidate, { revision: revision + 1, history: projectedHistory, result: null, ...(next.reset ? { attempt: nextAttempt, hintsOpened: 0, hints: [] } : {}) }, counts, projected));
+      deadline(context);
+      stage = 'replay';
+      const replay = next.candidate.checkReplay({ continue: () => continues(context) });
+      deadline(context);
+      if (!replay.ok) return { ok: false, stage, error: replay.error };
+      stage = 'mirror';
       deadline(context);const synchronized = await synchronize(next.candidate,context, next.action);
-      if (!synchronized.ok) return rejected(synchronized);
+      if (!synchronized.ok) return { ...synchronized, stage: synchronized.error.code === 'mirror_timeout' && !continues(context) ? 'deadline' : stage };
       mirrorWritten=synchronized.value;
-      if (closed) return rejected(reject('mirror_unavailable', 'Session closed during transaction'));
+      if (closed || sealed) return { ok: false, stage, error: { code: 'mirror_unavailable', message: 'Session closed during transaction' } };
       deadline(context);
       const latencyMs = Math.round(performance.now() - started);
       if(next.action){projectedHistory.at(-1)!.latencyMs=latencyMs;projectedHistory.at(-1)!.mirrorConfirmed=synchronized.value;}
-      const value=makeView(next.candidate,{revision:revision+1,history:projectedHistory,result:null,...(next.reset?{attempt:nextAttempt,hintsOpened:0,hints:[]}:{})},counts);admit(value);
+      stage = 'view';
+      const value=makeView(next.candidate,{revision:revision+1,history:projectedHistory,result:null,...(next.reset?{attempt:nextAttempt,hintsOpened:0,hints:[]}:{})},counts,projected);admit(value);
       // The delta is computed and bounded before the commit, so a committed change always has its reply.
       const delta = boundedDelta(mutationDelta(session.state, value, next.effects ?? []));
       deadline(context); // No await between this final check and the synchronous commit.
-      session = next.candidate; revision++; result = null;history=projectedHistory; actionsUsed = counts.actions; checksUsed = counts.checks;
+      if (next.candidate.taskId !== session.taskId) coActorFault = undefined;
+      plan = projected; session = next.candidate; revision++; result = null;history=projectedHistory; actionsUsed = counts.actions; checksUsed = counts.checks;
       if (next.reset) { attempt = nextAttempt; hintsOpened = 0; }
       mirrorWritten=false;emit({ type: 'changed', view: value });
       return { ok: true, value: { view: value, delta, mirrorConfirmed: synchronized.value, latencyMs } };
     } catch (error) {
       const timedOut=!continues(context);
       if(mirrorWritten)await recoverMirror(); // Lock stays held through verified rollback/disposal.
-      const failure = error as { code?: HostErrorCode; message?: string };
-      // A step that no longer matches (the core's baseStep check) is as stale as an old revision:
-      // name what is current, as the revision guard does.
-      if (!timedOut && failure.code === 'stale_base') return rejected({ ok: false, error: { code: 'stale_base', message: `${failure.message ?? 'Board changed since this request'}; the current step is ${session.step} and the current revision ${revision}`, details: { step: session.step, revision } } });
-      // A known limit of the world's application keeps the one detail that names it, so the Player and
-      // MCP give the same explanation (PADR-0049 decision 5.2).
-      const constraint = (failure as { details?: { constraint?: unknown } }).details?.constraint;
-      if (!timedOut && failure.code === 'constraint_refused' && (STRUCTURAL_CONSTRAINTS as readonly unknown[]).includes(constraint)) return rejected({ ok: false, error: { code: 'constraint_refused', message: failure.message ?? 'The application cannot hold the result', details: { constraint: constraint as string } } });
-      return rejected(reject(timedOut?'mirror_timeout':failure.code ?? 'replay_mismatch',timedOut?'Transaction deadline reached; committed board restored or mirror disposed':failure.message ?? 'Transaction failed'));
+      const failure = error as { code?: HostErrorCode; message?: string; details?: { constraint?: unknown } };
+      if (timedOut) return { ok: false, stage: 'deadline', error: { code: 'mirror_timeout', message: 'Transaction deadline reached before commit' } };
+      if (failure?.code === 'stale_base') return { ok: false, stage, error: { code: 'stale_base', message: `${failure.message ?? 'Board changed since this request'}; the current step is ${session.step} and the current revision ${revision}`, details: { step: session.step, revision } } };
+      const constraint = failure?.details?.constraint;
+      if (failure?.code === 'constraint_refused' && (STRUCTURAL_CONSTRAINTS as readonly unknown[]).includes(constraint)) return { ok: false, stage, error: { code: 'constraint_refused', message: failure.message ?? 'The application cannot hold the result', details: { constraint: constraint as string } } };
+      if (!failure?.code || error instanceof Error) stage = 'defect';
+      return { ok: false, stage, error: { code: failure?.code ?? 'replay_mismatch', message: failure?.message ?? 'Transaction failed' } };
+    }
+  };
+  const follow = async (entry: number): Promise<CoActorOutcome> => {
+    const context = contextFor();
+    const before = session.hash;
+    const action = resolveEntry(plan.fixed[entry]!, session.state, session.step);
+    const outcome: WriteResult = closed
+      ? { ok: false, stage: 'admission', error: { code: 'mirror_unavailable', message: 'Session closed' } }
+      : await write(budget => {
+        const candidate = candidateFromLog(budget);
+        const applied = candidate.act(action);
+        if (!applied.ok) throw applied.error;
+        return { candidate, action, actor: { kind: 'co-actor', entry }, effects: applied.effects };
+      }, context, { actions: actionsUsed, checks: checksUsed });
+    const base = { entry, action, step: session.step, revision };
+    if (outcome.ok) return { ...base, accepted: true, changed: session.hash !== before };
+    const refusalInfo = refusal(outcome.stage, outcome.error.code);
+    if (refusalInfo.infrastructure) coActorFault ??= refusalInfo.code;
+    plan.entries = setStatus(plan.entries, entry, { status: 'refused', code: refusalInfo.code });
+    emit({ type: 'changed', view: view() });
+    return { ...base, accepted: false, ...refusalInfo };
+  };
+  const mutate = async (request: RevisionRequest, build: Build,suppliedContext?:TransactionContext, accounting: { counted: boolean; newAttempt?: boolean } = { counted: true }): Promise<HostReply<MutationReply>> => {
+    const context=contextFor(suppliedContext),invalid = guard<MutationReply>(request,context,false); if (invalid) return rejected(invalid);
+    const actor = (request as ActRequest).actor;
+    if (actor && (actor.kind !== 'human' && actor.kind !== 'agent' && actor.kind !== 'demonstration'
+        || scheduleFor && actor.kind === 'demonstration')) return rejected(reject('invalid_request', 'This role cannot be requested'));
+    const actionLimit = limitsOf(session)?.actions;
+    if (accounting.counted && actionLimit && actionLimit.used >= actionLimit.limit) return rejected(reject('action_budget_exhausted', `This attempt's action limit (${actionLimit.limit} changes, undo and reset included) is used up`));
+    const counts = accounting.newAttempt ? { actions: 0, checks: 0 } : { actions: actionsUsed + (accounting.counted ? 1 : 0), checks: checksUsed };
+    busy = true;
+    try {
+      const owner = await write(build, context, counts);
+      if (!owner.ok) return rejected({ ok: false, error: owner.error });
+      const due = plan.entries.findIndex(entry => entry.status === 'pending' && entry.after === actionsUsed);
+      if (due !== -1) {
+        const outcome = await follow(due);
+        owner.value[CO_ACTOR_OUTCOMES] = [outcome];
+        // The reply still describes the owner's own revision. Only the status may move forward.
+        owner.value.view.schedule = { changes: actionsUsed, entries: structuredClone(plan.entries) };
+      }
+      return owner;
     } finally { busy = false; }
   };
+  // The public method cannot supply the private fourth parameter. Seal on the first
+  // finish attempt, including a stale revision or deadline, before any asynchronous work.
+  const exportCurrent = async (request: RevisionRequest, suppliedContext?: TransactionContext,
+    options?: { picture?: boolean }, finishing = false): Promise<HostReply<CurrentSessionExport>> => {
+    const context = contextFor(suppliedContext), invalid = guard<CurrentSessionExport>(request, context);
+    if (finishing) sealed = true;
+    if (invalid) return rejected(invalid);
+    if (scheduleFor && !finishing) return rejected(reject('invalid_request', 'Scheduled sessions have no public export'));
+    if (finishing && (!plan.entries.length || coActorFault || recoveries))
+      return reject(coActorFault ?? 'mirror_unavailable', 'Scheduled completion needs an uninterrupted mirror');
+    if(mode!=='required'||!mirror?.exportNative)return rejected(reject('mirror_unavailable','Native export requires an available real mirror'));
+    busy=true;
+    try{
+      const boundRevision=revision,boundHash=session.hash;
+      deadline(context);if(!agrees(await mirror.snapshot(context),session.state))throw {code:'real_tool_disagrees'};deadline(context);
+      const native=await mirror.exportNative(context);deadline(context);
+      if(Buffer.byteLength(native,'utf8')>HOST_LIMITS.replyBytes)throw {code:'result_too_large'};
+      // Parse the exact adapter bytes through the separate checker import path (the era's parser).
+      // The app's export from this host's own mirror: it must equal the session state (PADR-0049 6.8).
+      if(session.hash!==boundHash||!nativeMatchesState(session.world,native,session.state,'own-export'))throw {code:'real_tool_disagrees'};
+      deadline(context);if(!agrees(await mirror.snapshot(context),session.state))throw {code:'real_tool_disagrees'};deadline(context);
+      const replay=session.checkReplay({continue:()=>continues(context)});deadline(context);if(!replay.ok)throw replay.error;
+      const data=session.serialize({continue:()=>continues(context)});deadline(context);
+      const envelope=buildExportEnvelope(data,boundRevision,native,session.world.app);
+      // The picture is taken from the same confirmed scene and read back again before it is published.
+      let value:CurrentSessionExport=envelope;
+      if(options?.picture){
+        if(!mirror.exportPicture)throw {code:'mirror_unavailable'};
+        const svg=await mirror.exportPicture(context);deadline(context);
+        if(Buffer.byteLength(svg,'utf8')>HOST_LIMITS.replyBytes)throw {code:'result_too_large'};
+        if(!agrees(await mirror.snapshot(context),session.state))throw {code:'real_tool_disagrees'};deadline(context);
+        value={...envelope,picture:{file:'practonaut.svg',utf8:svg,sha256:sha256Hex(svg)}};
+      }
+      if(revision!==boundRevision||session.hash!==boundHash||value.hash!==data.hash||value.seed!==data.seed||value.taskId!==data.taskId||!isDeepStrictEqual(value.world,data.world))throw {code:'replay_mismatch'};
+      if(Buffer.byteLength(JSON.stringify({ok:true,value}),'utf8')>HOST_LIMITS.replyBytes-2048)throw {code:'result_too_large'};
+      if (finishing && (closed || late)) throw {code:'session_busy'};
+      deadline(context);return {ok:true,value};
+    }catch(error){
+      const code=!continues(context)?'mirror_timeout':(error as {code?:HostErrorCode}).code??'mirror_unavailable';
+      if(!finishing && code!=='result_too_large')await recoverMirror(true);
+      if (finishing) return reject(code, 'Scheduled completion refused');
+      return rejected(reject(code,code==='result_too_large'?'Export pair exceeds reply budget':mirror?'Native export refused; committed mirror restored':'Native export refused; mirror unavailable'));
+    }finally{busy=false;}
+  };
+  registerFinish?.((expectedRevision, deadline) => exportCurrent({ expectedRevision }, { deadline }, undefined, true));
   return {
     view,
     scene: () => toRaw(session.state),
@@ -454,7 +590,7 @@ export async function createPracticeController(input: World, options: PracticeSe
       // Under task limits (PADR-0040) a new variant of the same task counts like a reset: it uses one
       // change, is refused once the changes are used up, and keeps the attempt's counts. Only another
       // task starts fresh counts (a single-task host refuses every variant request).
-    },context,(request.taskId === undefined || request.taskId === session.taskId) && limitsOf(session) ? { counted: true } : { counted: false, newAttempt: true }),
+    },context,(request.taskId === undefined || request.taskId === session.taskId) && (limitsOf(session) || plan.entries.length) ? { counted: true } : { counted: false, newAttempt: true }),
     hint: async (request,suppliedContext) => {
       // A single-task (bench) host opens no hints: its agents have no hint tool, and a hint opened
       // with the run's token over HTTP would be help that no count, log or stored session shows.
@@ -469,6 +605,7 @@ export async function createPracticeController(input: World, options: PracticeSe
     },
     check: async (request,suppliedContext) => {
       const context=contextFor(suppliedContext),invalid = guard<PublicCheck>(request,context); if (invalid) return rejected(invalid);
+      if (coActorFault) return rejected(reject(coActorFault, 'A scheduled change failed in the host. This attempt cannot be checked.'));
       const checkLimit = limitsOf(session)?.checks;
       if (checkLimit && checkLimit.used >= checkLimit.limit) return rejected(reject('check_budget_exhausted', `This attempt's check limit (${checkLimit.limit}) is used up`));
       busy = true;
@@ -479,7 +616,7 @@ export async function createPracticeController(input: World, options: PracticeSe
         const full = evaluate(task().goal, session.state); if (!full.ok) return rejected(reject(full.error.code, full.error.message));
         const conditions = publicConditions(task()).map(condition => { const checked = evaluate(condition.predicate, session.state); if (!checked.ok) throw checked.error; return { ...shownCondition(condition), met: checked.value }; });
         const used = checksUsed + 1;
-        const checked: PublicCheck = { scope: 'end-state-only', hash: session.hash, revision, passed: full.value, conditions, errors: consequences(), mode: mode === 'required' ? 'real-engine' : 'model-only', practiceEvidence: !closed && mode === 'required' && !!mirror, ...(checkLimit ? { checksRemaining: checkLimit.limit - used } : {}) };
+        const checked: PublicCheck = { scope: 'end-state-only', hash: session.hash, revision, passed: full.value, conditions, errors: consequences(), mode: mode === 'required' ? 'real-engine' : 'model-only', practiceEvidence: !scheduleFor && !closed && mode === 'required' && !!mirror, ...(checkLimit ? { checksRemaining: checkLimit.limit - used } : {}) };
         admit(makeView(session, { result: checked }, { actions: actionsUsed, checks: used }));deadline(context); result = checked; checksUsed = used;
         emit({ type: 'changed', view: view() }); return { ok: true, value: structuredClone(result) };
       } catch (error) { if (error instanceof MirrorFault) await recoverMirror(); const code = (error as { code?: HostErrorCode }).code; return rejected(reject(code ?? 'checker_invalid', mirror ? 'Result check unavailable; mirror restored' : 'Mirror unavailable; restart the session')); }
@@ -487,6 +624,7 @@ export async function createPracticeController(input: World, options: PracticeSe
     },
     png: async suppliedContext => {
       const context=contextFor(suppliedContext);
+      if (sealed) return reject('session_busy', 'Session has ended');
       if (busy) return reject('session_busy', 'A transaction is in progress');
       if (closed) return reject('mirror_unavailable', 'Session closed');
       if (!mirror) return reject('mirror_unavailable', 'Model-only session has no real tool image');
@@ -495,40 +633,7 @@ export async function createPracticeController(input: World, options: PracticeSe
       catch (error) { await recoverMirror(); return reject(error instanceof MirrorFault ? error.code : 'mirror_unavailable', mirror ? 'Real tool image unavailable; mirror restored' : 'Mirror unavailable; restart the session'); }
       finally { busy = false; }
     },
-    export:async(request,suppliedContext,options)=>{
-      const context=contextFor(suppliedContext),invalid=guard<CurrentSessionExport>(request,context);if(invalid)return rejected(invalid);
-      if(mode!=='required'||!mirror?.exportNative)return rejected(reject('mirror_unavailable','Native export requires an available real mirror'));
-      busy=true;
-      try{
-        const boundRevision=revision,boundHash=session.hash;
-        deadline(context);if(!agrees(await mirror.snapshot(context),session.state))throw {code:'real_tool_disagrees'};deadline(context);
-        const native=await mirror.exportNative(context);deadline(context);
-        if(Buffer.byteLength(native,'utf8')>HOST_LIMITS.replyBytes)throw {code:'result_too_large'};
-        // Parse the exact adapter bytes through the separate checker import path (the era's parser).
-        // The app's export from this host's own mirror: it must equal the session state (PADR-0049 6.8).
-        if(session.hash!==boundHash||!nativeMatchesState(session.world,native,session.state,'own-export'))throw {code:'real_tool_disagrees'};
-        deadline(context);if(!agrees(await mirror.snapshot(context),session.state))throw {code:'real_tool_disagrees'};deadline(context);
-        const replay=session.checkReplay({continue:()=>continues(context)});deadline(context);if(!replay.ok)throw replay.error;
-        const data=session.serialize({continue:()=>continues(context)});deadline(context);
-        const envelope=buildExportEnvelope(data,boundRevision,native,session.world.app);
-        // The picture is taken from the same confirmed scene and read back again before it is published.
-        let value:CurrentSessionExport=envelope;
-        if(options?.picture){
-          if(!mirror.exportPicture)throw {code:'mirror_unavailable'};
-          const svg=await mirror.exportPicture(context);deadline(context);
-          if(Buffer.byteLength(svg,'utf8')>HOST_LIMITS.replyBytes)throw {code:'result_too_large'};
-          if(!agrees(await mirror.snapshot(context),session.state))throw {code:'real_tool_disagrees'};deadline(context);
-          value={...envelope,picture:{file:'practonaut.svg',utf8:svg,sha256:sha256Hex(svg)}};
-        }
-        if(revision!==boundRevision||session.hash!==boundHash||value.hash!==data.hash||value.seed!==data.seed||value.taskId!==data.taskId||!isDeepStrictEqual(value.world,data.world))throw {code:'replay_mismatch'};
-        if(Buffer.byteLength(JSON.stringify({ok:true,value}),'utf8')>HOST_LIMITS.replyBytes-2048)throw {code:'result_too_large'};
-        deadline(context);return {ok:true,value};
-      }catch(error){
-        const code=!continues(context)?'mirror_timeout':(error as {code?:HostErrorCode}).code??'mirror_unavailable';
-        if(code!=='result_too_large')await recoverMirror(true);
-        return rejected(reject(code,code==='result_too_large'?'Export pair exceeds reply budget':mirror?'Native export refused; committed mirror restored':'Native export refused; mirror unavailable'));
-      }finally{busy=false;}
-    },
+    export: (request, context, options) => exportCurrent(request, context, options),
     subscribe: listener => { listeners.add(listener); listener({ type: 'ready', view: view() }); return () => { listeners.delete(listener); }; },
     // The mirror's close under the host's deadline (PADR-0050); its outcome goes up to the host.
     close: async (deadline = closeDeadline()) => {

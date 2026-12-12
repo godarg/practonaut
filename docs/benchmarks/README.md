@@ -477,6 +477,79 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
 - `agentActions`, the agent's own actions in the final history (all of them, until a co-actor can
   edit); mean actions and efficiency count it. The mutation log names each record's `actor`.
 
+**Scheduled edits in the development schema.** A session report can describe a failed edit by
+a scripted colleague. `failure.reason: "co_actor_fault"` requires a scheduled task, a rejected
+edit in `coActor` and a mutation log with room for the triggering changes and their outcomes.
+This is an unjudged infrastructure error. It counts as not passed. The reason grants no budget exemption. Its
+`parser`, `code` and `beforeModelWork` are null. A missing or incomplete log calls for
+`evidence_incomplete` instead.
+
+In a /3 mutation log, the rejected co-actor action can carry a `stage` alongside its code.
+For example, `core` with `constraint_refused` records a structural constraint of the app.
+A failure during `replay`, `mirror` or `deadline` points to infrastructure. The board and view
+can also refuse an edit on their own rules. A `defect` is diagnostic only. Older records
+without a stage remain readable. The [format decision](../adr/0044-bench-report-v3.md) explains
+the distinction. The schema alone checks consistency. The public CLI refuses to run, recover
+or re-verify scheduled benchmarks.
+
+An internal [scenario capture](../../src/bench/scenario.ts) exercises the recording contract
+on one task and seed. It validates every scheduled variant before the first change. It binds
+the original package, the world with its schedules, the unexpanded schedule and the task
+after variant substitution separately. Only the engine receives a world with the schedules
+removed. The driver's calls count against its budget. A colleague's change never does.
+
+The triggering record and the colleague's full action stay adjacent. A concurrent refusal
+that finishes before this pair is recorded uses the previous complete position. Undo and
+reset can remove a change from the final history while its record remains in the log.
+For example, the [two-app test](../../tests/support/co-actor.ts) fires three entries. One is
+undone, the board refuses another and the third survives a reset that triggered it. The
+final history contains one change, with zero agent actions. The files serve as inputs for
+independent replay. Capture alone produces no score or checker verdict.
+
+**Internal verification.** The recorder writes a private completion marker last. Its SHA-256
+must be retained outside the capture directory. The [replay reader](../../src/bench/scenario-replay.ts)
+requires that digest, checks the package, task, settings, log and session bindings, then sends
+the original world and complete records to the separate checker process. The checker resolves
+the targets independently and compares every surviving action and step hash with the session.
+An optional trace cannot replace that comparison. A second route to the same final board
+does not suffice.
+
+A missing file stops verification. During internal recovery it leaves the run unjudged with
+`evidence_incomplete`. Changed files or contradictory evidence are invalid in either mode.
+The marker guards against a partial write or a changed file while the retained digest is trusted.
+It cannot authenticate the writer, independently confirm a browser failure, or protect against
+someone replacing both the capture and the external digest. The public benchmark, recovery
+command and release gate still refuse scheduled runs.
+
+The [internal bench test](../../tests/integration/bench-scheduled.test.ts) connects a local
+scripted agent over MCP for one task, seed and repeat in a supplied world. It uses
+`mirror: off`. Its verdict checks a session only and says nothing about either real application.
+The test holds a witness outside the folder and passes it to the report verifier, recovery
+and gate reader. The schedule checker determines which final actions belong to each actor.
+The session checker independently tests the goal. The runner's exit record preserves a
+process failure even when the board meets that goal. The test covers a missing mutation log,
+a changed schedule, a forged role count and a hand-built deadline fault. This path has no CLI
+option, preset, release ledger or native export.
+
+If the retained witness records a judgement, losing its log cannot earn another attempt.
+Recovery still reports `evidence_incomplete` for diagnosis, excludes the task from the retry
+list and the gate refuses the report. Restore the original evidence to recheck the original
+result. An interrupted capture that never received a judgement remains eligible for retry.
+
+A separate [internal mirror test](../../tests/support/bench-scheduled-native.ts) runs the same
+two edits in Excalidraw and draw.io. The owner ends admission and closes once. It records
+the actual revision and binds the exact application bytes, session and checker output to
+the capture marker and the externally retained witness. The marker covers the original
+world package, scheduled task and complete mutation log. The host checks a matching
+snapshot before and after the export. Separate checker processes replay the schedule and
+judge the session and the native file using the application's own-export reading. A change
+as small as a trailing newline invalidates the binding even if someone updates the report's
+file hash. No picture or second export is requested after the host closes.
+
+This is a local test fixture, with no public entry point and no model measurement. The test
+keeps the witness outside the run directory until recovery and gate checks finish. It makes
+no claim about restoring trust after losing the witness itself.
+
 **From /2 to /3.** Nothing is converted, and nothing needs to be: `report`, `report --verify`,
 `compare`, `--junit`, `--card` and `--badge` read `/1`, `/2` and `/3`, each validated and re-verified by
 its own rules. They read every version through one read-only view that keeps every /2 field and value

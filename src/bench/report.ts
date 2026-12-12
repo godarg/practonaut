@@ -284,7 +284,7 @@ export type EvidenceSource = typeof EVIDENCE_SOURCES[number];
 export const ISOLATION_EVIDENCE = ['by-kind', 'tools-within-servers', 'tool-outside-servers', 'no-evidence'] as const;
 export type IsolationEvidence = typeof ISOLATION_EVIDENCE[number];
 /** Why a run was not judged (decision 9); only `usage_limit` and `auth` can ever be budget-exempt. */
-export const FAILURE_REASONS = ['usage_limit', 'auth', 'api_error', 'server_error', 'no_tool_call', 'evidence_incomplete', 'interrupted', 'runner'] as const;
+export const FAILURE_REASONS = ['usage_limit', 'auth', 'api_error', 'server_error', 'no_tool_call', 'evidence_incomplete', 'interrupted', 'runner', 'co_actor_fault'] as const;
 export type FailureReason = typeof FAILURE_REASONS[number];
 /** The reasons a client's parser classifies; every other reason is the runner's own (parser null). */
 export const PARSER_REASONS: ReadonlySet<FailureReason> = new Set(['usage_limit', 'auth', 'api_error']);
@@ -346,6 +346,8 @@ export type SessionRunV3 = z.infer<typeof SessionRunSchemaV3>;
 export const ArtifactRunSchemaV3 = z.strictObject({
   verdictLevel: z.literal('artifact'),
   ...runBaseV3,
+  // Scheduled changes are session-only, including in the generated JSON Schema.
+  failure: RunFailureSchema.extend({ reason: RunFailureSchema.shape.reason.exclude(['co_actor_fault']) }).optional(),
   /** The separate checker's verdict on the judged file and what was judged (decision 1). */
   checker: z.strictObject({ artifact: VerdictSchema, result: z.enum(['read', 'absent', 'unreadable']) }).nullable(),
   /** From a complete proxy log: `initialize` requests, forwarded `tools/call`, refusals. */
@@ -726,6 +728,15 @@ function checkSessionRunV3(report: BenchReportV3, run: SessionRunV3, scheduled: 
     if (run.coActor.fired !== run.coActor.accepted + run.coActor.rejected || run.coActor.fired > run.coActor.planned) why('coActor');
   } else if (scheduled.has(run.taskId)) why('coActor');
   if (run.failure?.reason === 'server_error') why('failure.reason');
+  // PADR-0044 D7, D9: an infrastructure fault requires a scheduled rejection and a log
+  // capable of holding every triggering change and every outcome. Only replay proves the cause.
+  if (run.failure?.reason === 'co_actor_fault') {
+    const changes = run.acceptedActions + run.undos + run.resets;
+    if (!run.coActor?.rejected || run.coActor.planned > 16 || changes < run.coActor.fired
+      || run.undos > run.toolCalls.undo || run.resets > run.toolCalls.reset || changes > report.settings.maxActions
+      || !run.logs || run.logs.mutations.entries < changes + run.coActor.fired
+      || run.failure.code !== null || run.failure.beforeModelWork !== null) why('failure.reason');
+  }
   if (run.failure?.reason === 'evidence_incomplete' && !run.coActor) why('failure.reason');
   if (run.failure?.reason === 'no_tool_call' && run.toolCalls.total !== 0) why('failure.reason');
   const artifacts = run.artifacts, kind = report.agent.kind;

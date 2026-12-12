@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { parseJsonEntry } from "../package/json.ts";
 import type { World } from "../world/types.ts";
-import { createPracticeSession, type BrowserCloseDiagnostic, type MirrorDiagnostic, type PracticeSessionOptions } from "./session.ts";
+import { createPracticeSession, createScenarioOwner, type BrowserCloseDiagnostic, type MirrorDiagnostic, type PracticeSessionOptions } from "./session.ts";
 import { ACTOR_CLIENT, HOST_ROUTES, TOKEN_HEADER, type ControllerFactory, type HostErrorCode, type HostEvent, type HostReply, type ResumeReply, type MutationDeltaReply, type MutationReply, type PracticeController, type RunningHost, type ServeOptions } from "./protocol.ts";
 import { demonstrationWorld, withDemonstration, type DemonstrationControl } from './demonstration.ts';
 import { HOST_LIMITS, RequestBudget } from "./limits.ts";
@@ -22,6 +22,7 @@ import { fromScenesBounded } from '../authoring/from-scenes-runner.ts';
 import { ProjectStoreError } from './project-store.ts';
 import { AuthoringError } from '../authoring/index.ts';
 import { CheckerError } from '../checker/index.ts';
+import type { MirrorFactory } from './mirror.ts';
 import {HOST_TRANSACTION_MS} from './mirror.ts';
 import { EXCLUSIVE_CREATE, isPrivateFile } from '../platform/private-fs.ts';
 import { dataPaths, sourceBuildDirectory } from '../platform/paths.ts';
@@ -118,9 +119,10 @@ const variantSchema = revisionSchema.extend({ confirmed: z.literal(true), taskId
 const demonstrationSchema = revisionSchema.extend({ confirmed: z.literal(true) });
 const bootstrapSchema = z.strictObject({ code: z.string().min(1).max(128) });
 function withoutView(reply: 'view' | 'delta' | undefined, value: HostReply<MutationReply>): HostReply<MutationReply | MutationDeltaReply> {
-  if (reply !== 'delta' || !value.ok) return value;
-  const { view: _view, ...rest } = value.value;
-  return { ok: true, value: rest };
+  if (!value.ok) return value;
+  // Only explicitly public fields, even if a controller adds internal evidence.
+  const { view, delta, mirrorConfirmed, latencyMs } = value.value;
+  return { ok: true, value: { delta, mirrorConfirmed, latencyMs, ...(reply === 'delta' ? {} : { view }) } };
 }
 /** The request target as a URL of this listener; a target that is not a valid URL is a 400, never a throw. */
 export function requestUrl(target: string | undefined, origin: string): URL {
@@ -281,7 +283,60 @@ export async function probeOfflineNetwork(): Promise<Record<string, string>> {
   if (external === "CONNECTED" || name === "RESOLVED" || web.startsWith("HTTP_")) throw new HostError("E_NETWORK_AVAILABLE", "Offline start refused: network probe succeeded");
   return result;
 }
+interface ProbeAdmission { active: number; sealed: boolean; late: boolean }
+
+/** Internal owner path. The HTTP listener only sees the ordinary counted controller.
+ * No request, including an admitted but incomplete body, may straddle completion. */
+export async function startScenarioProbe(world: World,
+  options: { taskId: string; seed: number; tokenDirectory?: string; checks?: number },
+  wrap: (controller: PracticeController) => PracticeController, factory?: MirrorFactory) {
+  const admission: ProbeAdmission = { active: 0, sealed: false, late: false };
+  let owner!: Awaited<ReturnType<typeof createScenarioOwner>>, closed = false;
+  const host = await serve(structuredClone(world), {
+    taskId: options.taskId, seed: options.seed, singleTask: true, mirror: 'required', taskInfo: {},
+    ...(options.checks === undefined ? {} : { checks: options.checks }),
+    ...(options.tokenDirectory ? { tokenDirectory: options.tokenDirectory } : {}),
+    async controllerFactory(input, settings) {
+      owner = await createScenarioOwner(input, settings ?? {}, factory);
+      try {
+        const counted = wrap(owner.session);
+        return { ...counted, async close(deadline) {
+          const outcome = await counted.close(deadline);
+          closed = outcome?.outcome === 'closed';
+          return outcome;
+        } };
+      } catch (error) { throw await closeAfterFailure(error, deadline => owner.session.close(deadline)); }
+    },
+  }, admission);
+  return { host, view: owner.session.view, async finish(expectedRevision: number, by = performance.now() + HOST_TRANSACTION_MS) {
+    if (admission.sealed) throw new HostError('session_busy', 'Completion was already attempted');
+    admission.sealed = true;
+    const deadline = Math.min(by, performance.now() + HOST_TRANSACTION_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const result = await (async () => {
+      try {
+        if (admission.active) throw new HostError('session_busy', 'Outstanding request at completion');
+        if (!Number.isFinite(by) || performance.now() >= deadline) throw new HostError('mirror_timeout', 'Completion deadline expired');
+        const reply = await Promise.race([owner.finish(expectedRevision, deadline), new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new HostError('mirror_timeout', 'Completion deadline expired')), Math.max(1, deadline - performance.now()));
+        })]);
+        if (!reply.ok) throw new HostError(reply.error.code, reply.error.message);
+        return reply.value;
+      } finally {
+        clearTimeout(timer);
+        await host.close();
+      }
+    })();
+    if (!closed || admission.late || admission.active) throw new HostError('session_busy', 'Completion could not be confirmed');
+    if (performance.now() >= deadline) throw new HostError('mirror_timeout', 'Completion deadline expired');
+    return result;
+  } };
+}
+
 export async function startHost(world: World, options: HostOptions = {}): Promise<RunningHost> {
+  return serve(world, options);
+}
+async function serve(world: World, options: HostOptions, admission?: ProbeAdmission): Promise<RunningHost> {
   // The editor and author workspaces embed Excalidraw: only a world whose app has them gets them
   // (PADR-0049 decision 10.1); any other world gets the board workspace only.
   if (options.phase3 && !(Object.hasOwn(ADAPTER_REGISTRY, world.app.adapterId) && ADAPTER_REGISTRY[world.app.adapterId as keyof typeof ADAPTER_REGISTRY].editor)) options = { ...options, phase3: false };
@@ -339,6 +394,8 @@ export async function startHost(world: World, options: HostOptions = {}): Promis
   };
   const unsubscribe = controller.subscribe(event => { for (const response of streams) sendEvent(response, event); });
   const server = createServer({ maxHeaderSize: HOST_LIMITS.headerBytes, headersTimeout: HOST_LIMITS.headersTimeoutMs, requestTimeout: HOST_LIMITS.requestTimeoutMs, connectionsCheckingInterval: 1000 }, (request, response) => {
+    if (admission?.sealed) { admission.late = true; request.resume(); response.destroy(); return; }
+    if (admission) admission.active++;
     const transactionContext={deadline:performance.now()+HOST_TRANSACTION_MS};
     headers(response);
     if (editorAssets) response.setHeader('Content-Security-Policy', PLAYER_CSP.replace("frame-src 'none'", `frame-src ${editorAssets.origin}`));
@@ -417,6 +474,7 @@ export async function startHost(world: World, options: HostOptions = {}): Promis
       }
       if (request.method !== "POST") throw new HostError("method_not_allowed", "Mutation requires POST");
       const payload = await body(request);
+      if (admission?.sealed) throw new HostError('session_busy', 'Session has ended');
       if (busy) throw new HostError("session_busy", "Session is applying another transaction");
       busy = true;
       try {
@@ -425,7 +483,7 @@ export async function startHost(world: World, options: HostOptions = {}): Promis
         switch (url.pathname) {
           case HOST_ROUTES.act: { const parsed = checked(actSchema); reply = withoutView(parsed.reply, await controller.act({ expectedRevision: parsed.expectedRevision, action: { name: parsed.action.name, params: parsed.action.params, ...(parsed.action.baseStep === undefined ? {} : { baseStep: parsed.action.baseStep }) }, ...(parsed.actor ? { actor: { kind: 'agent' as const, client: parsed.actor.client } } : {}) },transactionContext)); break; }
           case HOST_ROUTES.reset: { const parsed = checked(resetSchema); reply = withoutView(parsed.reply, await controller.reset({ expectedRevision: parsed.expectedRevision, confirmed: parsed.confirmed, ...(parsed.actor ? { actor: { kind: 'agent' as const, client: parsed.actor.client } } : {}) },transactionContext)); break; }
-          case HOST_ROUTES.variant: { const parsed = checked(variantSchema); reply = await controller.variant({ expectedRevision: parsed.expectedRevision, confirmed: parsed.confirmed, ...(parsed.taskId === undefined ? {} : { taskId: parsed.taskId }) },transactionContext); break; }
+          case HOST_ROUTES.variant: { const parsed = checked(variantSchema); reply = withoutView(undefined, await controller.variant({ expectedRevision: parsed.expectedRevision, confirmed: parsed.confirmed, ...(parsed.taskId === undefined ? {} : { taskId: parsed.taskId }) },transactionContext)); break; }
           case HOST_ROUTES.undo: { const parsed = checked(undoSchema); reply = withoutView(parsed.reply, await controller.undo({ expectedRevision: parsed.expectedRevision, ...(parsed.actor ? { actor: { kind: 'agent' as const, client: parsed.actor.client } } : {}) },transactionContext)); break; }
           case HOST_ROUTES.hint: reply = await controller.hint(checked(revisionSchema),transactionContext); break;
           case HOST_ROUTES.check: reply = await controller.check(checked(revisionSchema),transactionContext); break;
@@ -492,7 +550,7 @@ export async function startHost(world: World, options: HostOptions = {}): Promis
           case AUTHOR_ROUTES.editor: {
             if (!controller.editor) throw new HostError('unmodeled', 'Editor input is unavailable');
             const parsed = checked(revisionSchema.extend({ before: z.array(z.unknown()).max(1000), after: z.array(z.unknown()).max(1000), boundary: z.enum(['pointerup', 'key', 'quiet', 'stop']) }));
-            reply = await controller.editor(parsed as Parameters<NonNullable<typeof controller.editor>>[0],transactionContext); break;
+            reply = withoutView(undefined, await controller.editor(parsed as Parameters<NonNullable<typeof controller.editor>>[0],transactionContext)); break;
           }
           default: throw new HostError("not_found", "Mutation route does not exist");
         }
@@ -503,7 +561,7 @@ export async function startHost(world: World, options: HostOptions = {}): Promis
       if (response.headersSent) { response.destroy(); return; }
       const named = httpFailure(error);
       failure(response, named.code, named.message);
-    });
+    }).finally(() => { if (admission) admission.active--; });
   });
   server.keepAliveTimeout = 5000;
   server.on("upgrade", (_request, socket) => { socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); });
