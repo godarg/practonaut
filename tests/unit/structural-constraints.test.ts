@@ -130,8 +130,11 @@ test('the host keeps the constraint\'s name, the MCP bridge passes the same repl
     assert.equal(reply.ok, false);
     if (reply.ok) return;
     assert.deepEqual([reply.error.code, reply.error.details], ['constraint_refused', { constraint: 'group-within-one-frame' }]);
-    unsubscribe();
     assert.deepEqual(errors, [{ code: reply.error.code, message: reply.error.message, details: { constraint: 'group-within-one-frame' } }]);
+    const stale = await controller.act({ expectedRevision: before.revision + 1, action: { name: 'set_frame', params: { id: 'b', frameId: 'f2' }, baseStep: 0 } } as never);
+    unsubscribe();
+    assert.ok(!stale.ok && stale.error.code === 'stale_base' && stale.error.details?.revision === before.revision);
+    assert.deepEqual(errors.slice(1), [{ code: 'stale_base', message: stale.error.message }]);
     assert.match(reply.error.message, /group/);
     assert.equal(controller.view().hash, before.hash);
     // The bridge admits exactly this reply for the agent (it refuses unknown detail shapes).
