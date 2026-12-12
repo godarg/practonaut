@@ -300,29 +300,50 @@ function agentAlive(pid: number, platform: NodeJS.Platform = process.platform): 
  * Windows. A second covers that and a clock correction during the start; a process Windows later gives
  * the same id to was created after the agent had ended. */
 export const SPAWN_TOLERANCE_MS = 1_000;
-/** How long the creation-time query may take: Windows PowerShell and the CIM service start cold. */
+/** How long the creation-time query may take: Windows PowerShell starts cold. */
 export const IDENTITY_QUERY_MS = 15_000;
 /** How recovery asks the system about a recorded process. */
 export interface AgentProbe {
   alive: (pid: number, platform: NodeJS.Platform) => boolean;
-  /** Windows: the process's creation time (ms since the epoch), 'gone' when no process has the id, null when it could not be found out. */
+  /** Windows: the process's creation time (ms since the epoch), 'gone' when the system's process list
+   * was read and holds no process with the id, null when it could not be found out. */
   creationTime: (pid: number) => Promise<number | 'gone' | null>;
 }
-/** The Windows query of a process's creation time: Windows PowerShell from the system root (never
- * looked up on PATH), CIM's Win32_Process. Null without a system root. */
+/** The fixed prefix of the identity query's one answer line; any other output is no answer. */
+export const IDENTITY_ANSWER = 'practonaut-identity';
+/**
+ * The Windows query of a process's creation time: Windows PowerShell from the system root (never
+ * looked up on PATH) asks .NET's Process.GetProcessById. Fail-closed: every error stops the script
+ * (ErrorActionPreference Stop) and exits 3, except the one GetProcessById documents for an id that
+ * is not in the process list it has read (exactly ArgumentException), which answers `gone`. The
+ * creation time is a UTC FILETIME (StartTime.ToFileTimeUtc: the local time .NET makes of the
+ * system's FILETIME keeps its daylight-saving flag, so the round trip is exact, also in the repeated
+ * hour). Null without a system root or for an id outside Windows' range.
+ */
 export function creationTimeQuery(pid: number, env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } | null {
   const root = windowsVariable(env, 'SystemRoot');
-  if (!root || !Number.isSafeInteger(pid) || pid <= 0) return null;
-  const script = `$p = Get-CimInstance -ClassName Win32_Process -Filter 'ProcessId = ${pid}'; if ($null -eq $p) { 'gone' } else { ([DateTimeOffset]$p.CreationDate.ToUniversalTime()).ToUnixTimeMilliseconds() }`;
+  if (!root || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return null;
+  const script = [
+    `$ErrorActionPreference = 'Stop'`,
+    `try { $p = [System.Diagnostics.Process]::GetProcessById(${pid}) } catch { $e = $_.Exception; if ($e -is [System.Management.Automation.MethodInvocationException]) { $e = $e.InnerException }; if ($null -ne $e -and $e.GetType() -eq [System.ArgumentException]) { '${IDENTITY_ANSWER} gone'; exit 0 }; exit 3 }`,
+    `try { $t = $p.StartTime.ToFileTimeUtc() } catch { exit 3 }`,
+    `'${IDENTITY_ANSWER} start ' + $t; exit 0`,
+  ].join('; ');
   return { command: win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script] };
 }
-/** The query's answer: a creation time, 'gone', or null for anything else. */
+/** 100-ns intervals from 1601-01-01 (FILETIME's epoch) to 1970-01-01 UTC. */
+const FILETIME_UNIX_EPOCH = 116_444_736_000_000_000n;
+/** The query's answer, read strictly: exactly one line `practonaut-identity start <FILETIME>` (a
+ * creation time in ms since the epoch) or `practonaut-identity gone`; anything else is null. */
 export function parseCreationTime(stdout: string | null): number | 'gone' | null {
-  const text = stdout?.trim() ?? '';
-  if (text === 'gone') return 'gone';
-  if (!/^\d{1,16}$/.test(text)) return null;
-  const value = Number(text);
-  return Number.isSafeInteger(value) ? value : null;
+  if (stdout === null) return null;
+  const match = /^\uFEFF?practonaut-identity (?:(gone)|start (\d{1,20}))\r?\n?$/.exec(stdout);
+  if (!match) return null;
+  if (match[1]) return 'gone';
+  const ticks = BigInt(match[2]!);
+  if (ticks < FILETIME_UNIX_EPOCH) return null;
+  const ms = Number((ticks - FILETIME_UNIX_EPOCH) / 10_000n);
+  return Number.isSafeInteger(ms) ? ms : null;
 }
 function captureBounded(command: string, args: string[], limitMs: number): Promise<string | null> {
   return new Promise(resolve => {
@@ -335,9 +356,14 @@ function captureBounded(command: string, args: string[], limitMs: number): Promi
     child.once('close', code => end(code === 0 ? out : null));
   });
 }
+/** Runs an identity query within its bound: its answer only when it exits 0 with one well-formed
+ * line; a failed start, another exit status, a timeout or other output is null (not known). */
+export async function queryCreationTime(query: { command: string; args: string[] } | null, limitMs: number = IDENTITY_QUERY_MS): Promise<number | 'gone' | null> {
+  return query ? parseCreationTime(await captureBounded(query.command, query.args, limitMs)) : null;
+}
 const SYSTEM_PROBE: AgentProbe = {
   alive: agentAlive,
-  creationTime: async pid => { const query = creationTimeQuery(pid); return query ? parseCreationTime(await captureBounded(query.command, query.args, IDENTITY_QUERY_MS)) : null; },
+  creationTime: pid => queryCreationTime(creationTimeQuery(pid)),
 };
 /** Whether the agent a run folder records may still run: 'ended', 'runs' (POSIX: its group has a
  * process; Windows: the process with its id was created when the bench started the agent), or

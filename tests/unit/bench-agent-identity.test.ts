@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentRecoveryRefusal, agentState, creationTimeQuery, formatAgentRecord, killRunningAgents, parseAgentRecord, parseCreationTime, settleExitedAgent, SPAWN_TOLERANCE_MS, type AgentProbe } from '../../src/bench/run.ts';
+import { agentRecoveryRefusal, agentState, creationTimeQuery, formatAgentRecord, killRunningAgents, parseAgentRecord, parseCreationTime, queryCreationTime, settleExitedAgent, SPAWN_TOLERANCE_MS, type AgentProbe } from '../../src/bench/run.ts';
 
 // A recorded agent id names the agent only while its identity holds: on Windows a process id is
 // given to the next process once its holder has ended. Platform and system answers are injected.
@@ -78,12 +78,50 @@ test('Windows: the creation time is asked from the system root only, with the id
   const query = creationTimeQuery(2024, { SYSTEMROOT: 'C:\\Windows', Path: 'C:\\evil' })!;
   assert.equal(query.command, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
   assert.ok(query.args.includes('-NoProfile') && query.args.includes('-NonInteractive'));
-  assert.match(query.args.at(-1)!, /Win32_Process -Filter 'ProcessId = 2024'/);
+  assert.match(query.args.at(-1)!, /GetProcessById\(2024\)/);
   assert.equal(creationTimeQuery(2024, { Path: 'C:\\Windows\\System32' }), null, 'never a PowerShell found on PATH');
   assert.equal(creationTimeQuery(Number.NaN, { SystemRoot: 'C:\\Windows' }), null);
-  assert.equal(parseCreationTime('1797109200123\r\n'), 1797109200123);
-  assert.equal(parseCreationTime('gone\r\n'), 'gone');
-  for (const text of [null, '', 'Get-CimInstance : Access denied', '12.5', '-1']) assert.equal(parseCreationTime(text), null, String(text));
+  assert.equal(creationTimeQuery(2 ** 31, { SystemRoot: 'C:\\Windows' }), null, 'beyond a Windows process id');
+});
+
+// FILETIME counts 100 ns from 1601-01-01 UTC. 1601 to 1970 is 369 years with 89 leap days
+// (92 divisible by 4, minus 1700, 1800 and 1900): 134774 days × 86400 s = 11644473600 s.
+const FILETIME_1970 = 11_644_473_600n * 10_000_000n;
+const filetime = (ms: number): string => String(FILETIME_1970 + BigInt(ms) * 10_000n);
+
+test('Windows: the identity answer is one line with its fixed prefix, a UTC FILETIME or gone; anything else is not known', () => {
+  assert.equal(parseCreationTime(`practonaut-identity start ${filetime(SPAWNED + 123)}\r\n`), SPAWNED + 123);
+  assert.equal(parseCreationTime(`practonaut-identity start ${String(FILETIME_1970 + BigInt(SPAWNED) * 10_000n + 9_999n)}\r\n`), SPAWNED, 'sub-millisecond ticks are cut, not rounded up');
+  assert.equal(parseCreationTime('practonaut-identity start 116444736000000000\n'), 0, 'the Unix epoch');
+  assert.equal(parseCreationTime('practonaut-identity gone\r\n'), 'gone');
+  assert.equal(parseCreationTime('\uFEFFpractonaut-identity gone\r\n'), 'gone', 'a byte-order mark is no content');
+  for (const text of [null, '', 'gone\r\n', '1797109200123\r\n', `start ${filetime(SPAWNED)}`, 'practonaut-identity\r\n', 'practonaut-identity unknown\r\n',
+    'practonaut-identity start \r\n', 'practonaut-identity start -1\r\n', 'practonaut-identity start 12.5\r\n', 'practonaut-identity start 116444735999999999\r\n',
+    `practonaut-identity start ${filetime(SPAWNED)}\r\npractonaut-identity gone\r\n`, `Get-CimInstance : Access denied\r\npractonaut-identity gone\r\n`, 'practonaut-identity gone\r\nextra',
+    ' practonaut-identity gone', 'practonaut-identity  gone', 'PRACTONAUT-IDENTITY gone', `practonaut-identity start ${'9'.repeat(21)}`]) {
+    assert.equal(parseCreationTime(text), null, JSON.stringify(text));
+  }
+});
+
+// The real query runs only on Windows (tests/integration/bench-agent-identity-windows.test.ts); here
+// a stand-in query (node) shows how its run is read: only exit 0 with one well-formed line answers.
+test('the identity query answers only when it exits 0 with its answer line; an error, a timeout or other output is not known', async () => {
+  const node = (code: string): { command: string; args: string[] } => ({ command: process.execPath, args: ['-e', code] });
+  const line = `practonaut-identity start ${filetime(SPAWNED)}`;
+  assert.equal(await queryCreationTime(node(`process.stdout.write(${JSON.stringify(line + '\r\n')})`)), SPAWNED);
+  assert.equal(await queryCreationTime(node(`process.stdout.write('practonaut-identity gone\\r\\n')`)), 'gone');
+  assert.equal(await queryCreationTime(node(`process.stdout.write('practonaut-identity gone\\r\\n'); process.exitCode = 1`)), null, 'gone with an error status is no answer');
+  assert.equal(await queryCreationTime(node(`process.stdout.write(${JSON.stringify(line)}); process.exit(3)`)), null, 'a time with an error status is no answer');
+  assert.equal(await queryCreationTime(node(`process.stderr.write('Access denied'); process.exit(3)`)), null);
+  assert.equal(await queryCreationTime(node(`process.stdout.write('')`)), null, 'no output is not gone');
+  assert.equal(await queryCreationTime(node(`setTimeout(() => process.stdout.write('practonaut-identity gone'), 5000)`), 300), null, 'past its bound');
+  assert.equal(await queryCreationTime({ command: join(tmpdir(), 'pn-no-such-shell'), args: [] }), null, 'a shell that does not start');
+  assert.equal(await queryCreationTime(null), null, 'no query (no system root)');
+  // Wired into recovery: a probe whose query errs refuses without a command, never recovers.
+  const failing: AgentProbe = { alive: () => true, creationTime: () => queryCreationTime(node(`process.stdout.write('practonaut-identity gone'); process.exit(1)`)) };
+  assert.equal(await agentState(parseAgentRecord(record())!, 'win32', failing), 'unknown');
+  const refusal = await agentRecoveryRefusal('a-s1-r1', record(2024), 'win32', failing);
+  assert.ok(refusal !== null); assert.doesNotMatch(refusal, /taskkill/);
 });
 
 test('after the agent exits, Windows signals nothing and clears its id; POSIX keeps it until the group end is proven', async () => {

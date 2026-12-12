@@ -262,7 +262,8 @@ without a tool call, is an infra_error and is not judged. --stop-on-infra stops 
 partial report naming the remaining tasks and exits 75: wait until the limit window is over, then resume.
 --recover <bench folder> with the bench's own arguments rebuilds the report of a bench that was killed (kill -9,
 power loss, a second Ctrl+C) from its run folders, verified like report --verify, and names the tasks to resume.
-Ctrl+C stops after the running agent and writes a partial report; a second Ctrl+C stops at once.
+Ctrl+C stops after the running agent and writes a partial report. A second Ctrl+C kills the agent's process group
+(on Windows its tree), waits up to 5 s for its proven end and exits without a report; a third exits at once.
 Writes practonaut.bench/3 at session level (schemas/bench.v3.json); see docs/benchmarks/README.md.`,
     de: `Verwendung: practonaut bench --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|"Befehl … {mcp_config} …">
                         [--model <ID>] [--endpoint <URL>]
@@ -308,7 +309,8 @@ beim ersten an, schreibt einen Teilbericht mit den übrigen Aufgaben und endet m
 fortsetzen.
 --recover <Bench-Ordner> mit den Argumenten des Benchs baut den Bericht eines beendeten Benchs (kill -9, Stromausfall,
 zweites Strg+C) aus seinen Laufordnern neu, geprüft wie report --verify, und nennt die Aufgaben zum Fortsetzen.
-Strg+C beendet nach dem laufenden Agenten mit Teilbericht; ein zweites Strg+C beendet sofort.
+Strg+C beendet nach dem laufenden Agenten mit Teilbericht. Ein zweites Strg+C beendet die Prozessgruppe des Agenten
+(unter Windows seinen Prozessbaum), wartet bis zu 5 s auf das belegte Ende und beendet ohne Bericht; ein drittes sofort.
 Schreibt practonaut.bench/3 auf Sitzungsebene (schemas/bench.v3.json); siehe docs/benchmarks/README.md.`,
   },
   report: {

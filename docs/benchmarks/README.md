@@ -489,11 +489,18 @@ the refusal names the command for its platform), a folder that already holds a r
 plan of the given arguments. On Windows a process id is given to the next process once its holder has
 ended, so recovery checks the agent's identity: a process with the recorded id is the agent only if
 Windows created it when the bench started the agent (within a second of the recorded start; the
-creation time is read once through Windows PowerShell from the system root). A process created at
-another time is not the agent, and the run is recovered. When the creation time cannot be read, or
-`agent.pid` holds a bare process id from an earlier Practonaut, recovery refuses without naming a
-command that ends the process: check in Task Manager whether that process is the agent, end it if it
-is, delete `agent.pid` from the run folder if it is another program, and recover again.
+creation time is read once, as UTC, through Windows PowerShell from the system root). A process
+created at another time is not the agent, and the run is recovered. The check fails closed: the
+agent counts as ended only when the system's process list was read and holds no process with the id,
+or when the process with the id was created at another time. When the query fails in any way (access
+denied, an error of the system, a timeout, unexpected output), or `agent.pid` holds a bare process id
+from an earlier Practonaut, recovery refuses without naming a command that ends the process: check in
+Task Manager whether that process is the agent, end it if it is, delete `agent.pid` from the run
+folder if it is another program, and recover again.
+
+`agent.pid` is one line of JSON: `{"pid":<process id>,"spawnedAt":<ms since the epoch>,"spawnMs":<ms>}`,
+the agent's process id (on POSIX also its process group's), the bench's clock just before it started
+the agent, and how long the start took. A file holding only a number is read as a bare process id.
 
 What the bench cannot end on Windows: the agent runs in libuv's job object, which ends it with the
 bench, but a process the agent starts may break away from that job (libuv allows it silently), for

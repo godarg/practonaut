@@ -151,10 +151,14 @@ All notable changes are recorded here. The format follows
   tells the user to `taskkill` a process it has not identified. `agent.pid` now records the agent's
   process id with the time the bench started it (JSON; a bare id from an earlier Practonaut stays
   readable). On Windows recovery reads the creation time of the process with that id once (Windows
-  PowerShell from the system root, bounded): created within a second of the recorded start, it is the
-  agent and the refusal names `taskkill /F /T /PID <pid>`; created at another time, it is another
-  program and the run is recovered; not readable (or a bare id), recovery refuses without a command
-  and says what to check. POSIX keeps checking the agent's process group.
+  PowerShell from the system root, bounded, as a UTC FILETIME, so a start in the hour repeated at the
+  end of daylight saving time is not off by an hour): created within a second of the recorded start,
+  it is the agent and the refusal names `taskkill /F /T /PID <pid>`; created at another time, it is
+  another program and the run is recovered. The query fails closed: only a read process list without
+  the id counts as gone; any error, timeout or unexpected output (or a bare id) refuses without a
+  command and says what to check. POSIX keeps checking the agent's process group.
+- `bench --help` (EN/DE) says that a second Ctrl+C waits up to 5 s for the agent's proven end and a
+  third exits at once; it said the second stopped at once.
 - The bench removes `agent.pid` once it has seen the agent's process group end (POSIX: the group is
   killed and probed within 5 s; an unproven end is said and the file stays). On Windows it removes it
   once the agent's own process has exited, and no longer runs `taskkill` on that exited process id,
