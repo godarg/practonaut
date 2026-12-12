@@ -6,7 +6,7 @@ goal conditions the agent missed. Try a reference solution without a model accou
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-dark.png">
-  <img alt="The Practonaut Player while an agent works on the task 'Turn a list into a styled flow': the task, and a board where 'Open' and 'Close' are already ellipses, 'Close' is filled green and one arrow is drawn" src="docs/assets/player-light.png">
+  <img alt="The scripted agent styled Start as an ellipse, enlarged Work, moved Done, styled Done as a green ellipse and connected Start to Work." src="docs/assets/player-light.png">
 </picture>
 
 Each task starts with a diagram and a goal. Connect your agent over MCP or try it yourself
@@ -18,49 +18,39 @@ also lets you [try the same tasks on draw.io](docs/getting-started.md#drawio-opt
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-check-dark.png">
-  <img width="416" alt="The same moment beside the board: the goal is not met yet, six of eight conditions are met, the arrow from 'Handle' to 'Close' is missing; below, the history lists the agent's five actions, each confirmed in the real Excalidraw" src="docs/assets/player-check-light.png">
+  <img width="416" alt="Six of eight conditions are met. The arrow from Work to Done is missing. The history lists the five actions that led here." src="docs/assets/player-check-light.png">
 </picture>
 
 ## Quick start
 
-Requires Node.js 22.18 or newer (macOS, Linux or Windows).
-
-```bash
-npx practonaut                 # opens the example task in your browser at once
-npx practonaut setup           # once: the Chromium headless shell for the real Excalidraw engine (about 105–130 MB)
-```
-
-**Watch a demonstration** in the Player solves the example task once: actions land on the board,
-the real Excalidraw confirms each one, and the result check judges the end. It is never your
-result; Stop or Escape ends it. Before `setup` the example runs in model-only mode.
-A banner shows what to install to confirm actions in the real app.
+Requires Node.js 22.18 or newer and npm on macOS, Linux or Windows.
+The first example works with **npm 0.2.0**. For packs, saved practice routes and
+verdict files, follow the [development build walkthrough](docs/first-task.md).
 
 ### Get your first score without a model account
 
-Run a known solution against one task. This checks your installation before you involve an agent.
-With Chromium installed, use the real engine.
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off
+```
+
+Look for **1/1 passed** and **1 action**. The built-in reference solution draws the missing
+arrow. This checks the scoring path in the deterministic model without installing a browser.
+Use the printed report path to [inspect and recheck the run](docs/getting-started.md#check-the-scoring-path-first).
+
+### See it in the real application
 
 ```bash
+npx practonaut setup
 npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror required
 ```
 
-Expect one pass. The oracle draws the missing arrow. This tells you the task is solvable.
-For a quick check without Chromium use `--mirror off`. That checks the deterministic model only.
-Keep the whole run folder to [recheck the result](docs/getting-started.md).
+Setup shows the download size and prepares Chromium for Excalidraw. This time the report
+should name the real mirror. Each action goes to the application and Practonaut checks
+the drawing it reads back.
 
-### Get a report in one command
-
-With the [development package installed locally](docs/release.md#5-try-a-development-build),
-choose a new filename and run
-
-```bash
-npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --html result.html
-```
-
-Open `result.html` to see the action, the goal and the result of the independent check.
-This example checks the deterministic model. After `setup`, use `--mirror required` with
-a new filename to include the actual drawing from Excalidraw. On earlier versions, follow
-the [two-command instructions](docs/getting-started.md#check-the-scoring-path-first).
+To try a task yourself, run `npx practonaut`. In the browser, **Watch a demonstration**
+solves the bundled example once. Press Escape to stop it. Choose **Start your own attempt**
+to begin from the original drawing. Stop the local session with Ctrl+C in the terminal.
 
 ### Connect your agent
 
@@ -83,11 +73,10 @@ More in [getting started](docs/getting-started.md).
 
 ## Create your own task
 
-To reuse your own steps, run `npx practonaut play excalidraw/connect --mirror required` after
-`setup`. Connect the two boxes and export both files in **Practice**. Run the
-`tasks from-session` command from the export panel in the folder containing both files.
-If you launched the Player with `npx`, prefix the command with `npx` as well.
-The command checks your steps and keeps them as a private reference for the new task.
+**Keep your own steps.** In a [development build](docs/release.md#5-try-a-development-build),
+[turn one practice run into a reusable task](docs/first-task.md). Start with a working
+example, then demonstrate the same change in **Practice**. Save both files, import them with
+`tasks from-session` and recheck the new task against your private reference.
 
 To specify the result with two drawings, draw the start and the goal in Excalidraw, then run
 
@@ -98,38 +87,24 @@ npx practonaut play my-task/world
 
 The difference becomes the goal (steps, labels, shapes, colours, frames, groups, arrows). Practonaut
 only writes the task if the goal passes its own check, the start fails, a generated reference
-solution passes and generated near misses fail. The same works in the Player under **Create**.
-For earlier repair projects, start `npx practonaut play --legacy-repair` and open **Create → Saved
-projects**. See the [authoring guide](docs/authoring-guide.md).
+solution passes and generated near misses fail. In this development build,
+**Create** also accepts two drawings. To reopen an earlier repair project, start
+`npx practonaut play --legacy-repair`. See the [authoring guide](docs/authoring-guide.md).
 
 ### Try a pack before drawing your own
 
-With the [development package installed locally](docs/release.md#5-try-a-development-build),
-run these commands in the installation directory. The first builds a checked example in
-`packs/first-flow`. The second runs its reference without a browser or model account.
+With the [development archive installed locally](docs/release.md#5-try-a-development-build),
+run these commands from the installation directory. The first builds a checked example in
+`packs/first-flow`. The second checks its reference and produces a report you can open offline.
 
 ```bash
 npx practonaut tasks init first-flow
-npx practonaut bench --pack first-flow --agent oracle --mirror off
+npx practonaut bench --pack first-flow --agent oracle --mirror off --html first-flow.html
 ```
 
-To use your own drawings, create a **new** pack using
-`tasks from-scenes start.excalidraw goal.excalidraw --out packs/my-flow`.
-Keep the oracle and earlier run folders outside the agent's file access.
-
-### Share a task with your team
-
-In the [development build](docs/release.md#5-try-a-development-build), the `packs/first-flow` folder created above
-is already a [task pack](docs/authoring-guide.md#share-a-local-task-pack). From the installation directory,
-check every reference and run the real app with the built-in oracle.
-
-```bash
-npx practonaut tasks validate-pack first-flow
-npx practonaut bench --agent oracle --pack first-flow --mirror required
-```
-
-Share the folder with other benchmark authors. Give agents access through MCP so the reference
-stays out of their inputs. The resulting bench folder can be verified on its own.
+[Share a pack](docs/authoring-guide.md#share-a-local-task-pack) with trusted benchmark
+authors. Keep references, private exports and previous run folders outside the agent's
+file access. MCP alone cannot restrict the agent's other tools.
 
 ## Benchmark your agent
 
@@ -172,7 +147,8 @@ from the same kind of agent: `oracle` and `random` mark the ends of the score an
 built-in, a command template only with a command template; as the baseline for your agent, bench a
 configuration of it that you trust.
 
-Already have two bench folders? The development [GitHub Action](docs/benchmarks/ci-action.md)
+Already have two independent bench folders with at least three repeats per instance?
+The development [GitHub Action](docs/benchmarks/ci-action.md)
 rechecks both and fails on an instance regression or missing evidence. It starts no model.
 
 In CI, [`examples/ci/practonaut-bench.yml`](examples/ci/practonaut-bench.yml) benches your agent with
@@ -183,7 +159,7 @@ isolation level on them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-report-dark.png">
-  <img alt="A bench report page: summary cards for pass@1 with the passed runs, pass^2, mean actions, efficiency and time, then tables by task and by run" src="docs/assets/bench-report-light.png">
+  <img alt="The historical report passed a consistency check only. All six runs passed across three task instances, with a 95% interval of 43–100%. The table breaks down results by task." src="docs/assets/bench-report-light.png">
 </picture>
 
 The example report is a real run of Claude Code on three tasks, two repeats each
@@ -267,15 +243,15 @@ reference solution, the near misses and held-out checker data never reach it ove
 
 - Node.js ≥ 22.18 and npm.
 - Optional: `npx practonaut setup` downloads Playwright's Chromium headless shell once for the real
-  engine; `setup --app drawio` also downloads the draw.io release. Nothing is downloaded on install;
-  the package has no install script.
+  engine. In the development build, `setup --app drawio` also downloads the draw.io release.
+  Installing the npm package alone downloads neither runtime.
 - Local data lives in `~/.practonaut` (or `PRACTONAUT_HOME`). No telemetry, no account. Practonaut's
-  own process makes no network calls while practising (`npx` fetches the package and `setup` fetches
-  Chromium, each once); an agent you connect talks to its own model provider.
+  own practice session uses loopback. npm can contact its registry and `setup` can fetch runtimes.
+  An agent you connect may contact its model provider.
 
 ## Documentation
 
-[Getting started](docs/getting-started.md) · [Agent guide](docs/agent-guide.md) ·
+[Getting started](docs/getting-started.md) · [First task pack](docs/first-task.md) · [Agent guide](docs/agent-guide.md) ·
 [Benchmarks](docs/benchmarks/README.md) · [Authoring](docs/authoring-guide.md) ·
 [World format](docs/world-format.md) · [Architecture](docs/architecture.md) ·
 [Adapter guide](docs/adapter-guide.md) · [Session host](docs/session-host.md) ·
@@ -284,9 +260,8 @@ reference solution, the near misses and held-out checker data never reach it ove
 
 ## Contributing
 
-Issues and pull requests are welcome — new tasks, bug fixes, and especially a second application
-adapter. Start with [CONTRIBUTING.md](CONTRIBUTING.md); setup is three commands. Security reports go
-through [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome for new tasks, bug fixes and application adapters.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Use [SECURITY.md](SECURITY.md) for security reports.
 
 ## License
 
