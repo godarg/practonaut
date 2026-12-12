@@ -6,7 +6,7 @@ goal conditions the agent missed. Try a reference solution without a model accou
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-dark.png">
-  <img alt="The Practonaut Player while an agent works on the task 'Turn a list into a styled flow': the task, and a board where 'Open' and 'Close' are already ellipses, 'Close' is filled green and one arrow is drawn" src="docs/assets/player-light.png">
+  <img alt="After five actions the scripted agent has turned Start and Done into ellipses, filled Done green and connected Start to Work." src="docs/assets/player-light.png">
 </picture>
 
 Each task starts with a diagram and a goal. Connect your agent over MCP or try it yourself
@@ -18,7 +18,7 @@ also lets you [try the same tasks on draw.io](docs/getting-started.md#drawio-opt
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-check-dark.png">
-  <img width="416" alt="The same moment beside the board: the goal is not met yet, six of eight conditions are met, the arrow from 'Handle' to 'Close' is missing; below, the history lists the agent's five actions, each confirmed in the real Excalidraw" src="docs/assets/player-check-light.png">
+  <img width="416" alt="Six of eight conditions are met. The arrow from Work to Done is missing. The history lists the five actions that led here." src="docs/assets/player-check-light.png">
 </picture>
 
 ## Quick start
@@ -183,7 +183,7 @@ isolation level on them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-report-dark.png">
-  <img alt="A bench report page: summary cards for pass@1 with the passed runs, pass^2, mean actions, efficiency and time, then tables by task and by run" src="docs/assets/bench-report-light.png">
+  <img alt="The historical report passed a consistency check only. All six runs passed across three task instances, with a 95% interval of 43–100%. The table breaks down results by task." src="docs/assets/bench-report-light.png">
 </picture>
 
 The example report is a real run of Claude Code on three tasks, two repeats each
