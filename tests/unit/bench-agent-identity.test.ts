@@ -103,7 +103,7 @@ test('Windows: the identity answer is one line with its fixed prefix, a UTC FILE
   }
 });
 
-// The real query runs only on Windows (tests/integration/bench-agent-identity-windows.test.ts); here
+// The real query runs only on Windows (tests/integration/bench-agent-identity.test.ts); here
 // a stand-in query (node) shows how its run is read: only exit 0 with one well-formed line answers.
 test('the identity query answers only when it exits 0 with its answer line; an error, a timeout or other output is not known', async () => {
   const node = (code: string): { command: string; args: string[] } => ({ command: process.execPath, args: ['-e', code] });
