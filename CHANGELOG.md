@@ -6,10 +6,23 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `tasks init first-flow` creates a checked local task pack from two bundled drawings.
+  Run its reference with `bench --pack first-flow --agent oracle --mirror off`.
+
+### Fixed
+
+- Starting a guided recording keeps the instructions in place while the host responds and
+  when you retry after an error. The review step waits for the current recording to stop.
+
+- Pack validation and bench check for changed files and directory entries during loading.
+  Keep the source unchanged until loading finishes.
+
 ## [0.3.0-dev.1] - 2026-12-12
 
-This prerelease is available as `practonaut@0.3.0-dev.1` on npm. Use `npx -y practonaut@0.3.0-dev.1 --help`
-to try it. The stable channel remains on 0.2.0. The changes below are relative to 0.2.0.
+Check `npm view practonaut dist-tags` before using the preview. Only a published prerelease
+appears on `next`. The [development archive](docs/release.md#5-try-a-development-build) can be installed separately. The changes below are relative to 0.2.0.
 
 ### Added
 

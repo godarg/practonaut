@@ -128,14 +128,29 @@ export async function packWorldWithManifest(dir: string, options: PackOptions = 
   }
 
   // Pass 2: read and validate content.
-  const files: Array<{ path: string; data: Buffer; mediaType: ReturnType<typeof mediaTypeForPath> }> = [];
+  const files: SourceFile[] = [];
   for (const p of paths) {
     const data = await readExactly(join(dir, p), sizes.get(p) as number, p);
-    const mediaType = mediaTypeForPath(p);
-    validateContent(p, mediaType, data, limits.maxJsonDepth);
-    files.push({ path: p, data, mediaType });
+    files.push(sourceFile(p, data, limits));
   }
+  return assembleWorld(files, limits, skipped);
+}
 
+interface SourceFile { path: string; data: Buffer; mediaType: ReturnType<typeof mediaTypeForPath> }
+
+function sourceFile(path: string, data: Buffer, limits: Limits): SourceFile {
+  const mediaType = mediaTypeForPath(path);
+  validateContent(path, mediaType, data, limits.maxJsonDepth);
+  return { path, data, mediaType };
+}
+
+/** Internal task-pack path: one fixed entry, no assets. Never reopen a checked directory. */
+export async function packWorldJson(data: Buffer): Promise<Buffer> {
+  if (data.length > LIMITS.maxEntryBytes) throw new PackageError("E_ENTRY_TOO_LARGE", `${data.length} > ${LIMITS.maxEntryBytes} bytes`, WORLD_FILE);
+  return (await assembleWorld([sourceFile(WORLD_FILE, data, LIMITS)], LIMITS, [])).bytes;
+}
+
+async function assembleWorld(files: SourceFile[], limits: Limits, skipped: string[]): Promise<PackResult> {
   const worldData = files.find((f) => f.path === WORLD_FILE)?.data as Buffer;
   const world = parseJsonEntry(worldData, WORLD_FILE, limits.maxJsonDepth);
   if (world === null || typeof world !== "object" || Array.isArray(world)) throw new PackageError("E_SOURCE_INVALID", "world.json is not a JSON object", WORLD_FILE);

@@ -1,8 +1,11 @@
-import { lstat, mkdir, open, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, realpath, rename, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fromScenesBounded } from '../authoring/from-scenes-runner.ts';
-import { loadLibrary } from '../library/index.ts';
+import { checkEntryName } from '../package/paths.ts';
+import { LIMITS, PackageError } from '../package/index.ts';
+import { TASK_ID } from '../bench/report.ts';
+import { LIBRARY_ROOT, loadLibrary } from '../library/index.ts';
 import { publicConditions } from '../host/session.ts';
 import { generateVariant } from '../world/variant.ts';
 import { cliText, getCliLanguage } from './messages.ts';
@@ -104,6 +107,60 @@ function show(id: string, json: boolean, withOracle: boolean): number {
   return 0;
 }
 
+// Reserve a new pack exclusively. Unlike --out, init never merges files into an existing tree.
+async function initPack(args: string[]): Promise<number> {
+  const values = args.filter(arg => arg !== '--json');
+  const name = values[0];
+  const usage = () => new RuntimeError('usage', cliText('tasksInitUsage'));
+  if (!name || !TASK_ID.test(name) || values.length !== 1 || args.length > 2) throw usage();
+  try { checkEntryName(name, LIMITS, false); }
+  catch (error) { if (error instanceof PackageError) throw usage(); throw error; }
+
+  const source = join(LIBRARY_ROOT, 'sources', 'connect');
+  const result = await fromScenesBounded(await readScene(join(source, 'start.excalidraw')),
+    await readScene(join(source, 'goal.excalidraw')), { worldId: name, taskId: name });
+  const root = join('packs', name), world = join(root, 'world'), oracle = join(root, 'oracle.json');
+  try {
+    await mkdir('packs', { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    if (!(await lstat('packs')).isDirectory()) throw new RuntimeError('usage', cliText('tasksInitParent'));
+    await mkdir(root, { mode: 0o700 });
+  } catch (error) {
+    if (error instanceof RuntimeError) throw error;
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw new RuntimeError('usage', cliText('tasksInitExists', { name }));
+    throw new RuntimeError('usage', cliText('writeFailed', { path: displayPath(root), code: (error as NodeJS.ErrnoException).code ?? 'error' }));
+  }
+  // Remove only entries created here, never a pre-existing directory or its contents.
+  const created: string[] = [];
+  let madeWorld = false;
+  try {
+    await mkdir(world);
+    madeWorld = true;
+    for (const [file, value] of [[join(world, 'world.json'), result.world], [oracle, result.oracle]] as const) {
+      const handle = await open(file, 'wx', 0o600);
+      created.push(file);
+      try { await handle.writeFile(JSON.stringify(value, null, 2) + '\n'); }
+      finally { await handle.close(); }
+    }
+  } catch (error) {
+    for (const path of created) await unlink(path).catch(() => {});
+    if (madeWorld) await rmdir(world).catch(() => {});
+    await rmdir(root).catch(() => {});
+    throw new RuntimeError('usage', cliText('writeFailed', { path: displayPath(root), code: (error as NodeJS.ErrnoException).code ?? 'error' }));
+  }
+  const nearMisses = result.oracle.nearMisses.length, oracleActions = result.oracle.steps.length;
+  if (args.includes('--json')) {
+    process.stdout.write(safeJson({ ok: true, pack: name, world: displayPath(world), oracle: displayPath(oracle),
+      summary: { ...result.summary, oracleActions, nearMisses } }) + '\n');
+  } else {
+    process.stdout.write(cliText('tasksScenesDone', { ...result.summary, actions: oracleActions, near: nearMisses }));
+    process.stdout.write(cliText('tasksInitNext', { name }));
+  }
+  return 0;
+}
+
 async function scenes(given: string[]): Promise<number> {
   const args = inlineOptionValues(given, ['--out', '--task', '--layout', '--tolerance']);
   const positional: string[] = []; const flags = new Map<string, string | true>();
@@ -154,6 +211,7 @@ export async function commandTasks(args: string[]): Promise<number> {
     if (positional.length !== 1 || options.some(arg => arg !== '--json' && arg !== '--oracle')) throw new RuntimeError('usage', cliText('tasksUsage'));
     return show(positional[0]!, json, options.includes('--oracle'));
   }
+  if (sub === 'init') return initPack(rest);
   if (sub === 'validate-pack') return commandValidatePack(rest);
   if (sub === 'from-scenes') return scenes(rest);
   throw new RuntimeError('usage', cliText('tasksUsage'));

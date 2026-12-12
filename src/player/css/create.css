@@ -271,20 +271,19 @@ html:has(> body[data-recording]) { --_bar: calc(var(--pn-target-coarse) + 2 * va
 .create-record-instructions { display: grid; gap: var(--pn-space-5); min-width: 0; }
 /* When the form folds, keep the instructions below Stop even if the step heading is already
    above the viewport. The spacer lets the instructions follow the reader back up the card. */
-@media (min-width: 72em) {
-  [data-record-hold] .pn-step__body:has(> .create-record-instructions) { display: block; }
-  [data-record-hold] .create-record-instructions {
-    position: sticky; top: calc(var(--_appbar) + var(--pn-space-2) + var(--_bar) + var(--pn-space-4));
-  }
-  [data-record-hold] .pn-step__body:has(> .create-record-instructions)::after {
-    content: ""; display: block; height: var(--_record-space);
-  }
+[data-record-hold] .pn-step__body:has(> .create-record-instructions) { display: block; }
+[data-record-hold] .create-record-instructions {
+  position: sticky; top: calc(var(--_appbar) + var(--pn-space-2) + var(--_bar) + var(--pn-space-4));
+}
+[data-record-hold] .pn-step__body:has(> .create-record-instructions)::after {
+  content: ""; display: block; height: var(--_record-space);
 }
 .create-recording-dock { display: none; }
 body[data-workspace="author"][data-recording] .create-recording-dock {
   display: flex; align-items: center; justify-content: center; grid-column: 1; grid-row: 3 / -1; align-self: start;
-  position: sticky; z-index: var(--pn-z-floating); top: calc(var(--_appbar) + var(--pn-space-2)); height: var(--_bar); min-width: 0; pointer-events: none;
+  transition-property: none; position: sticky; z-index: var(--pn-z-floating); top: max(var(--_dock-offset), calc(var(--_appbar) + var(--pn-space-2))); height: var(--_bar); min-width: 0; pointer-events: none;
 }
+.create-dock-row { height: calc(var(--_bar) + var(--pn-space-4)); }
 body[data-recording] .create-guide::before { content: ""; height: var(--_bar); }
 html:has(> body[data-recording]) { scroll-padding-top: calc(var(--_appbar) + var(--pn-space-2) + var(--_bar) + var(--pn-space-4)); }
 .create-recording-bar { gap: var(--pn-space-3); padding-left: var(--pn-space-3); max-width: 100%; pointer-events: auto; }
