@@ -59,6 +59,7 @@
 · [0048](adr/0048-co-actor-scenario.md) Co-actor scenario: a scripted colleague edits the board mid-run (proposed).
 · [0050](adr/0050-browser-close-is-a-bounded-request.md) A browser close is a bounded request on top of Playwright's own forced end (accepted).
 · [0051](adr/0051-local-task-packs.md) Named local task packs (proposed).
+· [0052](adr/0052-session-to-task.md) Turn an exported practice session into a task (proposed).
 
 [Archive](adr/archive/README.md): [0009](adr/archive/0009-release-and-publication.md) · [0021](adr/archive/0021-supported-unsealed-evaluation.md) · [0027](adr/archive/0027-private-player-bootstrap-handoff.md).
 
