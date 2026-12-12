@@ -385,6 +385,21 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
 - `agentActions`, the agent's own actions in the final history (all of them, until a co-actor can
   edit); mean actions and efficiency count it. The mutation log names each record's `actor`.
 
+**Scheduled edits in the development schema.** A session report can describe a failed edit by
+a scripted colleague. `failure.reason: "co_actor_fault"` requires a scheduled task, a rejected
+edit in `coActor` and a mutation log with room for the triggering changes and their outcomes.
+This is an unjudged infrastructure error. It counts as not passed. The reason grants no budget exemption. Its
+`parser`, `code` and `beforeModelWork` are null. A missing or incomplete log calls for
+`evidence_incomplete` instead.
+
+In a /3 mutation log, the rejected co-actor action can carry a `stage` alongside its code.
+For example, `core` with `constraint_refused` records a structural constraint of the app.
+A failure during `replay`, `mirror` or `deadline` points to infrastructure. The board and view
+can also refuse an edit on their own rules. A `defect` is diagnostic only. Older records
+without a stage remain readable. The [format decision](../adr/0044-bench-report-v3.md) explains
+the distinction. The schema alone checks consistency. This version does not run, recover or
+re-verify scheduled benchmarks.
+
 **From /2 to /3.** Nothing is converted, and nothing needs to be: `report`, `report --verify`,
 `compare`, `--junit`, `--card` and `--badge` read `/1`, `/2` and `/3`, each validated and re-verified by
 its own rules. They read every version through one read-only view that keeps every /2 field and value

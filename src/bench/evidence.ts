@@ -10,8 +10,8 @@ import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { z } from 'zod';
 import type { ClientCall } from './mcp-client.ts';
-import type { Action, Scalar } from '../world/types.ts';
-import { ACTOR_CLIENT } from '../host/protocol.ts';
+import { ERROR_CODES, type Action, type Scalar } from '../world/types.ts';
+import { ACTOR_CLIENT, HOST_ERROR_CODES } from '../host/protocol.ts';
 
 /** File names of the evidence next to the judged artifacts in a run folder. `bridgeCalls` is the file
  * the agent's bridge appends to; it is left as written. `calls` is the runner's normalised copy. */
@@ -121,15 +121,37 @@ export const MutationRecordSchema = z.strictObject({
   /** Step and revision after the mutation (unchanged when it was rejected). */
   step: count, revision: count,
 });
+// PADR-0048 D8. The same code can describe different stages. A defect records a host
+// diagnostic for investigation, never evidence of a verifiable refusal.
+const CoActorStageSchema = z.enum(['admission', 'core', 'view', 'replay', 'mirror', 'deadline', 'defect']);
+type CoActorStage = z.infer<typeof CoActorStageSchema>;
+const refusalCodes: Record<CoActorStage, readonly string[]> = {
+  admission: ['mirror_unavailable'],
+  core: ['precondition_failed', 'invalid_argument', 'unmodeled', 'limit_exceeded', 'constraint_refused', 'checker_invalid', 'checker_fuel_exhausted'],
+  view: ['result_too_large', 'checker_invalid', 'checker_fuel_exhausted'],
+  replay: ['replay_mismatch'],
+  mirror: ['real_tool_disagrees', 'mirror_timeout', 'mirror_unavailable', 'diagnostic_limit', 'diagnostic_unavailable'],
+  deadline: ['mirror_timeout'],
+  defect: [...HOST_ERROR_CODES, ...ERROR_CODES].filter((value: string) => value !== 'constraint_refused'),
+};
+const coActorRecord = z.strictObject({
+  ...MutationRecordSchema.shape, actor: z.literal('co-actor'), entry: count, client: z.null(), stage: CoActorStageSchema.optional(),
+}).refine(row => {
+  // Existing /3 records stay readable. A missing stage proves no cause.
+  if (row.stage === undefined) return true;
+  return row.op === 'act' && row.outcome === 'rejected' && row.entry < 16
+    && row.action?.baseStep === row.step && row.code !== undefined && refusalCodes[row.stage].includes(row.code);
+}, 'invalid scheduled refusal');
+
 /** A bench/3 mutation record (PADR-0044 decision 7): the /2 record and its actor; a co-actor record
  * also names its schedule entry and has no client. The co-actor is host-only: no request can claim it. */
 export const MutationRecordSchemaV3 = z.union([
   z.strictObject({ ...MutationRecordSchema.shape, actor: z.literal('agent') }),
-  z.strictObject({ ...MutationRecordSchema.shape, actor: z.literal('co-actor'), entry: count, client: z.null() }),
+  coActorRecord,
 ]);
 export type MutationRecordV3 = z.infer<typeof MutationRecordSchemaV3>;
 /** A record of either format; a /2 record (no `actor`) is the agent's. */
-export type MutationRecord = z.infer<typeof MutationRecordSchema> & { actor?: 'agent' | 'co-actor'; entry?: number };
+export type MutationRecord = z.infer<typeof MutationRecordSchema> & { actor?: 'agent' | 'co-actor'; entry?: number; stage?: CoActorStage | undefined };
 export type MutationOp = MutationRecord['op'];
 /** The mutation-log format a run folder's report reads: /2 records, or /3 records with their actor. */
 export type MutationLogFormat = 'v2' | 'v3';
