@@ -136,6 +136,8 @@ test("create: a refused start keeps the guide in view and retry anchors before t
     await stop.click();
     await stop.waitFor({ state: "detached" });
     await page.locator("[data-stage=review][open]").waitFor();
+    await page.getByTestId("recovery-status").filter({ hasNotText: /Working locally/ }).waitFor();
+    assert.match(await page.getByTestId("recovery-status").innerText(), /no changes/i);
     await page.locator("[data-stage=record] > summary").click();
     // With the header just under the app bar, a dock at the top of the guide would cover
     // Record. It must have a row of its own without moving Record or covering Plan.
@@ -157,9 +159,19 @@ test("create: a refused start keeps the guide in view and retry anchors before t
     });
     assert.ok(Math.abs(await position() - top) <= 2, "repeat moved the heading");
     assert.deepEqual(visible, { heading: true, plan: true, instructions: true, stop: true });
-    await stop.click();
-    await stop.waitFor({ state: "detached" });
-    await page.locator("[data-stage=review][open]").waitFor();
+    // The host refresh follows the open Review step. Hold it to observe both states.
+    let complete!: () => void;
+    const refreshing = new Promise<void>(resolve => { complete = resolve; });
+    await page.route("**/api/author", async route => { await refreshing; await route.continue(); }, { times: 1 });
+    const refresh = page.waitForRequest("**/api/author");
+    try {
+      await stop.click();
+      await stop.waitFor({ state: "detached" });
+      await page.locator("[data-stage=review][open]").waitFor();
+      await refresh;
+      assert.match(await page.getByTestId("recovery-status").innerText(), /Working locally/);
+    } finally { complete(); }
+    await page.getByTestId("recovery-status").filter({ hasNotText: /Working locally/ }).waitFor();
     assert.equal(await page.getByTestId("recovery-analyze").isDisabled(), true);
     assert.match(await page.getByTestId("recovery-status").innerText(), /no changes/i);
     assert.deepEqual(s.external, []);
