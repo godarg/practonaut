@@ -9,6 +9,9 @@ All notable changes are recorded here. The format follows
 
 - Opening the Excalidraw editor no longer triggers a Content Security Policy violation.
   The editor uses Zod's interpreter from startup, with the same strict script policy.
+- Playwright 1.66.0 (Chromium headless shell 160) and the MCP SDK 2.5.0 replace Playwright 1.64.1
+  and MCP SDK 2.3.1. `practonaut setup` now downloads about 109 to 140 MB depending on the
+  platform, measured for the pinned browser; `setup --help` names that range.
 
 ### Added
 
