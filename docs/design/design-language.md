@@ -871,6 +871,14 @@ room for the draw.io label “Detect alert”. The diagrams scroll inside the pa
 screens. Overlapping shapes in the Excalidraw example belong to the faulty input.
 The visual review passed. It did not cover screen readers or browser zoom.
 
+An independent agent reviewed preset reports, comparisons and expanded run details on
+2026-12-12 in English and German, light and dark, at 320, 390, 1280 and 1366 px. Round 1
+on `61b43e5` (100 captures) was conditional with two major findings and no blockers or
+minors. A reason code overflowed at double text size, and a long model identifier could
+precede its source. Round 2 on `04c5c85` (144 captures) passed with no open findings.
+All 144 captures and 48 layout reports matched byte for byte on `15083df`. The enlarged
+text checks in run details did not cover browser zoom or screen readers.
+
 Round R1 of the bench report v3 pages of 0.3.0 (the artifact-judged report, a report whose client
 values were not re-derived, the compare pages across worlds and the refusals of the regression gate
 and of runs judged in different ways) was reviewed on 2026-10-19 by an independent agent started from
