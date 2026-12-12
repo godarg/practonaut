@@ -79,6 +79,15 @@ test('a bench killed with kill -9 is recovered from its run folders once its age
     result = cli([...args(['connect']), '--recover', folder]);
     assert.notEqual(result.status, 0); assert.match(result.stderr, /run folder decision-s1-r1 is not in the plan of these arguments/);
 
+    // A copy recovered for a script reports only the run the checker could re-judge.
+    const machine = join(dir, 'machine'); await cp(folder, machine, { recursive: true });
+    const restore = cli([...args(TASKS), '--recover', machine, '--json']);
+    assert.equal(restore.status, 0, restore.stderr);
+    const receipt = JSON.parse(restore.stdout);
+    assert.deepEqual([receipt.verification.level, receipt.verification.reverified, receipt.verification.unjudged],
+      ['re-verified', 1, 1]);
+    assert.deepEqual(receipt.interrupted, { plannedRuns: 3 });
+
     result = cli([...args(TASKS), '--recover', folder]);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Recovered 2 runs from the run folders \(1 judged and re-verified, 1 not judged, listed as infra_error “interrupted”\).*--tasks decision,insert-between/s);
