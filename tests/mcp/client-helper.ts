@@ -5,6 +5,18 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { RunningHost, HostReply } from "../../src/host/protocol.ts";
 import type { McpToolName, McpToolInputs, McpToolValues } from "../../src/mcp/contracts.ts";
 
+// The SDK filters its child environment. A self-starting server must see the private test home,
+// the same browser cache as the test runner and any requirement to start with the sandbox on.
+export function selfStartEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const home = source.PRACTONAUT_HOME;
+  assert.ok(home, "preload tests/support/test-home.ts before starting a test server");
+  const env: Record<string, string> = { PRACTONAUT_HOME: home };
+  for (const key of ["PLAYWRIGHT_BROWSERS_PATH", "XDG_CACHE_HOME", "PRACTONAUT_CHROMIUM_SANDBOX"]) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  return env;
+}
+
 export async function sdkClient(host: Pick<RunningHost, "origin" | "tokenFile">, modern = true) {
   const module = fileURLToPath(new URL("../../src/cli/mcp.ts", import.meta.url));
   const transport = new StdioClientTransport({ command: process.execPath, args: ["--input-type=module", "-e", `const {commandMcp}=await import(${JSON.stringify(pathToFileURL(module).href)});process.exitCode=await commandMcp(process.argv.slice(1));`, "--", "--host", host.origin, "--token-file", host.tokenFile], stderr: "pipe" });

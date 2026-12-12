@@ -232,7 +232,7 @@ wiring (it is handed the reference on purpose: its score says nothing about a mo
 the replies. `tests/integration/bench-example-agent.test.ts` runs it as a template.
 
 ```bash
-npm install @modelcontextprotocol/client@2.3.1     # in the folder you copied minimal-agent.mjs to
+npm install @modelcontextprotocol/client@2.5.0     # in the folder you copied minimal-agent.mjs to
 npx practonaut bench --agent "node '$PWD/minimal-agent.mjs' {mcp_config} '$PWD/my-task/oracle.json'" \
   --world my-task/world --oracle my-task/oracle.json --label "minimal agent"
 ```
@@ -489,8 +489,8 @@ For example, `core` with `constraint_refused` records a structural constraint of
 A failure during `replay`, `mirror` or `deadline` points to infrastructure. The board and view
 can also refuse an edit on their own rules. A `defect` is diagnostic only. Older records
 without a stage remain readable. The [format decision](../adr/0044-bench-report-v3.md) explains
-the distinction. The schema alone checks consistency. The public CLI refuses to run, recover
-or re-verify scheduled benchmarks.
+the distinction. The schema alone checks consistency. This version does not run, recover or
+re-verify scheduled benchmarks.
 
 **A scripted colleague edits mid-run.** The internal [human-edit generator](../../src/challenge/human-edit.ts)
 builds one scheduled instance at a time for development. It is absent from the public generator

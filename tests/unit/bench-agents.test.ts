@@ -127,3 +127,19 @@ test('Windows: a .cmd shim (npm-installed claude, npx) goes through cmd.exe /d /
   assert.deepEqual(spawnable(['claude', 'a;b'], 'linux', env, exists), { command: 'claude', args: ['a;b'] });
   assert.equal(windowsResolve('claude', { Path: 'C:\\npm' }, exists), 'C:\\npm\\claude.cmd', 'Windows names the variable Path');
 });
+
+test('Windows: a copied environment finds PATH, PATHEXT and ComSpec in any case, and cmd.exe never on the agent PATH', () => {
+  // A preset starts its client with a plain copy of the environment, which loses the case-insensitive
+  // lookup of Node's own process.env; Windows itself matches variable names in any case.
+  const files = new Set(['C:\\bin\\codex.cmd', 'C:\\bin\\codex.exe']);
+  const exists = (path: string): boolean => files.has(path);
+  const shell = 'C:\\Windows\\system32\\cmd.exe';
+  assert.equal(spawnable(['codex', '--version'], 'win32', { PATH: 'C:\\bin', PATHEXT: '.CMD', COMSPEC: shell }, exists).command, shell);
+  assert.equal(spawnable(['codex', '--version'], 'win32', { path: 'C:\\bin', pathext: '.CMD', comspec: shell }, exists).command, shell);
+  assert.equal(windowsResolve('codex', { pAtH: 'C:\\bin', PathExt: '.CMD' }, exists), 'C:\\bin\\codex.cmd');
+  assert.equal(windowsResolve('codex', { PATH: 'C:\\bin', PathExt: '.CMD;.EXE' }, exists), 'C:\\bin\\codex.cmd', 'PATHEXT in any case sets the order');
+  // Without ComSpec, cmd.exe comes from the system root: a bare cmd.exe would be looked up on the
+  // client's PATH, which may name only the client's folder.
+  assert.equal(spawnable(['codex'], 'win32', { PATH: 'C:\\bin', PATHEXT: '.CMD', SYSTEMROOT: 'C:\\Windows' }, exists).command, 'C:\\Windows\\System32\\cmd.exe');
+  assert.equal(spawnable(['codex'], 'win32', { PATH: 'C:\\bin', PATHEXT: '.CMD' }, exists).command, 'cmd.exe');
+});

@@ -1104,3 +1104,15 @@ theme. At 100 % text nothing overflowed, and no label left its card at either si
 on 320 and 390 px the shell bar still overflows, as before, and narrow columns break “Technische
 Details” and the actor label inside words. A fresh independent look at this fix, browser zoom and
 screen reader checks remain open.
+
+### Failed run details in wide fonts
+
+On 2026-12-12 the Ubuntu job for #111 broke “bestanden” and “Wiederholung” inside the word at
+320 px and 200% text, and wrapped the code “unchanged-start” at its hyphen. Ubuntu sets the
+report in a wider system font than macOS. In a card narrower than 10 rem the result, task, seed
+and repeat now step down to Footnote with the small status icon; the details and the code in a
+reason use regular weight from 20 rem down. The end-to-end checks repeat the disclosure in a wide
+font (Verdana, else DejaVu Sans). The author rendered 64 Chromium views before and after (both
+languages and themes, system and wide font, 320 and 390 px at 200% text, 390 and 1280 px at
+100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. The
+independent review is still open.
