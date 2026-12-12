@@ -2,6 +2,28 @@
 
 You need Node.js 22.18 or newer. macOS, Linux and Windows work; everything runs on your machine.
 
+## Check the scoring path first
+
+In a fresh directory, run `npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off`.
+One pass means the supplied reference connected the steps in the deterministic model.
+The reference sets a baseline. To measure your agent, run it on the same task and mirror setting.
+
+Copy the report path printed at the end into the next command in place of `PATH`.
+
+```bash
+npx practonaut report "PATH" --verify --html result.html
+```
+
+Open `result.html` to see the goal and the steps. Check the verification level and the mirror
+setting separately. Rechecking a model-only run does not add real-app evidence. If verification
+cannot find a file, keep the full bench folder together. If you used `bench --out`, add
+`--runs` with the original run folder. Treat infrastructure errors as missing evidence and
+resolve them before comparing agents.
+
+To [create a local pack](authoring-guide.md#share-a-local-task-pack) from a working example,
+install the development archive locally and run `npx practonaut tasks init first-flow`.
+It refuses existing folders. Choose a fresh name to keep your edits.
+
 ## 1. Open a task in your browser
 
 ```bash

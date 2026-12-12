@@ -1,9 +1,25 @@
 import { invocationName } from './invocation.ts';
 /** User-authored CLI copy. Machine fields/codes and upstream diagnostic details are data. */
 export const CLI_CATALOG = {
+  "tasksInitUsage": {
+    "en": "usage: {cli} tasks init <name> [--json]. Try first-flow. Use 1–64 letters (A–Z, a–z), digits, underscores or hyphens, starting with a letter or digit. Avoid reserved device names.",
+    "de": "Verwendung: {cli} tasks init <Name> [--json]. Beispiel: first-flow. 1–64 Zeichen aus Buchstaben (A–Z, a–z), Ziffern, Unterstrichen oder Bindestrichen. Mit Buchstabe oder Ziffer beginnen. Keine reservierten Gerätenamen."
+  },
+  "tasksInitParent": {
+    "en": "Create a regular packs directory here or run the command in another folder. Links are refused.",
+    "de": "Hier einen regulären Ordner packs anlegen oder den Befehl in einem anderen Ordner ausführen. Links sind unzulässig."
+  },
+  "tasksInitExists": {
+    "en": "packs/{name} already exists. Choose another name or check it with {cli} tasks validate-pack {name}.",
+    "de": "packs/{name} existiert bereits. Anderen Namen wählen oder mit {cli} tasks validate-pack {name} prüfen."
+  },
+  "tasksInitNext": {
+    "en": "Connect the two steps in packs/{name}. Keep oracle.json private.\nPractise: {cli} play packs/{name}/world\nRun the reference without Chromium: {cli} bench --pack {name} --agent oracle --mirror off\n",
+    "de": "Verbinde die beiden Schritte in packs/{name}. Behalte oracle.json für dich.\nÜben: {cli} play packs/{name}/world\nReferenz ohne Chromium ausführen: {cli} bench --pack {name} --agent oracle --mirror off\n"
+  },
   "taskPackInvalid": {
-    "en": "Invalid task pack at {entry}. Check the folder layout, file limits and task IDs. Links and extra files are refused.",
-    "de": "Ungültiges Aufgabenpaket bei {entry}. Ordnerstruktur, Dateigrößen und Aufgaben-IDs prüfen. Links und zusätzliche Dateien sind unzulässig."
+    "en": "Invalid task pack at {entry}. Check the folder layout, file limits and task IDs. Links and extra files are refused. Keep the folder unchanged while loading.",
+    "de": "Ungültiges Aufgabenpaket bei {entry}. Ordnerstruktur, Dateigrößen und Aufgaben-IDs prüfen. Links und zusätzliche Dateien sind unzulässig. Den Ordner während des Ladens nicht ändern."
   },
   "taskPackUsage": {
     "en": "usage: {cli} tasks validate-pack <name> [--packs-dir <dir>] [--seed-list <seeds>] [--json]",
@@ -70,8 +86,8 @@ export const CLI_CATALOG = {
     "de": "Öffnen: {cli} play {id}\n"
   },
   "tasksUsage": {
-    "en": "usage: {cli} tasks list | validate-pack <name> | show <task-id> [--oracle] | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
-    "de": "Verwendung: {cli} tasks list | validate-pack <Name> | show <Aufgaben-ID> [--oracle] | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
+    "en": "usage: {cli} tasks list | init <name> | validate-pack <name> | show <task-id> [--oracle] | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
+    "de": "Verwendung: {cli} tasks list | init <Name> | validate-pack <Name> | show <Aufgaben-ID> [--oracle] | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
   },
   "tasksScenesUsage": {
     "en": "usage: {cli} tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir> [--task <id>] [--layout relative] [--align] [--tolerance <px>] [--force] [--json]",
@@ -374,6 +390,10 @@ export const CLI_CATALOG = {
   "benchRecovered": {
     "en": "Recovered {runs} runs from the run folders ({judged} judged and re-verified, {unjudged} not judged, listed as infra_error “interrupted”); wrote {path}. To resume, bench the remaining tasks: --tasks {tasks}\n",
     "de": "{runs} Läufe aus den Laufordnern wiederhergestellt ({judged} bewertet und nachgeprüft, {unjudged} nicht bewertet, als infra_error „interrupted“ geführt); {path} geschrieben. Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}\n"
+  },
+  "benchRecoveredLedger": {
+    "en": "Release ledger: {written} run-end records written from the run folders; {void} starts without a provable outcome stay void (counted, and not benched again for the round): {runs}\n",
+    "de": "Release-Ledger: {written} Laufende-Einträge aus den Laufordnern geschrieben; {void} Starts ohne belegbares Ergebnis bleiben ungültig (gezählt und für die Runde nicht erneut gebencht): {runs}\n"
   },
   "benchRecoverOut": {
     "en": "--recover writes the report into the bench folder; leave out --out",
