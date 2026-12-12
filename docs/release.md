@@ -4,12 +4,19 @@ For maintainers. Decision record: [PADR-0031](adr/0031-public-release-and-truste
 A release publishes the npm package `practonaut` and a GitHub release. Only a person with
 maintainer rights can start it; the publish step waits for a manual approval.
 
+## Checks on a release tag
+
+The read-only accessibility job runs `npm run test:a11y` against the tag. Preparation waits
+for it to succeed, checks out the same revision and runs the remaining test layers before
+packing. A failure in either job keeps the package out of the protected publish job.
+
 ## 1. What is published
 
-- The npm package: CLI, library entry, JSON schemas, built offline engine and Player, the bundled
-  example world and the Excalidraw task library. `package.json` `files` is the allowlist;
-  `npm run test:pack` fails when the tarball contains anything else or misses a required file.
-  No install hook; Chromium is only downloaded by `practonaut setup`.
+- The npm package contains the CLI, library entry, JSON schemas, Player, example world,
+  Excalidraw engine and task libraries for both Excalidraw and draw.io.
+  `package.json` lists the allowed files. `npm run test:pack` checks the tarball and rejects
+  bundled archives. Installation runs no setup hook. `practonaut setup` downloads Chromium
+  on request. Only `setup --app drawio` also installs the separate draw.io runtime.
 - npm provenance, created by GitHub Actions through trusted publishing (OIDC). No npm token is
   stored anywhere.
 - A GitHub release for the tag, with the matching `CHANGELOG.md` section as its notes.
@@ -76,6 +83,31 @@ Node version that ships a recent npm. See npm's
      && npm run test:pack
    ```
 
+   Then run the required draw.io layer on the same commit
+   ([PADR-0049](adr/0049-drawio-adapter.md) decision 8.8). Use the same home for setup and testing.
+
+   ```bash
+   PRACTONAUT_HOME="$PWD/.local/drawio-home" node dist/cli/main.js setup --app drawio && \
+   PN_DRAWIO_HOME="$PWD/.local/drawio-home" PN_DRAWIO_REQUIRED=1 npm run test:drawio \
+     && node tools/require-drawio-summary.ts .local/drawio-conformance/summary.json
+   ```
+
+   The summary check alone can pass on an earlier run. On the same clean checkout, bind the
+   summary to the measured commit and the planned sequence count with the evidence tool.
+
+   ```bash
+   PRACTONAUT_HOME="$PWD/.local/drawio-home" node tools/drawio-evidence.ts --summary .local/drawio-conformance/summary.json
+   ```
+
+   The tool checks the observed Chromium sandbox, benches the oracle on both libraries with
+   real mirrors and compares the results. Review its output under `docs/benchmarks/drawio/`.
+   Update that directory's README with the measured commit, platform and numbers. Include the
+   counts in the release notes. Submit these files through a pull request. Keep the measured
+   commit distinct from the commit recording the evidence. After merge, check the final
+   revision before tagging. Repeat the measurements if the code or packaged runtime inputs
+   changed. Until the maintainer has decided the naming question
+   (PADR-0049 decision 9.3), no release names draw.io.
+
 3. Tag and push: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 4. `release.yml` checks that the tag equals `v` + the package version, runs the checks, packs the
    tarball once and smoke-tests that exact file. Approve the `release` environment when asked; the
@@ -104,13 +136,30 @@ Check `npm view practonaut dist-tags` and the latest GitHub release against the 
 
 ## 5. Try a development build
 
+Choose a build by commit. For the optional draw.io adapter, check that `tasks list drawio/all`
+lists 16 tasks. A version number alone cannot tell you whether the build includes this adapter.
+
+**From a reviewed checkout** — Before a CI archive is available, run these commands at the
+repository root with Node.js 22.18 or newer and npm.
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+node dist/cli/main.js tasks list drawio/all
+```
+
+Use `node dist/cli/main.js` as the command for this checkout. See
+[Getting started](getting-started.md#drawio-optional-opt-in) for the real mirror.
+
+**From a CI archive**
+
 Open [CI runs on main](https://github.com/godarg/practonaut/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 and select a successful **push** for the commit you want. Download the
 `practonaut-preview-<commit SHA>-<attempt>` artifact from the run summary and extract it into
 an empty directory. GitHub keeps it for seven days. The commit SHA identifies the build even
 when several commits carry the same package version.
 
-The **Development package** job waits for all platform and Node jobs and the secret scan. It
+The **Development package** job waits for all platform and Node jobs, the combined Linux check and the secret scan. It
 installs and tests the exact archive with `tools/test-pack.sh`. Compare its logged SHA-256 with
 `SHA256SUMS`, then run these commands from the extracted directory with Node.js 22.18 or newer
 and npm. On macOS, use `shasum -a 256 -c SHA256SUMS` for the first command.
