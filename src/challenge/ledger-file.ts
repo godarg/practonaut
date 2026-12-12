@@ -9,7 +9,7 @@ import { appendFile, mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { RecordedOutcome, StartGuard, StartRequest } from '../bench/run.ts';
 import type { SessionRunV3 } from '../bench/report.ts';
-import { countLedger, headerLine, isPrefix, LedgerError, nextLine, parseLedger, RELEASE, RELEASE_CAP, type Ledger, type Purpose, type RoundBody, type RunEndBody, type StartBody, type StartRecord } from './ledger.ts';
+import { countLedger, headerLine, isPrefix, LedgerError, nextLine, parseLedger, RELEASE, RELEASE_CAP, roundEvents, spentStart, type Ledger, type Purpose, type RoundBody, type RunEndBody, type StartBody, type StartRecord } from './ledger.ts';
 
 /** The local ledger and the committed copy beside the release's round files. */
 export interface LedgerPaths { local: string; committed: string }
@@ -113,6 +113,25 @@ export interface GuardOptions {
   set?: { world: string; instances: ReadonlySet<string> } | null;
 }
 /**
+ * Check the same task identity and requested model as the gate's repeat check. The caller holds
+ * the append lock, so another bench cannot reserve the instance between this check and the write.
+ * A missing run-end may mean another client is still working. Only a recorded infra_error permits
+ * a retry, even across purposes and copies of the world (PADR-0042, amendment 8).
+ */
+function checkHeldOutStart(ledger: Ledger, options: GuardOptions, request: StartRequest): void {
+  const declarations = roundEvents(ledger).filter(event => event.event === 'declared' && event.instances.includes(request.instance));
+  if (options.purpose === 'held-out' && !declarations.some(event => event.unit === options.unit && event.round === options.round
+    && event.declaration !== null && event.declaration === options.basis && event.world === request.world))
+    throw new LedgerError('declaration_unrecorded', `no registration for this declaration, world and task ${request.taskId} in the release ledger. Check the ledger and the output of declare before starting the ladder`);
+  if (!declarations.length) return;
+  for (const prior of ledger.records) {
+    if (prior.kind !== 'start' || prior.model !== request.model || prior.instance !== request.instance || !spentStart(ledger, prior)) continue;
+    const reason = ledger.ends.has(prior.seq) ? 'was judged' : 'has no run-end record';
+    throw new LedgerError('best_of_n', `task ${request.taskId} for ${request.model ?? 'an unknown model'} ${reason} (run ${prior.run} in ${prior.bench}). Resume with --tasks listing only unstarted tasks and recorded infra_error runs`);
+  }
+}
+
+/**
  * The start guard (PADR-0042 decision 4): before a client starts, it takes a start entry when the
  * ledger's count stays within the cap with it, and refuses otherwise (`release_budget_exhausted`) — a
  * reservation every start holds until its run-end record releases it (PADR-0044 decision 5). A round's
@@ -129,6 +148,7 @@ export function ledgerGuard(options: GuardOptions): StartGuard {
         throw new LedgerError('ledger_model_refused', `this ${options.purpose} run requests ${request.model ?? 'no model'}; the round names ${options.models.join(', ')} (set ANTHROPIC_MODEL)`);
       if (options.set && (request.world !== options.set.world || !options.set.instances.has(request.instance)))
         throw new LedgerError('round_instance_refused', `this ${options.purpose} run benches ${request.taskId} on world ${request.world.slice(0, 12)}…, not an instance of the round's own set (world ${options.set.world.slice(0, 12)}…, made from its ${options.purpose === 'pre-probe' ? 'plan' : 'declaration'}); bench the round's set`);
+      checkHeldOutStart(ledger, options, request);
       // The cap is the release's (D4), never a value the ledger file names.
       const counted = countLedger(ledger).counted;
       if (counted + 1 > RELEASE_CAP) throw new LedgerError('release_budget_exhausted', `release ${RELEASE} has ${counted} of its ${RELEASE_CAP} model runs counted; this start would pass ${RELEASE_CAP} and is refused before the client starts — a maintainer decides`);

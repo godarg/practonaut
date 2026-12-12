@@ -17,7 +17,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { countLedger, headerLine, parseLedger } from '../../src/challenge/ledger.ts';
+import { countLedger, headerLine, nextLine, parseLedger } from '../../src/challenge/ledger.ts';
 import { readGateReport } from '../../src/challenge/files.ts';
 import { attests, exemptRun } from '../../src/challenge/gate.ts';
 import { counted, HAIKU, json, OPUS, project, RELEASE_FOLDER, SONNET, type Json } from '../support/challenge-project.ts';
@@ -81,6 +81,35 @@ test('a start that would pass 800 is refused before the client starts; built-in 
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('a repeat of a registered held-out task under another purpose stops before the stand-in starts', async () => {
+  const dir = await mkdtemp(join(realpathSync(tmpdir()), 'pn-held-repeat-'));
+  try {
+    const p = await project(dir);
+    p.ok(['ledger', 'init']);
+    const run = (purpose: string) => p.bench(['--purpose', purpose, '--', '--agent', 'claude-code', '--tasks', 'connect', '--mirror', 'off'], { ANTHROPIC_MODEL: OPUS, PN_FAKE_MODEL: OPUS });
+    const first = await run('example');
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal((await json(first.path)).runs[0].status, 'completed');
+    const ledger = parseLedger(await readFile(p.ledgerPath, 'utf8'));
+    const start = ledger.records[1]!;
+    assert.equal(start.kind, 'start');
+    // Register the same task as held out. The full round below uses a real declaration.
+    const { line } = nextLine(ledger, {
+      kind: 'round', event: 'declared', unit: 'repair.practonaut', round: 1, probe: 1,
+      plan: 'a'.repeat(64), record: 'b'.repeat(64), declaration: 'c'.repeat(64),
+      world: 'f'.repeat(64), heldOutRuns: 78, instances: [start.instance],
+    });
+    const before = ledger.text + line;
+    await writeFile(p.ledgerPath, before);
+    const repeat = await run('development');
+    assert.equal(repeat.status, 2, repeat.stderr);
+    assert.match(repeat.stderr, /best_of_n/);
+    assert.equal(repeat.path, '');
+    assert.deepEqual(await p.started(), [OPUS]);
+    assert.equal(await readFile(p.ledgerPath, 'utf8'), before);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('a whole 0.3.0 round without a language model: pre-probe, declaration, held-out set, preflight, gate and ledger; the count starts at zero although the 0.2.0 rounds are committed', { timeout: 3_600_000, skip: process.env.PN_CHALLENGE_ROUND === '1' ? false : 'a whole round re-judges every run and near miss in checker processes, longer than test:integration gives a file; run with PN_CHALLENGE_ROUND=1' }, async () => {
   const dir = await mkdtemp(join(realpathSync(tmpdir()), 'pn-round-030-'));
   try {
@@ -138,6 +167,14 @@ test('a whole 0.3.0 round without a language model: pre-probe, declaration, held
     assert.equal(stopped.status, 75, stopped.stderr);
     const rest = /--tasks (\S+)/.exec(stopped.stdout)![1]!;
     assert.equal(rest.split(',').length, 16);
+    // A mistaken restart from the beginning must leave the ledger and the usage-limit retry intact.
+    const saved = await readFile(p.ledgerPath, 'utf8'), starts = await p.started();
+    const repeat = await ladder(OPUS, {}, tasks[0]!);
+    assert.equal(repeat.status, 2, repeat.stderr);
+    assert.match(repeat.stderr, /best_of_n/);
+    assert.equal(repeat.path, '');
+    assert.deepEqual(await p.started(), starts);
+    assert.equal(await readFile(p.ledgerPath, 'utf8'), saved);
     await rm(join(p.state, 'starts'));
     const resumed = await ladder(OPUS, {}, rest);
     const sonnet = await ladder(SONNET), haiku = await ladder(HAIKU);

@@ -913,6 +913,15 @@ another world or instance than the round's own set (`round_instance_refused`). A
 against the round's 100 runs and are named in the gate report, and they share one repeat check per
 model and instance — in the preflight too, before any ladder run: every run but the last ended as an
 infra_error, and the last, judged or void, is the round's own run; a judged one was given to the gate.
+
+The guard checks each held-out start under the same lock that reserves it. A missing registration
+for the declaration, world or task stops the bench with `declaration_unrecorded`. Run `ledger show`
+and check the result of `declare` before proceeding. Once a task is registered as held out, a second
+start of the same model on it after a judged run or a start with no run-end record gives
+`best_of_n` before launching a client, even under another purpose. After `--stop-on-infra`, resume
+with the printed `--tasks` list. Only unstarted tasks and tasks whose prior starts all ended in
+`infra_error` are eligible. This check also protects a run still in progress.
+
 **A start without its run-end record is void**, whatever its run folder holds: counted, not passed,
 counted toward the void rule, never benched again, and named in the gate report; a void pre-probe run
 refuses the pre-probe (recorded as not admitted, so a retune may follow). A round is not declared again
