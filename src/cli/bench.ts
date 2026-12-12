@@ -4,7 +4,7 @@ import { cliText, getCliLanguage } from './messages.ts';
 import { RuntimeError } from './runtime.ts';
 import { checksOption, fallbackNotice, resolveMirror } from './serve.ts';
 import { displayPath, safeJson, safeText } from './output.ts';
-import { libraryPrefix, loadLibraryOf, type LibraryApp } from '../library/index.ts';
+import { LIBRARIES, libraryPrefix, loadLibraryOf, type LibraryApp } from '../library/index.ts';
 import { AgentTemplateError, agentEnvironment, ENV_NAME, resolveAgent, type AgentSpec } from '../bench/agents.ts';
 import { killRunningAgents, libraryWorld, recoverBench, runBench, type StartGuard } from '../bench/run.ts';
 import { existsSync } from 'node:fs';
@@ -238,8 +238,8 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   const stopped = report.interrupted && 'stopped' in report.interrupted ? report.interrupted.stopped : undefined;
   // Tasks without a judged run for every planned seed and repeat: what a resumed bench takes.
   const judged = (task: string): boolean => report.settings.seeds.every(seed => Array.from({ length: report.settings.repeats }, (_, index) => index + 1).every(repeat => report.runs.some(run => run.taskId === task && run.seed === seed && run.repeat === repeat && run.status !== 'infra_error')));
-  if (stopped) process.stdout.write(cliText('benchStopped', { run: stopped.run, note: safeText(report.runs.at(-1)!.note ?? 'infra_error'), runs: report.runs.length, planned: report.interrupted!.plannedRuns, tasks: stopped.remaining.join(',') }));
-  else if (result.interrupted) process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, tasks: report.settings.tasks.filter(task => !judged(task)).join(',') }));
+  if (stopped) process.stdout.write(cliText('benchStopped', { run: stopped.run, note: safeText(report.runs.at(-1)!.note ?? 'infra_error'), runs: report.runs.length, planned: report.interrupted!.plannedRuns, tasks: resumeTasks(options, stopped.remaining) }));
+  else if (result.interrupted) process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, resume: resumeHint(options, report.settings.tasks.filter(task => !judged(task))) }));
   process.stdout.write(cliText('benchWritten', { path: safeText(displayPath(out)), logs: safeText(displayPath(directory)) }));
   if (options.junit) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(options.junit)) }));
   // A start the guard refused ends the bench after the runs that finished, whose report is written.
@@ -256,6 +256,16 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   }
   return 0;
 }
+/** Report IDs belong to one world. Only the CLI needs a prefix to select a non-default library. */
+function resumeTasks(options: BenchArguments, remaining: readonly string[]): string {
+  const prefix = options.library === 'drawio' ? LIBRARIES[options.library].prefix : '';
+  return remaining.map(id => prefix + id).join(',');
+}
+
+function resumeHint(options: BenchArguments, remaining: readonly string[]): string {
+  return remaining.length ? cliText('benchResume', { tasks: resumeTasks(options, remaining) }) : cliText('benchComplete');
+}
+
 /**
  * `bench … --recover <bench folder>`: the report of a bench that was killed, rebuilt from its run
  * folders with the bench's own arguments, and verified like `report --verify` before it is written;
@@ -279,7 +289,7 @@ async function recoverCommand(options: BenchArguments, agent: AgentSpec, prepare
   const ledgered = guard?.recover && agent.kind !== 'builtin' ? await guard.recover(basename(resolve(folder)), report.runs) : null;
   await writeAtomic(join(folder, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   const judged = report.runs.filter(run => run.status !== 'infra_error').length;
-  process.stdout.write(cliText('benchRecovered', { runs: report.runs.length, judged, unjudged: report.runs.length - judged, path: safeText(displayPath(join(folder, 'report.json'))), tasks: remaining.length ? remaining.join(',') : '—' }));
+  process.stdout.write(cliText('benchRecovered', { runs: report.runs.length, judged, unjudged: report.runs.length - judged, path: safeText(displayPath(join(folder, 'report.json'))), resume: resumeHint(options, remaining) }));
   if (ledgered) process.stdout.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));
   return 0;
 }

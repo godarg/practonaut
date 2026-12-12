@@ -483,9 +483,17 @@ export const CLI_CATALOG = {
     "en": "practonaut bench: stopped at once (second interrupt); the agent was killed and no report was written. The run directory may hold an unfinished run.\n",
     "de": "practonaut bench: sofort beendet (zweiter Abbruch); der Agent wurde beendet, kein Bericht geschrieben. Das Laufverzeichnis kann einen unfertigen Lauf enthalten.\n"
   },
+  "benchResume": {
+    "en": "To resume, bench the remaining tasks: --tasks {tasks}",
+    "de": "Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}"
+  },
+  "benchComplete": {
+    "en": "All planned runs have been judged.",
+    "de": "Alle geplanten Läufe wurden bewertet."
+  },
   "benchRecovered": {
-    "en": "Recovered {runs} runs from the run folders ({judged} judged and re-verified, {unjudged} not judged, listed as infra_error “interrupted”); wrote {path}. To resume, bench the remaining tasks: --tasks {tasks}\n",
-    "de": "{runs} Läufe aus den Laufordnern wiederhergestellt ({judged} bewertet und nachgeprüft, {unjudged} nicht bewertet, als infra_error „interrupted“ geführt); {path} geschrieben. Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}\n"
+    "en": "Recovered {runs} runs from the run folders ({judged} judged and re-verified, {unjudged} not judged, listed as infra_error “interrupted”); wrote {path}. {resume}\n",
+    "de": "{runs} Läufe aus den Laufordnern wiederhergestellt ({judged} bewertet und nachgeprüft, {unjudged} nicht bewertet, als infra_error „interrupted“ geführt); {path} geschrieben. {resume}\n"
   },
   "benchRecoveredLedger": {
     "en": "Release ledger: {written} run-end records written from the run folders; {void} starts without a provable outcome stay void (counted, and not benched again for the round): {runs}\n",
@@ -508,8 +516,8 @@ export const CLI_CATALOG = {
     "de": "\nAngehalten nach Lauf {run}: {note}. Dieser Teilbericht enthält {runs} von {planned} geplanten Läufen. Warte, bis das Limitfenster des Clients vorbei ist, und benche dann die übrigen Aufgaben: --tasks {tasks}\n"
   },
   "benchInterrupted": {
-    "en": "\nInterrupted: this report holds {runs} of {planned} planned runs; the run in progress is listed as not judged (infra_error, “interrupted”). To resume, bench the remaining tasks: --tasks {tasks}\n",
-    "de": "\nAbgebrochen: Dieser Bericht enthält {runs} von {planned} geplanten Läufen; der laufende Lauf steht als nicht bewertet darin (infra_error, „interrupted“). Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}\n"
+    "en": "\nInterrupted: this report holds {runs} of {planned} planned runs; the run in progress is listed as not judged (infra_error, “interrupted”). {resume}\n",
+    "de": "\nAbgebrochen: Dieser Bericht enthält {runs} von {planned} geplanten Läufen; der laufende Lauf steht als nicht bewertet darin (infra_error, „interrupted“). {resume}\n"
   },
   "benchInterruptedEmpty": {
     "en": "practonaut bench: interrupted before the first run finished; no report written (run logs: {logs}).\n",
