@@ -1,4 +1,5 @@
 // Help texts for `practonaut --help` and `practonaut <command> --help` (English and German).
+import { DOWNLOAD_RANGE_MB } from './chromium-download.ts';
 import type { CliLanguage } from './messages.ts';
 
 type Text = Record<CliLanguage, string>;
@@ -413,7 +414,8 @@ statische Seite (auch für Berichte, die sich nicht vergleichen lassen).`,
     en: `Usage: practonaut setup [--app drawio [--from <file>]]
 
 Downloads the one thing the real Excalidraw mirror needs, Playwright's pinned Chromium headless shell
-(about 105 to 130 MB depending on the platform; the exact size is printed first), or reuses its cache.
+(about ${DOWNLOAD_RANGE_MB.min} to ${DOWNLOAD_RANGE_MB.max} MB depending on the platform), or reuses the cached copy.
+Before downloading, setup shows the estimated size for your platform.
 Without it, practice runs model-only. Installing Practonaut never downloads a browser by itself.
 
 --app drawio also downloads the pinned, unmodified draw.io release (draw.war, 48,442,174 bytes), or
@@ -424,7 +426,8 @@ sponsored by draw.io Ltd or draw.io AG.`,
     de: `Verwendung: practonaut setup [--app drawio [--from <Datei>]]
 
 Lädt das Einzige, was die echte Excalidraw-Spiegelung braucht: Playwrights gepinnte Chromium Headless Shell
-(etwa 105 bis 130 MB je nach Plattform; die genaue Größe steht vorher da), oder nutzt den Cache.
+(etwa ${DOWNLOAD_RANGE_MB.min} bis ${DOWNLOAD_RANGE_MB.max} MB je nach Plattform), oder nutzt den Cache.
+Vor dem Download zeigt setup die geschätzte Größe für deine Plattform an.
 Ohne sie läuft Übung nur im Modell. Die Installation von Practonaut lädt nie selbst einen Browser.
 
 --app drawio lädt zusätzlich das gepinnte, unveränderte draw.io-Release (draw.war, 48.442.174 Bytes)
