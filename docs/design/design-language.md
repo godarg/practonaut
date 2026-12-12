@@ -835,3 +835,15 @@ derive rules. Round 2 on `5f64118` passed with zero blockers, zero majors and on
 The bar has its own row, the source label fits and empty takes explain how to retry. The global
 theme selector still shortens “Dunkel” at 320 px. Manual assistive technology and zoom checks
 were outside this review.
+
+### Narrow theme selector and board colours
+
+On 2026-12-12 an independent Claude Opus reviewer passed `ceac221` with no blockers or majors.
+The review covered 64 views of practice, failure, success and an outdated check in German and
+English, both themes, at 320, 390, 1280 and 1366 px. The 320 px selector now fits “Dunkel” and
+“System”. Two minor gaps concerned colour examples and touch targets. A second review passed
+four additional views of the red error step at 390 px and keyboard focus at 320 px. The touch
+test checks both languages and the theme selector at 44 px. Three minor observations concern
+the proximity of the selection ring to the outline, coverage of other controls and small labels
+in the drawing. The object list repeats the label and names both colours. These checks cover
+Chromium and leave manual zoom and screen reader checks open.

@@ -137,6 +137,12 @@ test('the theme label fits beside the language controls at 320 px', async () => 
       for (const language of ['de', 'en']) {
         await f.page.getByTestId('language-' + language).click();
         const selector = f.page.getByTestId('theme-select');
+        if (pointer === 'coarse') {
+          for (const id of ['language-en', 'language-de', 'theme-select']) {
+            const box = await f.page.getByTestId(id).boundingBox();
+            assert.ok(box && box.width >= 44 && box.height >= 44, id + ' ' + JSON.stringify(box));
+          }
+        }
         for (const theme of ['dark', 'light', 'system']) {
           await selector.selectOption(theme);
           const metrics = await selector.evaluate(async node => {
