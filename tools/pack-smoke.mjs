@@ -70,7 +70,10 @@ try {
   assert.ok(installedFonts.every(font=>font.faces>0&&font.loaded),`all installed licensed fonts load locally: ${JSON.stringify(installedFonts)}`);
   const csp=await editorFrame.evaluate(()=>window.__packCspViolations);
   const externalFonts=csp.filter(event=>event.directive==='font-src'&&/^https?:/.test(event.blockedURI)&&!allowed.has(new URL(event.blockedURI).origin));
-  assert.deepEqual(externalFonts,[],'CSP-blocked font attempts are offline failures');
+  assert.equal(externalFonts.length, 0, 'CSP-blocked font attempts are offline failures');
+  // The browser reports blocked code even when a library catches the exception and continues.
+  // Limit diagnostics to directive names, since blocked URLs can contain private session data.
+  assert.deepEqual(csp.map(event => event.directive), [], 'installed editor startup violated CSP');
   await page.getByTestId('mode-board').click();
   await page.getByTestId('board').waitFor();
   client = new Client({ name: 'practonaut-packed-smoke', version: '1.0.0' }, {
@@ -105,6 +108,8 @@ try {
   const agentCheck = await call('check_result', { expectedRevision: view.revision });
   assert.equal(agentCheck.passed, true); assert.equal(agentCheck.mode, 'real-engine');
   assert.deepEqual(external, []);
+  const playerCsp = await page.evaluate(() => window.__packCspViolations.map(event => event.directive));
+  assert.deepEqual(playerCsp, [], 'installed Player violated CSP');
   console.log('test:pack: ok installed CLI serve + actual Player + modern MCP stdio + shared mirrored T3');
   console.log(JSON.stringify({ protocol: '2026-07-28', task: 'T3', seed: 42, hashes, playerPassed: true, agentPassed: true, installedFonts, externalFontCspAttempts: externalFonts.length, otherCspViolations: csp.filter(event=>!externalFonts.includes(event)).length }));
 } finally {

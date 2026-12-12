@@ -983,7 +983,8 @@
                       "no_tool_call",
                       "evidence_incomplete",
                       "interrupted",
-                      "runner"
+                      "runner",
+                      "co_actor_fault"
                     ]
                   },
                   "parser": {
