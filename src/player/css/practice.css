@@ -194,6 +194,10 @@
 .hint > .pn-icon { color: var(--pn-color-accent-text); margin-top: var(--pn-nudge); }
 .hint.is-new { animation: pn-verdict var(--pn-duration-slow) var(--pn-ease-spring); }
 
+/* The host supplies the descriptions. Long labels and refusal codes stay inside the card. */
+.schedule-list { display: grid; gap: var(--pn-space-3); overflow-wrap: anywhere; }
+.schedule-list li { display: grid; gap: var(--pn-space-1); min-width: 0; }
+
 /* History */
 .history-list { display: grid; }
 .history-entry { display: grid; grid-template-columns: 1.5rem 1fr; gap: var(--pn-space-3); padding: var(--pn-space-3) 0; }
@@ -286,6 +290,8 @@ body[data-workspace="author"] .model-only-banner { display: none; }
   .practice-head__controls .pn-btn > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .practice-head__controls .pn-btn { width: var(--pn-control-md); padding: 0; flex: none; }
   .practice-head__meta, .practice-head__actor { display: none; }
+  .practice-head__controls:has(> .practice-head__colleague) { flex-wrap: wrap; }
+  .practice-head__colleague { display: flex; flex: 0 0 100%; flex-wrap: wrap; }
 }
 
 @media (pointer: coarse) {

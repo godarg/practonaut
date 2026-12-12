@@ -493,6 +493,11 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   secondary text, then one row: task picker (list picker, section 9: a pick switches at once; a sheet asks only
   when unsolved work on the board would be lost), "New variant", and the attempt as quiet footnote
   text on the right.
+- **Planned changes** (internal scenarios, PADR-0048). A quiet card lists the host's count and
+  each announced action with its outcome in words. Keep a past action number distinct from the
+  current history and show a refusal code beside its explanation. Identify a scripted colleague
+  in History and, after their edit, in the head even at 320 px. Announce their changes separately
+  from the person's own. Explain whose edit Undo removes and what a reset or variant clears.
 - **One filled button.** Exactly one filled (accent) button is visible, chosen by state: "Check
   result" during the work (tinted before the first action and after a failed check until the board
   changes), "New variant" once the result has passed (placed in the Goal card under the verdict;
