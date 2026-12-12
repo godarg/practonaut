@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { selfStartEnv } from './client-helper.ts';
 import type { HostReply, PublicCheck } from '../../src/host/protocol.ts';
 import type { ErrorClass } from '../../src/world/types.ts';
 import type { CompactView, MutationResult } from '../../src/mcp/replies.ts';
@@ -22,14 +23,14 @@ test('mcp --task --checks: limits in observe and replies, refusals by name, noth
   const source = join(dir, 'world'); await mkdir(source);
   // The task allows two changes and three checks; --checks 1 lowers the check limit to one.
   await writeFile(join(source, 'world.json'), JSON.stringify(v2World({ tasks: [v2Task({ limits: { actions: 2, checks: 3 } })] })));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', source, '--mirror', 'off', '--checks', '1'], stderr: 'pipe', env: { ...process.env } as Record<string, string> });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', source, '--mirror', 'off', '--checks', '1'], stderr: 'pipe', env: selfStartEnv() });
   const client = new Client({ name: 'limits-test', version: '1.0.0' });
   const call = async <T>(name: string, input: Record<string, unknown>): Promise<HostReply<T>> => {
     const raw = await client.callTool({ name, arguments: input });
     return JSON.parse((raw.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')!.text!) as HostReply<T>;
   };
-  await client.connect(transport);
   try {
+    await client.connect(transport);
     const observed = await call<CompactView>('observe', {});
     assert.ok(observed.ok);
     assert.deepEqual(observed.value.limits, { actions: { limit: 2, used: 0 }, checks: { limit: 1, used: 0 } });
@@ -64,14 +65,14 @@ test('mcp: under a check limit, error classes reach the agent only through a cou
   // A hand-written error class that holds on the start board (one arrow).
   const missing: ErrorClass = { id: 'arrow-missing', category: 'accepted_but_violates_goal', when: { op: 'eq', left: { kind: 'count', type: 'arrow', as: 'n', where: { op: 'true' } }, right: { kind: 'literal', value: 1 } }, explanation: { en: 'The arrow to Ship is still missing.', de: 'Der Pfeil zu Versand fehlt noch.' } };
   await writeFile(join(source, 'world.json'), JSON.stringify(v2World({ tasks: [v2Task({ limits: { checks: 1 }, errorClasses: [missing] })] })));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', source, '--mirror', 'off'], stderr: 'pipe', env: { ...process.env } as Record<string, string> });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', source, '--mirror', 'off'], stderr: 'pipe', env: selfStartEnv() });
   const client = new Client({ name: 'limits-test', version: '1.0.0' });
   const call = async <T>(name: string, input: Record<string, unknown>): Promise<HostReply<T>> => {
     const raw = await client.callTool({ name, arguments: input });
     return JSON.parse((raw.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')!.text!) as HostReply<T>;
   };
-  await client.connect(transport);
   try {
+    await client.connect(transport);
     type Explained = { result: PublicCheck | null; errors: Array<{ id: string }> };
     const observed = await call<CompactView>('observe', {});
     assert.ok(observed.ok); assert.deepEqual(observed.value.errors, []);
