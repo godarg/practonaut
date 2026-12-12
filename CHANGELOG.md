@@ -11,6 +11,9 @@ All notable changes are recorded here. The format follows
 - `tasks init first-flow` creates a checked local task pack from two bundled drawings.
   Run its reference with `bench --pack first-flow --agent oracle --mirror off`.
 
+- `bench --json` writes a machine-readable summary on stdout after saving the report.
+  Scripts that parsed the previous table should omit `--json`. Exit codes are unchanged.
+
 - **draw.io as application #2** (PADR-0049, proposed; roadmap 0.3.0 Must 2; [adapter
   page](docs/adapters/drawio.md)): worlds whose `app.adapterId` is `drawio` (32.4.1, world/2 only)
   are practised, mirrored and checked like Excalidraw worlds. draw.io is a registered trademark;

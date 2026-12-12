@@ -21,7 +21,7 @@ function checkHint(stdout: string, remaining: string[]): void {
   assert.deepEqual([parsed.library, parsed.tasks], ['drawio', remaining]);
 }
 
-for (const mode of ['stop', 'recover', 'complete']) {
+for (const mode of ['stop', 'recover', 'complete', 'receipt']) {
   test(`draw.io resume instructions survive parsing after ${mode}`, async () => {
     const home = await mkdtemp(join(realpathSync(tmpdir()), 'pn-resume-'));
     try {
@@ -30,7 +30,8 @@ for (const mode of ['stop', 'recover', 'complete']) {
       const env = { ...process.env, PRACTONAUT_HOME: home, [pathKey]: bin + delimiter + (process.env[pathKey] ?? ''), PN_FAKE_MODEL: 'claude-opus-5-5', PN_FAKE_MODE: 'usage-limit' };
       const args = [CLI, 'bench', '--agent', mode === 'complete' ? 'oracle' : 'claude-code', ...tasks];
       const out = join(home, 'separate.json');
-      const stopped = spawnSync(process.execPath, [...args, '--stop-on-infra', '--out', out], { encoding: 'utf8', env });
+      const output = mode === 'receipt' ? ['--json'] : [];
+      const stopped = spawnSync(process.execPath, [...args, '--stop-on-infra', '--out', out, ...output], { encoding: 'utf8', env });
       assert.equal(stopped.status, mode === 'complete' ? 0 : 75, stopped.stderr);
       const report = JSON.parse(await readFile(out, 'utf8'));
       assert.deepEqual(report.settings.tasks, ['connect', 'decision']);
@@ -40,8 +41,19 @@ for (const mode of ['stop', 'recover', 'complete']) {
         return;
       }
       const [directory] = await readdir(join(home, 'bench'));
-      const recovered = spawnSync(process.execPath, [...args, '--recover', join(home, 'bench', directory!)], { encoding: 'utf8', env });
+      const folder = join(home, 'bench', directory!);
+      const recovered = spawnSync(process.execPath, [...args, '--recover', folder, ...output], { encoding: 'utf8', env });
       assert.equal(recovered.status, 0, recovered.stderr);
+      const saved = JSON.parse(await readFile(join(folder, 'report.json'), 'utf8'));
+      assert.deepEqual(saved.settings.tasks, ['connect', 'decision']);
+      assert.equal(saved.environment.app.adapterId, 'drawio');
+      if (mode === 'receipt') {
+        const receipt = JSON.parse(stopped.stdout), restored = JSON.parse(recovered.stdout);
+        assert.deepEqual(receipt.interrupted.stopped.remaining, ['connect', 'decision']);
+        assert.deepEqual([restored.summary, restored.verification.level], [saved.summary, 're-verified']);
+        assert.equal(restored.summary.judged, 0);
+        return;
+      }
       if (mode === 'complete') assert.doesNotMatch(recovered.stdout, /--tasks/);
       else checkHint(recovered.stdout, ['connect', 'decision']);
     } finally { await rm(home, { recursive: true, force: true }); }
