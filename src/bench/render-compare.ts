@@ -10,7 +10,7 @@
 import { isolationOf, refusalHint, type CompareOptions, type Comparison, type Difference, type InstanceName, type InstancePair, type SideRate } from './compare.ts';
 import { intervalPercent, number, rateText, type Language } from './rates.ts';
 import { appText, fill, sentence, TEXT, type Words } from './report-text.ts';
-import { agentIds, appName, banner, chips, escapeBreakable, escapeHtml as esc, ID_MAX, levelShort, modelHeadline, noSandbox, noticeHtml, page, prose, stackedTable, statusIcon, verificationFacts, type VerificationInput } from './render.ts';
+import { agentIds, appName, banner, chips, escapeBreakable, escapeHtml as esc, ID_MAX, levelShort, modelDetails, modelHeadline, modelStatus, noSandbox, noticeHtml, page, prose, stackedTable, statusIcon, verificationFacts, type VerificationInput } from './render.ts';
 import { asView, type BenchReportView, type ReportInput } from './view.ts';
 import { readableText } from '../cli/output.ts';
 
@@ -56,13 +56,13 @@ const noVerdictText = (side: SideRate, language: Language): string | null => sid
  * world first; then agent, label, how runs were judged, model with its source, mirror, isolation, a
  * foreign server's missing sandbox, verification status (once, also when the client's own values were
  * not re-derived) and date. */
-function sideFacts(input: Side, other: Side, t: Words, language: Language): string[] {
+function sideFacts(input: Side, other: Side, t: Words, language: Language, format: 'text' | 'chips' = 'text'): string[] {
   const report = input.report, world = report.environment.world, otherWorld = other.report.environment.world;
   const app = report.environment.app.adapterId !== other.report.environment.app.adapterId ? [appName(report.environment.app.adapterId)] : [];
   const worldFact = world.worldId !== otherWorld.worldId || world.version !== otherWorld.version ? [fill(language, t.sideWorld, { world: world.worldId, version: world.version })] : [];
   const v = verificationFacts(input.verification);
   // A built-in has no model: its isolation chip already says "no language model", once.
-  const model = report.agent.kind === 'builtin' ? [] : [modelHeadline(report, language)];
+  const model = report.agent.kind === 'builtin' ? [] : [format === 'chips' ? modelStatus(report, t) : modelHeadline(report, language)];
   const isolation = { 'builtin-baseline': t.isolationBuiltin, 'tool-restricted-preset': t.isolationPreset, 'template-unrestricted': t.isolationTemplate }[isolationOf(report)];
   const mirror = report.verdictLevel === 'artifact' ? [] : [report.environment.mirror === 'required' ? appText(t.mirrorOn, report.environment.app.adapterId) : t.mirrorOff];
   return [...app, ...worldFact, report.agent.name, ...(report.label !== undefined ? [report.label] : []), levelShort(report.verdictLevel, language), ...model, ...mirror, isolation, ...noSandbox(report, language), v.level === 're-verified' ? (v.claims ? t.reverifiedClaimsShort : t.reverifiedShort) : t.consistencyShort, report.createdAt.slice(0, 10)];
@@ -193,9 +193,12 @@ type Mark = 'pass' | 'fail' | 'unknown' | undefined;
 const htmlList = (items: readonly string[], mark?: Mark): string => `<ul class="flips">${items.map(item => `<li>${mark ? statusIcon(mark) : ''}<span>${item}</span></li>`).join('')}</ul>`;
 /** Items that each hold their own identifiers. */
 const idList = (items: ReadonlyArray<{ text: string; ids: readonly string[] }>, mark?: Mark): string => htmlList(items.map(item => prose(item.text, item.ids)), mark);
+function sideProvenance(title: string, input: Side, other: Side, t: Words, language: Language): string {
+  return chips(title, sideFacts(input, other, t, language, 'chips'), sideIds(input)) + modelDetails(input.report, t, 'compare');
+}
 const side = (title: string, input: Side, other: Side, rate: SideRate, comparison: Comparison, t: Words, language: Language): string => {
   const unknown = noVerdictText(rate, language);
-  return `<div class="figure"><dt>${esc(title)}</dt><dd>${esc(rate.instances ? rateText(rate.passed, rate.instances, language) : t.none)}</dd><dd class="detail">${esc(sideText(rate, comparison, language))}</dd>${unknown ? `<dd class="detail"><span class="result unknown">${statusIcon('unknown')}${esc(unknown)}</span></dd>` : ''}<dd class="detail">${chips(title, sideFacts(input, other, t, language), sideIds(input))}</dd></div>`;
+  return `<div class="figure"><dt>${esc(title)}</dt><dd>${esc(rate.instances ? rateText(rate.passed, rate.instances, language) : t.none)}</dd><dd class="detail">${esc(sideText(rate, comparison, language))}</dd>${unknown ? `<dd class="detail"><span class="result unknown">${statusIcon('unknown')}${esc(unknown)}</span></dd>` : ''}<dd class="detail">${sideProvenance(title, input, other, t, language)}</dd></div>`;
 };
 
 /** Across worlds, the identities without a verdict that the rates rest on (none: no notice). */
@@ -265,7 +268,7 @@ export function renderIncomparableHtml(baselineInput: CompareInput, candidateInp
 <p class="headline">${esc(sentence(t.incomparableTitle))}</p>
 </header>
 ${banner('warning', t.incomparableDiffers, `<p>${esc(lead)}</p>${idList(items, 'fail')}<p>${prose(fix)}</p>`)}
-<section aria-labelledby="sides"><h2 id="sides">${esc(t.compareSides)}</h2><dl class="sides"><div class="figure"><dt>${esc(t.baseline)}</dt><dd class="detail">${chips(t.baseline, sideFacts(baseline, candidate, t, language), sideIds(baseline))}</dd></div><div class="figure"><dt>${esc(t.candidate)}</dt><dd class="detail">${chips(t.candidate, sideFacts(candidate, baseline, t, language), sideIds(candidate))}</dd></div></dl></section>
+<section aria-labelledby="sides"><h2 id="sides">${esc(t.compareSides)}</h2><dl class="sides"><div class="figure"><dt>${esc(t.baseline)}</dt><dd class="detail">${sideProvenance(t.baseline, baseline, candidate, t, language)}</dd></div><div class="figure"><dt>${esc(t.candidate)}</dt><dd class="detail">${sideProvenance(t.candidate, candidate, baseline, t, language)}</dd></div></dl></section>
 ${hint === 'level' ? noticeHtml(t, apps(baseline, candidate)) : `<section aria-labelledby="rules"><h2 id="rules">${esc(t.rulesHeading)}</h2><p class="note">${prose(t.compareRules)}</p>${noticeHtml(t, apps(baseline, candidate))}</section>`}`;
   return page(language, `${t.compareTitle}: ${heading(baseline, candidate, language)}`, tokensCss, body);
 }

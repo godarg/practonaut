@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { asView, type BenchReportView, type ReportInput, type ViewRun } from './view.ts';
 import { intervalPercent, rateText, type Language } from './rates.ts';
 import { appText, fill, TEXT, type Words } from './report-text.ts';
-import { headline, instanceOutcome, noSandbox, verificationFacts, type VerificationInput } from './render.ts';
+import { experimentalParser, headline, modelHeadline, instanceOutcome, noSandbox, verificationFacts, type VerificationInput } from './render.ts';
 import { displayText, xmlEscape } from './junit.ts';
 
 /** The card's pixel size (a 2:1 social-preview image). */
@@ -197,21 +197,22 @@ function column(blocks: readonly Block[], gap: number, x: number, top: number, r
 interface Fact { kind: 'confirmed' | 'open'; text: string }
 /** The evidence of a report, in words: verification, mirror, isolation, model, runs without a verdict, interruption. */
 function facts(report: BenchReportView, verification: VerificationInput, language: Language): Fact[] {
-  const t = TEXT[language], out: Fact[] = [];
+  const t = TEXT[language], out: Fact[] = [], experimental = experimentalParser(report);
   // Only a re-verified report confirms what it says about the mirror and the isolation;
   // otherwise these are claims of the file, with the same words and the open mark.
   const v = verificationFacts(verification), confirmed = v.level === 're-verified' ? 'confirmed' : 'open';
-  out.push(v.level === 're-verified' ? { kind: 'confirmed', text: t.cardReverified } : { kind: 'open', text: t.cardConsistency });
+  out.push(v.level === 're-verified' ? { kind: 'confirmed', text: t.cardReverified } : { kind: 'open', text: experimental ? t.consistencyOnly : t.cardConsistency });
   // Values a parser this Practonaut does not ship read stay the report's claims: never a confirmed mark.
   if (v.claims) out.push({ kind: 'open', text: t.cardClientClaims });
-  if (report.verdictLevel === 'session') out.push(report.environment.mirror === 'required' ? { kind: confirmed, text: appText(t.cardMirrorOn, report.environment.app.adapterId) } : { kind: 'open', text: appText(t.cardMirrorOff, report.environment.app.adapterId) });
+  if (report.verdictLevel === 'session') out.push(report.environment.mirror === 'required' ? { kind: confirmed, text: appText(t.cardMirrorOn, report.environment.app.adapterId) } : { kind: 'open', text: experimental ? t.appUnchecked : appText(t.cardMirrorOff, report.environment.app.adapterId) });
   if (report.toolchain.kind === 'foreign-mcp') out.push({ kind: 'open', text: t.cardNoSandbox });
   const isolation = report.agent.isolation, presetConfirmed = v.claims ? 'open' : confirmed;
   out.push(isolation === 'builtin-baseline' ? { kind: confirmed, text: t.cardIsolationBuiltin } : isolation === 'tool-restricted-preset' ? { kind: presetConfirmed, text: t.cardIsolationPreset }
-    : isolation === 'template-unrestricted' ? { kind: 'open', text: t.cardIsolationTemplate } : { kind: 'open', text: t.cardIsolationUnrecorded });
+    : isolation === 'template-unrestricted' ? { kind: 'open', text: experimental ? t.isolationUnknown : t.cardIsolationTemplate } : { kind: 'open', text: t.cardIsolationUnrecorded });
   if (report.agent.kind !== 'builtin') {
+    if (experimental) out.push({ kind: 'open', text: t.experimentalParser });
     const model = report.agent.model;
-    out.push({ kind: 'open', text: model === null ? t.cardModelNone : fill(language, report.agent.modelSource === 'command-output' ? t.cardModelCommand : t.cardModelClient, { model }) });
+    out.push({ kind: 'open', text: model === null ? (report.agent.requestedModel.value === null ? t.cardModelNone : modelHeadline(report, language)) : fill(language, report.agent.modelSource === 'command-output' ? t.cardModelCommand : t.cardModelClient, { model }) });
   }
   const unjudged = (report.runs as readonly ViewRun[]).filter(run => run.checker === null).length;
   if (unjudged) out.push({ kind: 'open', text: fill(language, t.cardUnjudged, { n: unjudged }) });
@@ -223,7 +224,7 @@ function facts(report: BenchReportView, verification: VerificationInput, languag
 function result(report: BenchReportView, language: Language): { fraction: string; words: string; interval: string; runs: string | null } {
   const t = TEXT[language], instances = instanceOutcome(report.runs), s = report.summary;
   const interval = intervalPercent(instances.passed, instances.instances);
-  const intervalText = fill(language, instances.repeated ? t.interval : t.cardIntervalOnce, { low: interval.low, high: interval.high, instances: fill(language, t.instanceCount, { n: instances.instances }) });
+  const intervalText = fill(language, instances.repeated || instances.instances === 1 ? t.interval : t.cardIntervalOnce, { low: interval.low, high: interval.high, instances: fill(language, t.instanceCount, { n: instances.instances }) });
   if (!instances.repeated) return { fraction: rateText(s.passed, s.runs, language), words: t.cardWordsPassed, interval: intervalText, runs: null };
   return { fraction: rateText(instances.passed, instances.instances, language), words: fill(language, t.cardWordsInstances, { n: instances.instances }), interval: intervalText, runs: rateText(s.passed, s.runs, language) };
 }

@@ -10,7 +10,9 @@ import { API_KEY_SOURCES, MAX_TOOL_NAMES, TOOL_NAME, type BillingClass, type Iso
 
 export const CLAUDE_CODE_STREAM = 'claude-code-stream/1';
 /** The parsers this Practonaut ships; a value read by any other cannot be re-derived here. */
-export const SHIPPED_PARSERS: ReadonlySet<string> = new Set([CLAUDE_CODE_STREAM]);
+export const CODEX_EXEC = 'codex-exec-json/0';
+export const OPENCODE_RUN = 'opencode-run-json/0';
+export const SHIPPED_PARSERS: ReadonlySet<string> = new Set([CLAUDE_CODE_STREAM, CODEX_EXEC, OPENCODE_RUN]);
 /** The statement each parser reads the observed billing class from: a fixed identifier, never a value. */
 export const BILLING_VIA: Readonly<Record<string, string>> = Object.freeze({ [CLAUDE_CODE_STREAM]: `${CLAUDE_CODE_STREAM}:init.apiKeySource` });
 /** How much of a stdout each part is read from (the runner and `--verify` read the same). */

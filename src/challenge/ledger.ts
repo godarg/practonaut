@@ -15,7 +15,7 @@
  */
 import { z } from 'zod';
 import { canonicalJson, sha256Hex } from '../canonical/index.ts';
-import { BILLING_CLASSES, EVIDENCE_SOURCES, FAILURE_CODE, FAILURE_REASONS, IDENTIFIER, MODEL_ID, RunStatus } from '../bench/report.ts';
+import { BILLING_CLASSES, EVIDENCE_SOURCES, FAILURE_CODE, FAILURE_REASONS, IDENTIFIER, RequestedModelId, RunStatus } from '../bench/report.ts';
 import { SHIPPED_PARSERS } from '../bench/parsers.ts';
 
 export const LEDGER_SCHEMA = 'practonaut.release-ledger/1';
@@ -49,7 +49,7 @@ export const StartRecordSchema = z.strictObject({
   /** The billing class the preset was set up for, before the start (PADR-0044 decision 5). */
   requested: z.enum(BILLING_CLASSES),
   /** The model the client was asked for (the preset's model variable), or null. */
-  model: z.string().regex(MODEL_ID).nullable(),
+  model: RequestedModelId.nullable(),
   /** The preset's name (`command` for a command template). */
   agent: identifier,
   bench: z.string().regex(BENCH_ID), run: z.string().regex(RUN_ID),

@@ -17,7 +17,8 @@ test('templates split like shell words but expand nothing; placeholders stay ins
   assert.deepEqual(argv, ['runner', '--mcp', '/tmp/x/mcp.json', '--prompt=$(rm -rf ~); `id` && echo']);
   assert.throws(() => resolveAgent('runner --no-config'), /must contain \{mcp_config\}/);
   assert.throws(() => resolveAgent('runner {mcp_config} {task}'), /unknown placeholder \{task\}/);
-  assert.throws(() => resolveAgent('codex'), /no codex preset/);
+  assert.throws(() => resolveAgent('gemini-cli'), /personal Google accounts/);
+  assert.equal(resolveAgent('codex').kind, 'preset');
   assert.deepEqual(resolveAgent('oracle'), { kind: 'builtin', name: 'oracle', command: [] });
 });
 
@@ -29,7 +30,7 @@ test('the claude-code preset limits Claude Code to the strict Practonaut MCP con
   for (const [flag, value] of [['--tools', ''], ['--allowedTools', 'mcp__practonaut__*'], ['--mcp-config', '{mcp_config}'], ['--setting-sources', ''], ['--output-format', 'stream-json']] as const) assert.equal(argv[argv.indexOf(flag) + 1], value, flag);
   for (const flag of ['--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '-p']) assert.ok(argv.includes(flag), flag);
   assert.equal(argv.at(-1), '{prompt}');
-  assert.deepEqual(Object.keys(AGENT_PRESETS), ['claude-code']);
+  assert.deepEqual(Object.keys(AGENT_PRESETS), ['claude-code', 'codex', 'codex-oss', 'opencode-local']);
   const home = '/var/h/someone'; // a synthetic home directory
   assert.deepEqual(displayCommand(['run', `${home}/x/{mcp_config}`, `${home}else`], home), ['run', '~/x/{mcp_config}', `${home}else`]);
 });

@@ -27,7 +27,7 @@ import { readableText } from '../cli/output.ts';
 import { asView, type BenchReportView, type ReportInput, type ViewRun } from './view.ts';
 import { fill, TEXT } from './report-text.ts';
 import type { Language } from './rates.ts';
-import { errorClassesOf, headline, runStates, statusWords, verificationFacts, type State, type VerificationInput } from './render.ts';
+import { experimentalParser, errorClassesOf, headline, runStates, statusWords, verificationFacts, type State, type VerificationInput } from './render.ts';
 import type { ReportDetails } from './details.ts';
 import { BENCH_SCHEMA_V3 } from './report.ts';
 
@@ -95,6 +95,8 @@ function properties(report: BenchReportView, verification: VerificationInput, la
     ['practonaut.world', `${world.worldId} ${world.version}`], ['practonaut.world.contentHash', world.contentHash],
     ['practonaut.plan', `tasks=${report.settings.tasks.length} seeds=${report.settings.seeds.length} repeats=${report.settings.repeats} maxActions=${report.settings.maxActions} timeoutSeconds=${report.settings.timeoutSeconds}`],
   ];
+  if (experimentalParser(report)) facts.push(['practonaut.parser.status', 'experimental parser']);
+  if (report.agent.requestedModel.value !== null) facts.push(['practonaut.model.requested', report.agent.requestedModel.value]);
   if (report.agent.model !== null) facts.push(['practonaut.model.selfReported', report.agent.model], ['practonaut.model.source', report.agent.modelSource]);
   if (report.label !== undefined) facts.push(['practonaut.label', report.label]);
   if (report.interrupted) facts.push(['practonaut.interrupted', `${report.runs.length} of ${report.interrupted.plannedRuns} planned runs`]);

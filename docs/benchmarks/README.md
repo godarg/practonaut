@@ -44,7 +44,9 @@ The real Excalidraw mirror runs when Chromium is installed (`npx practonaut setu
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--agent <a>` | required | `oracle`, `random`, `claude-code`, or a command template (§2) |
+| `--agent <a>` | required | `oracle`, `random`, `claude-code`, `codex`, `codex-oss`, `opencode-local`, or a command template (§2) |
+| `--model <id>` | client default for `codex` | required for both local presets. Claude Code uses `ANTHROPIC_MODEL` |
+| `--endpoint <url>` | none | required for both local presets, refused for all other agents |
 | `--pack <name>` | none | [Local task pack](../authoring-guide.md#share-a-local-task-pack) with a world and complete reference set. Use without `--world` or `--oracle` |
 | `--packs-dir <dir>` | `./packs` | Parent directory of the named pack. Requires `--pack` |
 | `--world <dir\|.pnworld>` | the task library | your own world: a world folder (packed like `practonaut pack`; anything but `world.json` and allowed assets is refused) or a world package |
@@ -59,7 +61,7 @@ The real Excalidraw mirror runs when Chromium is installed (`npx practonaut setu
 | `--mirror auto\|required\|off` | `auto` | real Excalidraw mirror (`auto` uses it when Chromium is installed) |
 | `--json` | text table | print one JSON summary on stdout when a report is written, including partial reports. Progress and diagnostics stay on stderr |
 | `--out <file>` | `~/.practonaut/bench/<id>/report.json` | report path; run logs stay in `~/.practonaut/bench/<id>/` |
-| `--keep-env <names>` | none | comma-separated variables a preset agent gets although it withholds them (§2); refused for other agents |
+| `--keep-env <names>` | none | pass named variables to Claude Code. Codex refuses credentials and provider overrides. Local presets refuse this option |
 | `--label <text>` | none | 1–128 characters stored in the report and shown with it (escaped like all report text) |
 
 In the development build, `bench --json` replaces the table on stdout. Earlier builds used
@@ -186,11 +188,50 @@ npx practonaut bench --agent "node '$PWD/minimal-agent.mjs' {mcp_config} '$PWD/m
   --world my-task/world --oracle my-task/oracle.json --label "minimal agent"
 ```
 
-**Codex.** There is no `codex` preset. Codex reads MCP servers from its own TOML configuration
-(not from a JSON file path), and we found no switch that limits it to MCP tools: its built-in
-shell and file tools stay available, so a Codex score is not comparable to an MCP-only score.
-A wrapper script that turns `{mcp_config}` into Codex's `-c mcp_servers.…` overrides can be run as
-a command template; Practonaut has not run or verified such a setup.
+### Codex and opencode
+
+Install your chosen client on `PATH`. First try one task. The following commands start a client
+and may incur charges. The examples describe the interface tested with stand-ins. They require
+your own working client and, for local presets, a running server with a tool-capable model.
+Replace `demo` and the base URL with your server's settings.
+
+```bash
+npx practonaut bench --agent codex-oss --model demo --endpoint http://127.0.0.1:8080/v1 --tasks connect
+npx practonaut bench --agent opencode-local --model demo --endpoint http://127.0.0.1:8080/v1 --tasks connect
+npx practonaut bench --agent codex --tasks connect
+```
+
+- **`codex-oss`** expects a streaming Responses API at `<endpoint>/responses`.
+  **`opencode-local`** expects streaming Chat Completions at `<endpoint>/chat/completions`.
+  Use HTTP or HTTPS with a numeric address in `127.0.0.0/8` or `[::1]`. Leave out credentials,
+  queries and fragments. DNS names including `localhost` are refused. Each process gets a fresh
+  home and an allowlist of environment variables. A shim that needs your usual home can fail.
+  Put the executable itself on `PATH`. opencode may fail to start if it needs to install plugins
+  into the read-only settings directory.
+- **Check the server first.** A loopback server can forward requests to a paid provider.
+  Practonaut checks the configured URL only. Billing remains unknown. Clients may make their
+  own connections or load managed settings. A local preset stops on the first infrastructure
+  error. A session record naming a different provider stops the bench with
+  `bench_local_provider_mismatch` (exit 75). Inspect the server and client settings before
+  retrying. A missing record proves nothing. Unlike the login preset, `codex-oss` allows the
+  client to write a rollout under the run's private home for this check. Local records can
+  contain task content. Review files individually before sharing them.
+- **`codex`** uses your own ChatGPT account. Follow the login command printed on first use to
+  log in with the dedicated `CODEX_HOME` under the Practonaut data directory. Protect that
+  directory like a password. Keep `auth.json` private (0600 on POSIX), with no links, project
+  instructions, environment files or custom configuration. Practonaut checks file metadata,
+  leaves the contents to the client and requests a ChatGPT login. It removes provider credentials
+  and overrides from the environment. Subscription use may consume paid credits. Add
+  `--model <id>` to request a particular model. Installing a client with API access does not
+  establish that it will honour the login setting.
+- **Before a session**, Practonaut probes the executable version. For Codex it also checks
+  feature defaults, recognition of configuration keys and the MCP configuration that Codex
+  reads back. A failed probe stops the bench before the first prompt. Check the named option
+  and your client version. Never bypass a failed billing check by copying credentials.
+- **Reading results.** These three presets use experimental parsers. The requested model
+  remains unconfirmed. Scores are unrestricted because the client stream does not list every
+  tool available. Keep reference data and other runs outside the agent's reach. No score from
+  these presets qualifies for the 0.3.0 challenge ladder. See [PADR-0046](../adr/0046-vendor-neutral-presets.md).
 
 The prompt every external agent receives is fixed and task-neutral (the task itself comes from
 `observe`); it is stored in the report under `settings.prompt`.
@@ -202,7 +243,7 @@ The prompt every external agent receives is fixed and task-neutral (the task its
 |---|---|---|
 | `builtin-baseline` | built-in baseline | `oracle` or `random`: no language model, acts only through MCP |
 | `tool-restricted-preset` | tool-restricted preset | a shipped preset that limits the client to Practonaut's MCP tools (`claude-code`) |
-| `template-unrestricted` | template: tools not restricted by Practonaut | your command template: whatever tools it has, Practonaut does not restrict them |
+| `template-unrestricted` | template: tools not restricted by Practonaut | command templates, Codex and opencode. The available tools cannot be verified |
 
 **Model and key source.** When an external agent's output starts with a stream-json `system/init`
 line (Claude Code writes one), the report keeps its `model` and `apiKeySource`: `modelSource` is
@@ -368,6 +409,10 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
   provider key is kept by name, `unknown` for a template). `model` and `apiKeySource` keep their
   meaning; each now comes from the first run that reports it, and `apiKeySource` is one of Claude
   Code's values (`none`, `ANTHROPIC_API_KEY`, `apiKeyHelper`, `/login managed key`) or `other`.
+  In the development schema, `requestedModel.value` also accepts an ASCII letter or digit followed
+  by up to 127 letters, digits or characters from `._:/@+-`, for example `vendor/model+q4`.
+  Earlier identifiers such as `legacy[1m]` remain valid. A request never proves which model ran.
+  The client output still follows its own validation rules.
 - Per external run: `stdout` (the SHA-256 and size of the whole `agent.stdout`; null when it could
   not be read, and then nothing is derived from it), `client.parser` (the versioned parser that read
   it, `claude-code-stream/1`), `client.tools` (the tools the client offered), `client.billing` (the
@@ -425,6 +470,13 @@ that still lack verdicts. It refuses while the killed bench's agent still runs (
 end its process group first, on Windows its process tree with `taskkill /T /F /PID <pid>`), a folder that already holds a report, and run folders outside the
 plan of the given arguments. The world and the references enter the folder only then, as with any
 report.
+
+For `codex`, `codex-oss` and `opencode-local`, keep the private `preset-exit` file in
+each judged run folder. It lets recovery preserve the process status without restarting
+the client. If the file is missing, unsafe or inconsistent, restore the original folder
+and use the same preset. Its checksum detects accidental changes. The process status
+remains a claim and has no bearing on the score. Recovery leaves the requested model
+and the version probed at startup unknown.
 
 Two levels of checking, and the output always says which one ran:
 
@@ -799,6 +851,21 @@ In a README, the two themes as one picture:
 ```
 
 ## 9. Example
+
+### Preset coverage for 0.3.0
+
+| Preset | Billing requested | Isolation evidence | Parser | Project examples |
+|---|---|---|---|---|
+| `claude-code` | Login or API key | Per-run tool list | stream/1 | New API-key example pending a guarded project run |
+| `codex` | Subscription | No tool list | Experimental | No project runs through a ChatGPT subscription in 0.3.0. Tested with stand-ins |
+| `codex-oss` | Unknown | No tool list | Experimental | Stand-in only. A guarded example requires a local Responses server |
+| `opencode-local` | Unknown | No tool list | Experimental | Stand-in only. A guarded example requires a local Chat Completions server |
+| `gemini-cli` | — | — | — | Deferred to 0.4.0 because the CLI no longer serves personal Google accounts |
+
+Client versions and real model results remain unmeasured for these examples. The stand-ins exercise
+Practonaut's handoff, the MCP bridge and report verification without using provider credentials.
+
+### Historical example
 
 [`example-report.json`](example-report.json) and [`example-report.html`](example-report.html) are a
 real `practonaut.bench/1` run on 2026-10-13 with Practonaut 0.1.0 (library 1.1.0): `--agent claude-code --tasks excalidraw/connect,excalidraw/insert-between,excalidraw/decision --repeats 2`,

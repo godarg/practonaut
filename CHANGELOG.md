@@ -35,6 +35,10 @@ All notable changes are recorded here. The format follows
   the distribution of its topology parts, lanes, stated clauses per lane and their combinations. The
   0.2.0 round declaration keeps its five families.
   `tasks from-scenes`' state-based core takes extra goal clauses and near-miss candidates.
+- Try `codex`, `codex-oss` and `opencode-local` with the [preset guide](docs/benchmarks/README.md).
+  The reports distinguish the model requested from what the client reported. Local routing alone
+  proves neither tool isolation nor billing. These presets are experimental and cannot enter
+  the release challenge.
 
 - `tasks init first-flow` creates a checked local task pack from two bundled drawings.
   Run its reference with `bench --pack first-flow --agent oracle --mirror off`.

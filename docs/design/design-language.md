@@ -646,7 +646,12 @@ The pages `report --html` and `compare --html` write: one static file each, toke
 report profile of `design:lint`, which reproduces the kit it needs (chip, banner, filled status marks,
 card radius and shadow, the disclosure chevron, Title 2 sections). The reader's next action: find the
 run that failed and see why. So the headline carries the fraction and the 95 % interval; verification,
-mirror, isolation and the self-reported model follow as chips. Failed runs and runs whose agent did not
+mirror, isolation and the source of model information follow as chips. Keep the chip short.
+Below it, name the source before the full, copyable model identifier. Place a requested model
+and a reported model in separate labelled rows in Settings or on each side of a comparison.
+Keep an identifier together when it fits a line. Allow a longer one to wrap within its card
+without adding hyphens, including in the reasons for a failed run at large text sizes.
+Failed runs and runs whose agent did not
 end normally come first and open (`<details>` with the kit's chevron), passed runs collapsed; each run
 shows its states by name (one item, one colon), the goal conditions with status marks and words, the
 board above an example target, the trajectory and call log; identifiers, codes and hashes fold under
@@ -968,3 +973,13 @@ blockers, majors or minors. The stop action fits and the recording bar leaves th
 and canvas clear. At 320 px the status remains in the line below. Chromium measured no shift
 and kept focus on the stop button. The screenshots follow a click and do not show keyboard
 focus styling or motion.
+
+### Failed run details at large text sizes
+
+On 2026-12-12 an independent Codex reviewer compared the 320 px German view on `aff842e`
+with 32 Chromium views on `319bd02`. Both languages and themes covered 320, 390, 1280 and
+1366 px at 100% and 200% root text size. The earlier view broke “bestanden” into three parts
+and left a separator on its own line. Narrow cards now give each detail a line and leave room
+for the disclosure arrow. All 32 views passed with no findings. The two examples share a task,
+seed and repeat, with zero actions in the earlier run and one in the later run. The review
+covered the visible section after scrolling. Browser zoom and screen reader checks remain open.

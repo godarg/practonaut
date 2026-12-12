@@ -1,3 +1,5 @@
+import { configurePreset, refuse } from '../bench/presets/config.ts';
+import { definitionOf } from '../bench/presets/registry.ts';
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { cliText, getCliLanguage } from './messages.ts';
@@ -27,7 +29,7 @@ import { parseJsonEntry } from '../package/json.ts';
 import { inlineOptionValues } from './options.ts';
 import { prepareTaskPack, type PackLocation } from '../bench/task-pack.ts';
 
-const VALUED = ['--pack', '--packs-dir', '--agent', '--tasks', '--seeds', '--seed-list', '--repeats', '--timeout', '--max-actions', '--mirror', '--out', '--keep-env', '--world', '--oracle', '--label', '--checks', '--recover', '--junit'];
+const VALUED = ['--model', '--endpoint', '--pack', '--packs-dir', '--agent', '--tasks', '--seeds', '--seed-list', '--repeats', '--timeout', '--max-actions', '--mirror', '--out', '--keep-env', '--world', '--oracle', '--label', '--checks', '--recover', '--junit'];
 function flags(given: string[], valued: string[], booleans: string[] = []): { flags: Record<string, string>; positional: string[]; booleans: Set<string> } {
   const args = inlineOptionValues(given, valued);
   const out: Record<string, string> = {}, positional: string[] = [], seen = new Set<string>();
@@ -70,6 +72,7 @@ export interface BenchArguments {
   seeds: number[]; repeats: number; timeoutSeconds: number; maxActions: number; mirror: 'auto' | 'required' | 'off'; keepEnv: string[]; label?: string; out?: string;
   /** `--checks <n>`: checks allowed per run (a task's own limit can only be lowered). */
   checks?: number;
+  model?: string; endpoint?: string;
   /** `--stop-on-infra`: stop at the first infra_error run and write the partial report (PADR-0040). */
   stopOnInfra?: boolean;
   /** `--recover <bench folder>`: rebuild the report of a killed bench from its run folders. */
@@ -122,6 +125,8 @@ export function parseBenchArguments(args: string[]): BenchArguments {
   return {
     ...(parsed.booleans.has('--json') ? { json: true } : {}),
     ...(name === undefined ? {} : { pack: { name, parent: parent ?? 'packs' } }),
+    ...(parsed.flags['--model'] !== undefined ? { model: parsed.flags['--model'] } : {}),
+    ...(parsed.flags['--endpoint'] !== undefined ? { endpoint: parsed.flags['--endpoint'] } : {}),
     agent: parsed.flags['--agent']!, tasks, ...(world !== undefined ? { world } : {}), ...(libraryApp !== undefined ? { library: libraryApp } : {}), oracles, seeds,
     repeats: positiveInteger(parsed.flags['--repeats'], 1, '--repeats', 1000), timeoutSeconds: positiveInteger(parsed.flags['--timeout'], 300, '--timeout', 86_400),
     maxActions: positiveInteger(parsed.flags['--max-actions'], 50, '--max-actions', 10_000), mirror, keepEnv, ...(label !== undefined ? { label } : {}), ...(parsed.flags['--out'] ? { out: parsed.flags['--out'] } : {}),
@@ -207,11 +212,12 @@ function writeBenchReceipt(report: BenchReport, out: string, directory: string, 
 export async function commandBench(args: string[], extra: { guard?: StartGuard } = {}): Promise<number> {
   const options = parseBenchArguments(args);
   let agent;
-  try { agent = resolveAgent(options.agent); } catch (error) { if (error instanceof AgentTemplateError) throw new RuntimeError('usage', error.message); throw error; }
+  if (options.agent === 'gemini-cli') refuse('bench_gemini_deferred');
+  try { agent = configurePreset(resolveAgent(options.agent), options.model, options.endpoint, options.keepEnv); } catch (error) { if (error instanceof AgentTemplateError) throw new RuntimeError('usage', error.message); throw error; }
   if (options.keepEnv.length && agent.kind !== 'preset') throw new RuntimeError('usage', cliText('benchKeepEnvPreset'));
   // Names only, never values: what the preset agent will not get (PADR-0034).
   const { withheld } = agentEnvironment(agent, process.env, options.keepEnv);
-  if (withheld.length) process.stderr.write(cliText('benchWithheld', { agent: agent.name, names: withheld.map(safeText).join(', ') }));
+  if (withheld.length && definitionOf(agent)?.environment === 'claude') process.stderr.write(cliText('benchWithheld', { agent: agent.name, names: withheld.map(safeText).join(', ') }));
   // World, tasks and references are settled (and an own oracle checked) before anything starts.
   const prepared = await prepareBench(options, agent);
   if (options.recover !== undefined) return recoverCommand(options, agent, prepared, extra.guard);
@@ -272,7 +278,7 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   }
   // A start the guard refused ends the bench after the runs that finished, whose report is written.
   if (result.refused) throw result.refused;
-  if (stopped) return EXIT_STOPPED;
+  if (stopped || report.runs.some(run => run.note?.startsWith('bench_local_provider_mismatch'))) return EXIT_STOPPED;
   if (result.interrupted) return EXIT_INTERRUPTED;
   // An agent that failed (a missing or expired login, a crash) leaves runs that were judged on the board
   // it left: in CI they would read as instance regressions. With the flag the bench fails by name

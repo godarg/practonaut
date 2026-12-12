@@ -11,10 +11,16 @@
  * kept in memory; the world and the references are written to the bench folder only after the last
  * agent has ended (PADR-0036), so no agent finds them there while it runs.
  */
+import { definitionOf, presetSettings } from './presets/registry.ts';
+import { configurePreset } from './presets/config.ts';
+import { prepareClient, type Installation, type Launch } from './presets/client.ts';
+import { collectRecord } from './presets/records.ts';
+import { RuntimeError } from '../cli/runtime.ts';
+import { cliText } from '../cli/messages.ts';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { constants, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { arch, homedir, release } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +31,7 @@ import { startHost } from '../host/server.ts';
 import { createPracticeController, createPracticeSession, type PracticeSessionOptions } from '../host/session.ts';
 import type { MirrorFactory } from '../host/mirror.ts';
 import type { ActRequest, Actor, ControllerFactory, HostReply, MirrorMode, MutationReply, PracticeController, RunningHost } from '../host/protocol.ts';
-import { ensurePrivateDirectory } from '../platform/private-fs.ts';
+import { ensurePrivateDirectory, isPrivateFile } from '../platform/private-fs.ts';
 import { resolvedDataPaths } from '../platform/paths.ts';
 import { checkInProcess, traceInProcess } from '../cli/runtime.ts';
 import { PACKAGE_VERSION } from '../version.ts';
@@ -44,7 +50,7 @@ import { MCP_TOOL_NAMES } from '../mcp/contracts.ts';
 import { spawnable } from '../platform/spawnable.ts';
 import { processLedger, type BrowserLedger } from '../adapters/browser/ledger.ts';
 import { BENCH_REFERENCES_FILE, BENCH_SCHEMA, BENCH_WORLD_FILE, BenchReportError, derivedPass, nativeFileName, presetIsolation, summarize, validateBenchReportV3, type AgentV3, type BenchReportV3, type BillingClass, type RunFailure, type SessionReportV3, type SessionRunV3 } from './report.ts';
-import { assertReferencesFit, libraryBenchWorld, libraryReferences, referencesText, worldContentHash, worldFromPackage, type BenchReference, type BenchWorld } from './world.ts';
+import { assertReferencesFit, readAtMost, libraryBenchWorld, libraryReferences, referencesText, worldContentHash, worldFromPackage, type BenchReference, type BenchWorld } from './world.ts';
 export { worldContentHash } from './world.ts';
 
 export interface BenchOptions {
@@ -193,6 +199,33 @@ async function writeRunArtifact(directory: string, name: string, text: string | 
   catch (error) { await rm(temporary, { force: true }); throw error; }
 }
 
+// PADR-0046. Process status is a recovery hint, never a verdict. The agent's output and
+// the independent checker cannot tell us whether the runner saw an exit or a deadline.
+const PRESET_EXIT = 'preset-exit';
+type JudgedStatus = Exclude<SessionRunV3['status'], 'infra_error'>;
+function presetExitBinding(agent: AgentSpec, run: string, session: string, checker: string, evidence?: ClientEvidence): string {
+  return JSON.stringify([agent.name, run, sha256Hex(session), sha256Hex(checker), evidence?.stdout?.sha256 ?? null]);
+}
+function presetExitRecord(binding: string, status: JudgedStatus): string {
+  return status + ' ' + sha256Hex(binding + status) + '\n';
+}
+async function recoverPresetExit(home: string, run: string, binding: string, known?: RecordedOutcome): Promise<JudgedStatus> {
+  const path = join(home, PRESET_EXIT);
+  const unsafe = () => new BenchReportError(`run ${run}: missing, unsafe or inconsistent ${PRESET_EXIT}. Restore the original folder and use the same preset`);
+  const entry = await lstat(path).catch(() => null);
+  if (!entry || !isPrivateFile(entry)) throw unsafe();
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const info = await file.stat();
+    if (!isPrivateFile(info) || info.dev !== entry.dev || info.ino !== entry.ino || info.size > 96) throw unsafe();
+    const bytes = await readAtMost(file, 96);
+    for (const status of ['completed', 'agent_failed', 'timeout'] as const) {
+      if (bytes?.equals(Buffer.from(presetExitRecord(binding, status))) && (!known || known.status === status)) return status;
+    }
+    throw unsafe();
+  } finally { await file.close(); }
+}
+
 /** The world the hosts run, loaded from the package bytes whose hash the report binds. */
 async function benchedWorld(prepared: BenchWorld): Promise<{ world: World; bytes: Buffer; sha256: string }> {
   const bytes = Buffer.from(prepared.bytes), world = await worldFromPackage(bytes);
@@ -273,7 +306,7 @@ async function runExternal(argv: string[], cwd: string, env: NodeJS.ProcessEnv, 
     return await new Promise<AgentOutcome>(resolve => {
       if (signal?.aborted) { resolve({ status: 'interrupted', exitCode: null }); return; }
       const posix = process.platform !== 'win32';
-      const { command, args, windowsVerbatimArguments } = spawnable(argv);
+      const { command, args, windowsVerbatimArguments } = spawnable(argv, process.platform, env);
       const child = spawn(command, args, { cwd, env, stdio: ['pipe', stdout.fd, stderr.fd], detached: posix, windowsHide: true, ...(windowsVerbatimArguments ? { windowsVerbatimArguments } : {}) });
       if (child.pid !== undefined) runningAgents.add(child.pid);
       // Beside the run's logs: `bench --recover` refuses while the agent of a killed bench still runs.
@@ -367,6 +400,10 @@ const parsedFailure = (failure: NonNullable<ClientEvidence['failure']>): RunFail
 /** Runs the planned task × seed × repeat grid and returns a validated `practonaut.bench/3` report at
  * session level (`null` when it was interrupted before the first run finished). */
 export async function runBench(options: BenchOptions): Promise<{ report: SessionReportV3 | null; directory: string; interrupted: boolean; planned: number; refused?: Error }> {
+  if (options.agent.kind === 'preset') {
+    const { agent } = options;
+    options = { ...options, agent: configurePreset(agent, agent.model, agent.endpoint, options.keepEnv ?? []) };
+  }
   const prepared = options.world ?? await libraryBenchWorld();
   const references: ReadonlyMap<string, BenchReference> = options.references ?? (prepared.source === 'library' ? libraryReferences(options.tasks) : new Map());
   for (const task of options.tasks) if (!prepared.world.tasks.some(value => value.id === task)) throw new Error(`unknown task ${task} in world ${prepared.world.id}`);
@@ -378,7 +415,8 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
   // The hosts load the world from these bytes; they reach the bench folder only after the runs.
   const { world, bytes: worldBytes, sha256: worldSha256 } = await benchedWorld(prepared);
   const paths = await resolvedDataPaths(), id = benchId(), directory = join(paths.home, 'bench', id);
-  await ensurePrivateDirectory(directory);
+  await ensurePrivateDirectory(join(paths.home, 'bench'));
+  await mkdir(directory, { mode: 0o700 });
   const plan = options.tasks.flatMap(taskId => options.seeds.flatMap(seed => Array.from({ length: options.repeats }, (_, index) => ({ taskId, seed, repeat: index + 1 }))));
   const runs: SessionRunV3[] = []; let interrupted = false; let stopped: { run: string; remaining: string[] } | undefined;
   const reported: Reported = { model: null, apiKeySource: null, version: null }, external = options.agent.kind !== 'builtin';
@@ -387,6 +425,8 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
   const requested = { requested: requestedBilling(options.agent, options.keepEnv).class, model: requestedModelOf(options.agent, agentEnv).value };
   let refused: Error | undefined;
   const identityOf = identityCache(world);
+  const preset = definitionOf(options.agent);
+  let installation: Installation | undefined;
   for (const [index, item] of plan.entries()) {
     if (interrupted || options.signal?.aborted) { interrupted = true; break; }
     const reference = references.get(item.taskId), runId = `${item.taskId}-s${item.seed}-r${item.repeat}`;
@@ -407,6 +447,8 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       return countingController(inner, counters, options.maxActions, recorder);
     };
     let outcome: AgentOutcome; let checker: SessionRunV3['checker'] = null; let artifacts: SessionRunV3['artifacts']; let wallMs = 0; let finalActions = 0;
+    let launch: Launch | undefined, presetRefusal: RuntimeError | undefined;
+    let pendingChecker: string | undefined, hostClosed = false;
     let evidence: ClientEvidence | undefined; let logs: SessionRunV3['logs']; let logsTried = false;
     const refusedBefore = processLedger.refusals;
     try {
@@ -428,7 +470,13 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       // reaches the host, the bridge or the agent's folder.
       if (options.agent.kind === 'builtin') outcome = await runBuiltin(options.agent, entry, { cwd: agentDirectory, env, world, seed: item.seed, oracle: reference, maxActions: options.maxActions, deadlineMs, randomSeed: (item.seed * 1_000_003 + item.repeat * 7919 + index) >>> 0, calls: clientCalls, ...(options.signal ? { signal: options.signal } : {}) });
       else {
-        outcome = await runExternal(agentArguments(options.agent.command, { mcpConfig: configPath, prompt: BENCH_PROMPT }), agentDirectory, env, home, deadlineMs, options.signal);
+        const argv = agentArguments(options.agent.command, { mcpConfig: configPath, prompt: BENCH_PROMPT });
+        if (preset) {
+          launch = await prepareClient({ agent: options.agent, run: home, data: paths.home, env, entry, tools: BRIDGE_TOOLS, argv, kill: killProcessTree,
+            ...(options.signal ? { signal: options.signal } : {}), ...(installation ? { previous: installation } : {}) });
+          installation = launch.installation;
+        }
+        outcome = await runExternal(launch?.argv ?? argv, agentDirectory, env, home, deadlineMs, options.signal);
         // The agent has ended: its stdout is bound by hash and read by the preset's parser — the
         // model, apiKeySource and version it reports, its own figures (self-reported, PADR-0039), the
         // tools its client offered (isolation evidence) and its own failure reports (PADR-0044).
@@ -467,22 +515,49 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
       const checkerText = JSON.stringify({ session: sessionRaw, native: nativeRaw }) + '\n';
       await writeRunArtifact(home, RUN_ARTIFACTS.session, sessionText);
       if (nativeText !== null) await writeRunArtifact(home, nativeFile(world.app.adapterId), nativeText);
-      await writeRunArtifact(home, RUN_ARTIFACTS.checker, checkerText);
+      if (preset && preset.client !== 'claude-code') {
+        const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
+        await writeRunArtifact(home, PRESET_EXIT, presetExitRecord(binding, outcome.status));
+      }
+      // Recovery takes the presence of checker.json as a completed judgement. For local
+      // clients it must not appear until the provider check has run after host shutdown.
+      if (preset?.environment === 'local') pendingChecker = checkerText;
+      else await writeRunArtifact(home, RUN_ARTIFACTS.checker, checkerText);
       // The logs first: the trace follows the mutation log and is bound only beside it.
       logsTried = true;
       logs = await writeRunLogs(home, recorder, options.agent.kind === 'builtin' ? clientCalls : undefined).catch(() => undefined);
       artifacts = { session: sha256Hex(sessionText), native: nativeText === null ? null : sha256Hex(nativeText), checker: sha256Hex(checkerText), ...await pictureAndTrace(home, world, item, sessionText, view.revision, recorder, inner!, options.mirror, logs !== undefined) };
       checker = { session: verdictOf(sessionRaw, item.taskId), native: nativeRaw === null ? null : verdictOf(nativeRaw, item.taskId) };
     } catch (error) {
+      if (error instanceof RuntimeError && error.code.startsWith('bench_') && !options.signal?.aborted) presetRefusal = error;
       if (!(error instanceof ClientInfraError) && options.signal?.aborted) interrupted = true;
       outcome = error instanceof ClientInfraError ? error.outcome : interrupted ? { status: 'infra_error', exitCode: null, note: 'interrupted', failure: runnerFailure('interrupted') } : { status: 'infra_error', exitCode: null, note: infraNote(error), failure: runnerFailure('runner') };
       checker = null; artifacts = undefined;
-    } finally { await host?.close().catch(() => {}); }
+    } finally {
+      if (host) hostClosed = await host.close().then(() => true, () => false);
+    }
     // The logs explain the run whether or not it was judged; a log that cannot be written is left out.
     if (host && !logsTried) logs = await writeRunLogs(home, recorder, options.agent.kind === 'builtin' ? clientCalls : undefined).catch(() => undefined);
     // Every external run binds its stdout, also one that ended before its agent ran (then null).
     if (external && !evidence) evidence = await readClientEvidence(options.agent, join(home, 'agent.stdout'), BRIDGE_TOOLS);
     if (evidence) noteReported(reported, evidence);
+    if (launch && preset?.environment === 'local' && !hostClosed && checker) {
+      outcome = { status: 'infra_error', exitCode: outcome.exitCode, note: 'host shutdown failed', failure: runnerFailure('runner') };
+      checker = null; artifacts = undefined;
+    }
+    if (hostClosed && !interrupted && launch && preset?.environment === 'local' && evidence?.session &&
+      await collectRecord(launch, evidence.session, home).catch(() => false)) {
+      checker = null; artifacts = undefined;
+      outcome = { status: 'infra_error', exitCode: outcome.exitCode, note: 'bench_local_provider_mismatch: ' + cliText('bench_local_provider_mismatch'),
+        failure: evidence.failure ? parsedFailure(evidence.failure) : runnerFailure('runner') };
+    }
+    if (pendingChecker && checker) {
+      try { await writeRunArtifact(home, RUN_ARTIFACTS.checker, pendingChecker); }
+      catch (error) {
+        checker = null; artifacts = undefined;
+        outcome = { status: 'infra_error', exitCode: outcome.exitCode, note: infraNote(error), failure: runnerFailure('runner') };
+      }
+    }
     outcome = budgetOutcome(outcome, refusedBefore);
     const run = sessionRun({ runId, item, outcome, finalActions, counters, wallMs, reference: reference ? reference.steps.length : null, checker, artifacts, logs, evidence, kind: options.agent.kind });
     run.pass = derivedPass(run, options.mirror);
@@ -497,10 +572,16 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
         throw Object.assign(new Error(`the run-end record of ${runId} could not be appended (${cause.message}); the bench stopped without a report. Recover its folder through the same guard: the same command with --recover ${directory.replaceAll(homedir(), '~')}`), { code: (cause as { code?: unknown }).code ?? 'guard_end_failed' });
       }
     }
+    if (presetRefusal && runs.length === 1) {
+      // A failed preflight still consumed a guarded start. Close it as an infrastructure
+      // error before removing this empty bench. A failed append above leaves it recoverable.
+      await rm(directory, { recursive: true, force: true });
+      throw presetRefusal;
+    }
     if (interrupted) break;
     // --stop-on-infra: a usage limit or an API error affects every later run as well; stop here and
     // write the partial report so the operator can resume with the remaining tasks.
-    if (options.stopOnInfra && run.status === 'infra_error' && index < plan.length - 1) {
+    if ((presetRefusal || options.stopOnInfra || preset?.environment === 'local') && run.status === 'infra_error' && index < plan.length - 1) {
       stopped = { run: runId, remaining: [...new Set(plan.slice(index).map(value => value.taskId))] };
       options.progress?.(`${String(index + 1).padStart(String(plan.length).length)}/${plan.length}  ${runId.padEnd(28)} [infra_error]  ${run.note ?? ''}`);
       interrupted = true; break;
@@ -512,7 +593,7 @@ export async function runBench(options: BenchOptions): Promise<{ report: Session
     if (refused) { await rm(directory, { recursive: true, force: true }); throw refused; }
     return { report: null, directory, interrupted, planned: plan.length };
   }
-  const report = await assembleReport({ options, mirror: options.mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: interrupted && runs.length < plan.length, ...(stopped ? { stopped } : {}) });
+  const report = await assembleReport({ options, ...(installation ? { installation } : {}), mirror: options.mirror, prepared, world, worldBytes, worldSha256, references, referencesFile, directory, runs, reported, requestedModel: requestedModelOf(options.agent, agentEnv), planned: plan.length, partial: interrupted && runs.length < plan.length, ...(stopped ? { stopped } : {}) });
   return { report, directory, interrupted, planned: plan.length, ...(refused ? { refused } : {}) };
 }
 
@@ -541,6 +622,7 @@ function sessionRun(input: {
 /** The report of a bench's runs: the world and the references enter the bench folder only now, after
  * every agent of the bench has ended (or, for a recovered bench, after it was killed). */
 async function assembleReport(input: {
+  installation?: Installation;
   options: Pick<BenchOptions, 'tasks' | 'seeds' | 'repeats' | 'timeoutSeconds' | 'maxActions' | 'mirrorRequested' | 'agent' | 'keepEnv' | 'label' | 'checks'>;
   mirror: MirrorMode; prepared: BenchWorld; world: World; worldBytes: Buffer; worldSha256: string; references: ReadonlyMap<string, BenchReference>; referencesFile: string | null;
   directory: string; runs: SessionRunV3[]; reported: Reported; requestedModel: AgentV3['requestedModel']; planned: number; partial: boolean; stopped?: { run: string; remaining: string[] }; recovered?: true; createdAt?: string;
@@ -557,7 +639,8 @@ async function assembleReport(input: {
   const limits = taskLimitsOf(world, options.tasks);
   const spec = options.agent, external = spec.kind !== 'builtin';
   const model = external ? reported.model : null, source = spec.kind === 'preset' ? 'client-attested' as const : 'command-output' as const;
-  const clientVersion: AgentV3['clientVersion'] = external && reported.version !== null ? { value: reported.version, source } : { value: null, source: 'none' };
+  const probed = input.installation && presetSettings(spec).length ? input.installation : null;
+  const clientVersion: AgentV3['clientVersion'] = probed ? { value: probed.version, source: 'preset-requested' } : external && reported.version !== null ? { value: reported.version, source } : { value: null, source: 'none' };
   const ran = new Set(runs.map(run => `${run.taskId}\u0000${run.seed}`));
   const report: BenchReportV3 = {
     schema: BENCH_SCHEMA, createdAt: input.createdAt ?? new Date().toISOString(), ...(options.label !== undefined ? { label: options.label } : {}),
@@ -571,11 +654,11 @@ async function assembleReport(input: {
     toolchain: { kind: 'practonaut', id: 'practonaut', tools: [...BRIDGE_TOOLS] },
     instances: instanceIdentities(world, options.tasks, options.seeds, ran),
     agent: {
-      kind: spec.kind, name: spec.name, command: displayCommand(spec.command), isolation: presetIsolation(spec.kind, runs),
+      kind: spec.kind, name: spec.name, command: displayCommand(probed ? [probed.binary, ...spec.command.slice(1)] : spec.command), isolation: presetIsolation(spec.kind, runs),
       model, modelSource: model === null ? 'none' : source,
       apiKeySource: external ? apiKeySourceValue(reported.apiKeySource) : null, keptEnv: spec.kind === 'preset' ? [...(options.keepEnv ?? [])] : [],
       vendor: vendorOf(spec, model, input.requestedModel), client: clientOf(spec), clientVersion, requestedModel: input.requestedModel,
-      settings: [], billing: requestedBilling(spec, options.keepEnv),
+      settings: presetSettings(spec), billing: requestedBilling(spec, options.keepEnv),
     },
     settings: { tasks: options.tasks, seeds: options.seeds, repeats: options.repeats, timeoutSeconds: options.timeoutSeconds, maxActions: options.maxActions, mirror: options.mirrorRequested, prompt: spec.kind === 'builtin' ? '' : BENCH_PROMPT, ...(options.checks !== undefined ? { checks: options.checks } : {}) },
     references: referencesBinding,
@@ -597,7 +680,7 @@ async function assembleReport(input: {
  * report before it is written); a run without it is an infra_error, "interrupted" (or the limit or
  * API error its client reported). Its counters come from the host-side mutation log, its client
  * figures, isolation evidence and failure from the agent's own bound output; the agent's exit status
- * is read from that output (a result event: completed or agent_failed; none: timeout). The report is
+ * comes from the runner record for PADR-0046 presets, otherwise from the legacy result event. The report is
  * dated by the last file the bench wrote, so a bench resumed before the recovery still merges after it.
  *
  * It writes bench/3 at session level (PADR-0044 decision 11) and refuses what it cannot rebuild as
@@ -633,7 +716,8 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
     if (!started?.isDirectory()) break;
     try {
       // The bench was killed after the last file of its folders was written.
-      for (const entry of await readdir(home, { withFileTypes: true })) if (entry.isFile()) lastActivity = Math.max(lastActivity, (await stat(join(home, entry.name))).mtimeMs);
+      const entries = await readdir(home, { withFileTypes: true });
+      for (const entry of entries) if (entry.isFile()) lastActivity = Math.max(lastActivity, (await stat(join(home, entry.name))).mtimeMs);
       if (await stat(join(home, 'proxy.jsonl')).then(() => true, () => false)) throw new BenchReportError(`run ${runId} is an artifact-level run (it holds a proxy log); this Practonaut recovers session-level runs only`);
       const evidence = external ? await readClientEvidence(options.agent, join(home, 'agent.stdout'), BRIDGE_TOOLS) : undefined;
       if (evidence) noteReported(reported, evidence);
@@ -683,8 +767,16 @@ export async function recoverBench(options: BenchOptions, directory: string, rec
       if (!Array.isArray(session?.log)) throw new Error(`${RUN_ARTIFACTS.session} holds no session`);
       if (nativeText !== null) native = true;
       const trace = await file(home, RUN_EVIDENCE.trace), board = await file(home, RUN_EVIDENCE.board);
-      const tail = external ? await stdoutTail(join(home, 'agent.stdout')) : '';
-      const status: SessionRunV3['status'] = !external ? 'completed' : /"type"\s*:\s*"result"/.test(tail) ? (/"is_error"\s*:\s*true/.test(tail) ? 'agent_failed' : 'completed') : 'timeout';
+      const preset = definitionOf(options.agent);
+      let status: JudgedStatus;
+      if (preset && preset.client !== 'claude-code') {
+        const binding = presetExitBinding(options.agent, runId, sessionText, checkerText, evidence);
+        status = await recoverPresetExit(home, runId, binding, known);
+      } else {
+        if (entries.some(entry => entry.name === PRESET_EXIT)) throw new BenchReportError(`run ${runId}: use the original preset for recovery`);
+        const tail = external ? await stdoutTail(join(home, 'agent.stdout')) : '';
+        status = !external ? 'completed' : /"type"\s*:\s*"result"/.test(tail) ? (/"is_error"\s*:\s*true/.test(tail) ? 'agent_failed' : 'completed') : 'timeout';
+      }
       const checker = { session: verdictOf(raw.session, item.taskId), native: raw.native === null ? null : verdictOf(raw.native, item.taskId) };
       const artifacts = { session: sha256Hex(sessionText), native: nativeText === null ? null : sha256Hex(nativeText), checker: sha256Hex(checkerText),
         ...(trace !== null && logs ? { trace: sha256Hex(trace) } : { trace: null, traceError: logs ? 'interrupted' : 'log_unwritten' }), board: board === null ? null : sha256Hex(board) };

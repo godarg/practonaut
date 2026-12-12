@@ -61,6 +61,24 @@ export const CLI_CATALOG = {
     "en": "Keep the original export, oracle.json and benchmark runs private. Practise with {cli} play {path}\n",
     "de": "Originalexport, oracle.json und Benchmark-Läufe privat halten. Übe mit {cli} play {path}\n"
   },
+  "bench_endpoint_required": {"en": "Add --endpoint with a numeric loopback URL, for example http://127.0.0.1:8080/v1.", "de": "Geben Sie --endpoint mit einer numerischen Loopback-URL an, etwa http://127.0.0.1:8080/v1."},
+  "bench_model_required": {"en": "Add --model with the model identifier of your server.", "de": "Geben Sie mit --model die Modellkennung Ihres Servers an."},
+  "bench_endpoint_not_loopback": {"en": "Use an HTTP(S) URL on 127.0.0.0/8 or [::1] without credentials, query or fragment.", "de": "Nutzen Sie eine HTTP(S)-URL auf 127.0.0.0/8 oder [::1] ohne Anmeldedaten, Abfrage oder Fragment."},
+  "bench_endpoint_not_applicable": {"en": "--endpoint is only available for codex-oss and opencode-local.", "de": "--endpoint gilt nur für codex-oss und opencode-local."},
+  "bench_model_not_applicable": {"en": "Use --model with codex, codex-oss or opencode-local. Claude Code uses ANTHROPIC_MODEL.", "de": "--model gilt für codex, codex-oss und opencode-local. Claude Code liest ANTHROPIC_MODEL."},
+  "bench_model_invalid": {"en": "Use a model identifier of 1–128 characters starting with a letter or digit.", "de": "Nutzen Sie eine Modellkennung mit 1–128 Zeichen, beginnend mit Buchstabe oder Ziffer."},
+  "bench_keep_env_forbidden": {"en": "Remove --keep-env. This preset protects provider and client settings.", "de": "Entfernen Sie --keep-env. Dieses Preset schützt Anbieter- und Client-Einstellungen."},
+  "bench_client_config_unencodable": {"en": "Cannot safely encode the client configuration. Check the paths and remove any braces for opencode.", "de": "Die Client-Konfiguration lässt sich nicht sicher schreiben. Prüfen Sie die Pfade und entfernen Sie für opencode geschweifte Klammern."},
+  "bench_client_login_missing": {"en": "Log in with the dedicated Codex home first. {detail}", "de": "Melden Sie sich zuerst mit dem eigenen Codex-Verzeichnis an. {detail}"},
+  "bench_client_home_unsafe": {"en": "Check ownership and permissions of the dedicated Codex home and auth.json. Links are refused.", "de": "Prüfen Sie Eigentümer und Berechtigungen von Codex-Verzeichnis und auth.json. Links sind unzulässig."},
+  "bench_client_home_unexpected": {"en": "The dedicated Codex home contains unexpected entries. Inspect them before continuing. {detail}", "de": "Das eigene Codex-Verzeichnis enthält unerwartete Einträge. Prüfen Sie diese vor der Fortsetzung. {detail}"},
+  "bench_client_key_unknown": {"en": "Codex did not reject an invalid setting by name. Check this key in your client version. {detail}", "de": "Codex hat eine ungültige Einstellung nicht namentlich zurückgewiesen. Prüfen Sie diesen Schlüssel in Ihrer Client-Version. {detail}"},
+  "bench_client_config_mismatch": {"en": "Codex read back a different MCP configuration. Check the installation.", "de": "Codex hat eine abweichende MCP-Konfiguration gelesen. Prüfen Sie die Installation."},
+  "bench_client_unavailable": {"en": "Client probe failed. Put the client executable on PATH. {detail}", "de": "Client-Prüfung fehlgeschlagen. Stellen Sie das ausführbare Programm über PATH bereit. {detail}"},
+  "bench_client_version": {"en": "Untested client version {detail}. Check the result before relying on it.", "de": "Ungeprüfte Client-Version {detail}. Prüfen Sie das Ergebnis vor der Verwendung."},
+  "bench_local_provider_mismatch": {"en": "The client record names a different provider. Check managed settings before retrying.", "de": "Die Client-Aufzeichnung nennt einen anderen Anbieter. Prüfen Sie vor der Wiederholung die zentralen Einstellungen."},
+  "bench_gemini_deferred": {"en": "gemini-cli is deferred to 0.4.0 because the CLI no longer serves personal Google accounts.", "de": "gemini-cli ist auf 0.4.0 verschoben, da die CLI private Google-Konten nicht mehr unterstützt."},
+
   "tasksInitUsage": {
     "en": "usage: {cli} tasks init <name> [--json]. Try first-flow. Use 1–64 letters (A–Z, a–z), digits, underscores or hyphens, starting with a letter or digit. Avoid reserved device names.",
     "de": "Verwendung: {cli} tasks init <Name> [--json]. Beispiel: first-flow. 1–64 Zeichen aus Buchstaben (A–Z, a–z), Ziffern, Unterstrichen oder Bindestrichen. Mit Buchstabe oder Ziffer beginnen. Keine reservierten Gerätenamen."
@@ -500,8 +518,8 @@ export const CLI_CATALOG = {
     "de": "Practonaut MCP verweigert: {code}\n"
   },
   "benchUsage": {
-    "en": "bench needs --agent <oracle|random|claude-code|\"command … {mcp_config} …\">; see {cli} bench --help",
-    "de": "bench braucht --agent <oracle|random|claude-code|\"Befehl … {mcp_config} …\">; siehe {cli} bench --help"
+    "en": "bench needs --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|\"command … {mcp_config} …\">; see {cli} bench --help",
+    "de": "bench braucht --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|\"Befehl … {mcp_config} …\">; siehe {cli} bench --help"
   },
   "benchNumber": {
     "en": "{option} must be a whole number from 1 to {max}",
@@ -520,8 +538,8 @@ export const CLI_CATALOG = {
     "de": "--keep-env braucht durch Kommas getrennte Namen von Umgebungsvariablen (Buchstaben, Ziffern und _)"
   },
   "benchKeepEnvPreset": {
-    "en": "--keep-env applies only to a preset agent (claude-code); built-in agents and command templates get your environment unchanged",
-    "de": "--keep-env gilt nur für einen voreingestellten Agenten (claude-code); eingebaute Agenten und Befehlsvorlagen bekommen Ihre Umgebung unverändert"
+    "en": "--keep-env applies only to a preset agent; built-in agents and command templates get your environment unchanged",
+    "de": "--keep-env gilt nur für voreingestellte Agenten; eingebaute Agenten und Befehlsvorlagen bekommen Ihre Umgebung unverändert"
   },
   "benchWithheld": {
     "en": "practonaut bench: the {agent} preset does not pass {names} to the agent (a provider key would switch it from its login to API billing); --keep-env <name> passes one on\n",

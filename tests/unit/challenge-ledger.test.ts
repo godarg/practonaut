@@ -283,3 +283,13 @@ test('the tool\'s local ledger path refuses a PRACTONAUT_HOME not named fully, w
   for (const home of ['\\pn', '/pn', 'C:pn', 'pn']) await refused(home, 'win32');
   for (const home of ['pn', './pn']) await refused(home, 'linux');
 });
+
+test('a start records either a valid preset request or a historical client model id, with no truncation', () => {
+  for (const model of ['vendor/model+q4', 'a'.repeat(128), 'legacy[1m]']) {
+    const { records } = parseLedger(build([start(0, { model })]));
+    assert.equal((records[1] as StartBody).model, model);
+  }
+  for (const model of ['a'.repeat(129), 'model name', 'm{value}', 'm+\n']) {
+    assert.throws(() => build([start(0, { model })]));
+  }
+});

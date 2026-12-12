@@ -40,6 +40,13 @@ code{font-family:var(--pn-font-mono);font-size:var(--pn-text-footnote);hyphens:n
 /* Chip: a small fact, never an action. */
 .chips{display:flex;flex-wrap:wrap;gap:var(--pn-space-2);margin:var(--pn-space-3) 0 0;padding:0;list-style:none}
 .chip{display:inline-flex;align-items:center;min-height:var(--pn-space-6);max-width:100%;padding:0 var(--pn-space-2);border-radius:var(--pn-radius-full);background:var(--pn-color-fill);color:var(--pn-color-text-secondary);font:var(--pn-weight-medium) var(--pn-text-caption)/var(--pn-leading-caption) var(--pn-font-sans);letter-spacing:var(--pn-tracking-caption)}
+.chip>span{min-width:0}
+.model-details{margin:var(--pn-space-2) 0 0;font-size:var(--pn-text-footnote);line-height:var(--pn-leading-footnote);color:var(--pn-color-text-secondary)}
+.model-details dt:not(:first-child){margin-top:var(--pn-space-2)}
+.model-details dd,.figure .model-details dd{margin:0;font:inherit;color:var(--pn-color-text)}
+/* Give each identifier a line of its own if it needs one. Only break a word
+   that would exceed the available line, without adding a hyphen to copied data. */
+.model-details .id,.settings .model-value .id,.reasons .id{display:inline-block;vertical-align:top;max-width:100%;white-space:normal;overflow-wrap:anywhere;hyphens:none}
 
 /* Banner: a statement about the situation, with tone. Unknown carries the hatch (something is not known here). */
 .banner{--_bg:var(--pn-color-fill);--_fg:var(--pn-color-text);--_icon:var(--pn-color-text-secondary);display:flex;align-items:flex-start;gap:var(--pn-space-3);margin:var(--pn-space-3) 0;padding:var(--pn-space-3) var(--pn-space-4);border-radius:var(--pn-radius-md);background:var(--_bg);color:var(--pn-color-text);font-size:var(--pn-text-subhead);line-height:var(--pn-leading-subhead)}
@@ -127,14 +134,34 @@ td.text code{overflow-wrap:anywhere}
 .run>summary::before{color:var(--pn-color-text-secondary)}
 .run[open]>summary::before,.tech[open]>summary::before{rotate:45deg}
 .run-title{display:flex;flex-wrap:wrap;align-items:center;gap:var(--pn-space-1) var(--pn-space-3);font-size:var(--pn-text-body);line-height:var(--pn-leading-body);font-weight:var(--pn-weight-semibold);min-width:0}
+/* The result and the task share a narrow disclosure at large text sizes. */
+.run-title>span{min-width:0}
+.run-title>.result{white-space:normal}
 .run-meta{color:var(--pn-color-text-secondary);font-size:var(--pn-text-footnote);line-height:var(--pn-leading-footnote)}
 .run-body{padding:0 var(--pn-space-5) var(--pn-space-5);min-width:0}
-/* Leave room for a complete step label in the native picture on narrow screens. */
+/* Keep the disclosure marker next to the result. Give the run identity and
+   metadata the full width when the text scale leaves less than a short line. */
 .run{container-type:inline-size}
-@container (max-width:16rem){
+@container (max-width:20rem){
+  .run>summary{grid-template-columns:minmax(0,1fr) auto;gap:var(--pn-space-2) var(--pn-space-1);padding:var(--pn-space-3) var(--pn-space-1)}
+  .run>summary::before{grid-area:1 / 2;margin:0 var(--pn-space-1) 0 0}
+  .run-title{display:contents}
+  .run-title>.result{grid-area:1 / 1;align-items:flex-start;font-size:var(--pn-text-subhead);line-height:var(--pn-leading-subhead)}
+  .run-title>.result .status-icon{margin-top:var(--pn-nudge)}
+  .run-instance,.run-meta{grid-column:1 / -1;padding-inline:var(--pn-space-1)}
+  .run-instance{font-size:var(--pn-text-subhead);line-height:var(--pn-leading-subhead)}
+  .run-instance>span,.run-meta>span{display:block}
+  .run-instance>.run-sep,.run-meta>.run-sep{display:none}
   .run-body{padding-inline:var(--pn-space-2)}
+  .run-body>.reasons{padding-left:var(--pn-space-4)}
+}
+/* At high text zoom let a reason use the whole row under its list marker. */
+@container (max-width:10rem){
+  .run-body>.reasons{padding-left:0;list-style-position:inside}
+  .reasons .state .id{display:block;font-size:var(--pn-text-caption);line-height:var(--pn-leading-caption)}
 }
 @container (16rem < width <= 20rem){
+  .run>summary{padding-inline:var(--pn-space-3)}
   .run-body{padding-inline:var(--pn-space-4)}
 }
 .run-body>h3:first-child{margin-top:var(--pn-space-1)}

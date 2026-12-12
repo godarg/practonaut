@@ -35,7 +35,8 @@ const CLIENT = new URL('../../src/bench/mcp-client.ts', import.meta.url).href;
 
 export async function fakeClaude(dir: string): Promise<void> {
   const script = join(dir, 'fake-claude.mjs');
-  await writeFile(script, `import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+  await writeFile(script, `if (process.argv[2] === '--version') { console.log('2.1.302 (Claude Code)'); process.exit(0); }
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const out = event => process.stdout.write(JSON.stringify(event) + '\\n');
 if (process.env.PN_FAKE_STATE) appendFileSync(join(process.env.PN_FAKE_STATE, 'started.log'), (process.env.PN_FAKE_MODEL ?? '') + '\\n');
