@@ -30,3 +30,31 @@ test('after draw.io refuses a group, style and grouping buttons have accessible 
     assert.deepEqual(session.external, []);
   } finally { await session.close(); }
 });
+
+test('a passive Player receives the precise remedy for a cross-frame group over the event stream', async () => {
+  const session = await startDrawioPlayer({ width: 390, height: 900 });
+  const practice = DRAWIO_STATES.find(state => state.id === 'drawio-practice')!;
+  const { page } = session;
+  try {
+    for (const [language, phrase] of [['en', 'Put the steps into one frame first'], ['de', 'Lege die Schritte zuerst in denselben Rahmen']] as const) {
+      await setLanguage(page, language);
+      await practice.enter(session);
+      const b = (await session.observe()).state.objects.b as { x: number; y: number };
+      for (const action of [{ name: 'set_frame', params: { id: 'b', frameId: null } },
+        { name: 'move_step', params: { id: 'b', x: b.x, y: b.y + 260 } }]) {
+        assert.ok((await session.post('act', { action })).ok);
+      }
+      await page.waitForFunction(() => document.querySelectorAll('[data-testid=history-entry]').length === 2);
+      const before = await session.observe();
+      // This action happens outside the page, so an HTTP reply cannot mask a lossy event.
+      const refused = await session.post('act', { action: { name: 'group_steps', params: { id: 'a', with: 'b' } } });
+      assert.equal(refused.ok, false);
+      if (!refused.ok) assert.equal(refused.error.code, 'constraint_refused');
+      const notice = page.locator('.notice.error');
+      await notice.waitFor();
+      assert.ok((await notice.innerText()).includes(phrase), await notice.innerText());
+      assert.equal((await session.observe()).hash, before.hash);
+    }
+    assert.deepEqual(session.external, []);
+  } finally { await session.close(); }
+});

@@ -158,7 +158,10 @@ Agent clients: anything that speaks MCP over stdio; HTTP transport later behind 
 ## 9. Transactions and the browser boundary
 
 [PADR-0014](adr/0014-player-bundle-and-transactions.md) fixes the revisioned HTTP/SSE
-contract. The host serializes mutations; a request carries the observed revision so stale tabs
+contract. Rejection events carry the code and message. For an application constraint, they
+also carry its name from the closed list so every tab can show the same localized remedy.
+The Player ignores refusals for a different revision or state hash.
+The host serializes mutations; a request carries the observed revision so stale tabs
 cannot replay a discarded branch. A candidate Session forks the committed one (sharing its
 once-validated, frozen world; [PADR-0037](adr/0037-fork-the-committed-session-for-candidates.md)),
 computes the proposed action and confirms coverage; its full history is replayed before it can be

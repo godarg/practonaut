@@ -933,8 +933,9 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
           const value = JSON.parse(data) as HostEvent;
           if (value.type === 'changed' || value.type === 'ready') {
             failures = 0; streamPaused = false; absorb(value.view); if (!working) render();
-          } else if (value.type === 'rejected' && !working) rejected(value.error.code);
-          else if (value.type === 'demonstration') {
+          } else if (value.type === 'rejected' && !working && current?.revision === value.revision && current.hash === value.hash) {
+            rejected(rejectionMessage(value.error));
+          } else if (value.type === 'demonstration') {
             const previous = demo, active = document.activeElement;
             const followed = !active || active === document.body || !!active.closest('[data-testid="demo-stop"]');
             demo = value.status; demonstrationChanged(previous);
