@@ -96,7 +96,22 @@ options, two label variants). After editing one, run `npm run library:write`;
 
 Use the [development build](release.md#5-try-a-development-build) for these commands. A pack is
 a folder of data. Copy it under `packs/` in a project and use the folder name in scripts and CI.
-For example, from a checkout with the CLI installed locally and Chromium set up, run
+To try one without preparing drawings or installing Chromium, run these commands from a
+project with the development package installed.
+
+```bash
+npx practonaut tasks init first-flow
+npx practonaut bench --pack first-flow --agent oracle --mirror off
+```
+
+The first command builds and validates a task from the bundled `connect` drawings. It creates
+`packs/first-flow/world/world.json` and `packs/first-flow/oracle.json` and refuses to overwrite an
+existing pack. The second runs the reference solution. Expect one successful action in the
+deterministic model. To confirm it in the real app, run `npx practonaut setup` once and repeat
+the bench with `--mirror required`.
+
+Use `tasks from-scenes` for your own drawings. This example uses the drawings in a checkout
+with the CLI installed locally and Chromium set up.
 
 ```bash
 npx practonaut tasks from-scenes tasks/excalidraw/sources/connect/start.excalidraw tasks/excalidraw/sources/connect/goal.excalidraw --out packs/handoff
@@ -132,9 +147,16 @@ replays only the references selected by `--tasks` for the planned seeds. A malfo
 or a reference that misses the goal gives `bench_oracle_invalid`. Near misses are authoring
 examples and are never scored by these commands. Use the same seeds when comparing agents.
 
-Keep the directory unchanged during loading. Review the public prompts before connecting an
-external agent. An agent with filesystem access could read the answer files. For participants
-who only need to practise, distribute just the `world/` directory.
+Keep the directory unchanged during loading. The loader checks file identities and metadata
+around each read and checks the directory listings again. If it detects a change, it stops with
+`task_pack_invalid`. Wait for the copy or edit to finish, then validate the pack again. A folder
+can still change between checks. Work from a private local copy if someone else can write to it.
+
+Review the public prompts before connecting an external agent. Practonaut keeps the answers
+out of MCP. An agent with file or shell tools running as your user can read the original pack
+and earlier bench folders, including `references.json`. Disable those tools or isolate the agent
+from these files before relying on its score. For participants who only need to practise,
+distribute just the `world/` directory. See [isolation and its limits](benchmarks/README.md#4-isolation-and-its-limits).
 
 ## 2. By demonstration
 

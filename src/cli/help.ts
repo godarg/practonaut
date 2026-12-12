@@ -31,6 +31,7 @@ Usage:
 
 Practice:
   play [world|task]  start a practice session and open it in your browser
+  tasks init <name>   create a checked example pack from bundled drawings
   tasks validate-pack <name>   check a local pack and its references
   tasks list|show    the bundled Excalidraw task library (play <task-id> opens one)
   serve [world]      same as play; for scripts use --no-open
@@ -64,6 +65,7 @@ Verwendung:
 
 Üben:
   play [Welt|Aufgabe] Übungssitzung starten und im Browser öffnen
+  tasks init <Name>   geprüftes Beispielpaket aus mitgelieferten Zeichnungen erstellen
   tasks validate-pack <Name>   lokales Paket und Referenzen prüfen
   tasks list|show    die mitgelieferte Excalidraw-Aufgabenbibliothek (play <Aufgaben-ID> öffnet eine)
   serve [Welt]       wie play; für Skripte --no-open verwenden
@@ -132,12 +134,14 @@ Ctrl+C beendet die Sitzung. Exporte sind normale Browser-Downloads.`,
 
 const TASKS: Text = {
   en: `Usage: practonaut tasks list [--json]
+       practonaut tasks init <name> [--json]
        practonaut tasks validate-pack <name> [--packs-dir <dir>] [--seed-list <seeds>] [--json]
        practonaut tasks show <task-id> [--oracle] [--json]
        practonaut tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>
                                     [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                     [--force] [--json]
 
+init creates a two-step diagram in a new ./packs/<name> folder. Try practonaut tasks init first-flow.
 validate-pack checks every reference under ./packs/<name> for the requested seeds (default 1).
 list and show describe the bundled Excalidraw task library; --oracle adds the reference solution.
 from-scenes turns two drawings into a task: the difference becomes the goal (counts, labels, shapes,
@@ -147,12 +151,14 @@ reference solution and near misses. It writes <dir>/world/world.json (practise i
 practonaut play <dir>/world) and <dir>/oracle.json beside it. The goal scene must pass the
 independent checker and the start scene must fail, or nothing is written.`,
   de: `Verwendung: practonaut tasks list [--json]
+            practonaut tasks init <Name> [--json]
             practonaut tasks validate-pack <Name> [--packs-dir <Ordner>] [--seed-list <Seeds>] [--json]
             practonaut tasks show <Aufgaben-ID> [--oracle] [--json]
             practonaut tasks from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>
                                          [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                          [--force] [--json]
 
+init erstellt ein Diagramm mit zwei Schritten im neuen Ordner ./packs/<Name>. Beispiel: practonaut tasks init first-flow.
 validate-pack prüft jede Referenz in ./packs/<Name> mit den angegebenen Seeds (Standard 1).
 list und show beschreiben die mitgelieferte Excalidraw-Aufgabenbibliothek; --oracle zeigt die Referenzlösung.
 from-scenes macht aus zwei Zeichnungen eine Aufgabe: Der Unterschied wird zum Ziel (Anzahlen, Beschriftungen,
