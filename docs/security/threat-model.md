@@ -105,6 +105,7 @@ change with a test and an update of this table. No environment variable disables
 | Objects in state; actions per session | 10,000; 10,000 | `limit_exceeded` | same |
 | Undo snapshots | 1,000 or 64 MiB, then replay | — | same |
 | Predicates | depth 32, 4,096 nodes, 10⁶ evaluation steps | `checker_fuel_exhausted` | same |
+| Layout clauses (PADR-0047) | a selection requires at most 256 objects, a frame name in it at most 256 characters; every box a clause reads within ±1,000,000, a start's steps also in every variant case and as far as `resize_step` grows them; each clause charged by formula from the number of objects and the count before it reads a position; a charge that is not a non-negative whole number is refused. Semantics, not runtime limits: `lowerLimits` never applies | world refused with `E_WORLD_INVALID`; a box out of range or a malformed charge `checker_invalid`; budget `checker_fuel_exhausted` | `src/world/limits.ts` (`LAYOUT_LIMITS`), `src/predicate/` |
 | Checker process | 10 s wall, 256 MiB V8 heap; a re-judge of a stored artifact (`report --verify`, a reference check) runs a timed-out check again, at most 3 attempts, each under the full limit | `checker_timeout` | same; `src/cli/runtime.ts` (`retryCheckerTimeout`) |
 | HTTP request body / headers | 64 KiB / 16 KiB; header deadline 10 s, request 30 s | `body_too_large` / 431 | `src/host/limits.ts` |
 | Request rate | burst 200, refill 50/s per host | `rate_limited` | same |
@@ -123,7 +124,7 @@ change with a test and an update of this table. No environment variable disables
 | draw.io archive in memory | 4,096 entries; 32 MiB per inflated entry and for all served entries together; 256 MiB inflated in total; compression ratio 100 | `app_runtime_unverified` | `src/adapters/drawio/archive.ts` |
 | `.drawio` reader | file 10 MiB; inflated page 10 MiB; 50,000 elements, depth 64, 128 attributes, 65,536 characters per value; styles 4,096 characters and 128 keys; 5,000 cells; parent chains 64; coordinates ±1,000,000; labels 4,096 code points | `artifact_invalid` (`reason` `too_large`, …) | `src/checker/drawio.ts` |
 | Minimal-length search | 250,000 search nodes, then "reference length" (no claim) | — | `src/authoring/minimal-length.ts` |
-| Challenge instances (generator, PADR-0040) | at most 56 live objects per board; a verdict on a stress board within half the 10⁶-step predicate budget; no limit is raised | instance redrawn, else `generation_failed` | `src/challenge/build.ts` |
+| Challenge instances (generator, PADR-0040) | at most 56 live objects per board; a verdict on a stress board within half the 10⁶-step predicate budget (the layout family also on its adversarial boards of 60 objects and the searched compositions of 60 objects with a 5 % margin, PADR-0047 decision 5.4); no limit is raised | instance redrawn, else `generation_failed` | `src/challenge/build.ts`, `src/challenge/layout.ts` |
 
 ## 5. Where the controls are tested
 

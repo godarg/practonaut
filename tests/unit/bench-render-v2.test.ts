@@ -89,7 +89,7 @@ test('engine SVG: only geometry, paint and font names survive; scripts, links, s
   assert.match(markup, /<text x="1" y="1">evil\\u\{202e\}txt\.exe<\/text>/); assert.equal(markup.includes('\u202e'), false);
   // Placed in a shared viewBox: the drawing moves by the offset, the viewBox and size class are the pair's.
   const placed = engineSvgMarkup(exported, { prefix: 'run1', label: 'x', classes: 'engine-board', offset: [80, -20], viewBox: { x: 0, y: -20, width: 1250, height: 400 } });
-  assert.match(placed, /^<svg viewBox="0 -20 1250 400" class="engine-board pw-13" role="img" aria-label="x"><g transform="translate\(80 -20\)"><defs>/);
+  assert.match(placed, /^<svg viewBox="0 -20 1250 400" class="engine-board pw-13" role="img" aria-label="x"><g class="engine-content"><g transform="translate\(80 -20\)"><defs>/);
   for (const forbidden of ['<script', 'onload', 'alert(2)', '<foreignObject', 'html', 'style', 'data:', '<a ', 'link', '<image', 'https:', 'javascript', 'xlink', '@font-face', 'Evil', '<metadata']) assert.equal(markup.includes(forbidden), false, forbidden);
   // A font name is kept as the app wrote it (review D1-F5: draw.io's picture keeps its own font); the page
   // loads no font file, and a value that is not a plain name (a URL, a quoted name) is dropped.
