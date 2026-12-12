@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { HEADLESS_SHELL, headlessShellDownload, headlessShellMegabytes } from '../../src/cli/chromium-download.ts';
 import { headlessShellInstalled } from '../../src/cli/doctor.ts';
 
@@ -28,6 +29,17 @@ test('the named download size belongs to the pinned Playwright and its headless 
   // An unknown platform is told the largest measured size, never less.
   assert.equal(headlessShellMegabytes('freebsd', 'x64'), 140);
   assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 116 });
+});
+
+test('setup --help gives the measured download range in both languages before installation', () => {
+  // The smallest and largest sums above are 109,045,534 and 139,812,023 bytes.
+  const cli = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
+  for (const [language, estimate] of [['en', 'about 109 to 140 MB'], ['de', 'etwa 109 bis 140 MB']] as const) {
+    const result = spawnSync(process.execPath, [cli, '--lang', language, 'setup', '--help'], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(estimate), result.stdout);
+    assert.doesNotMatch(result.stdout, /exact size|genaue Größe/i);
+  }
 });
 
 test('doctor counts a cache with only the headless shell as installed, and a headed Chromium alone as missing', async () => {

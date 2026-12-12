@@ -26,11 +26,15 @@ export const HEADLESS_SHELL = Object.freeze({
 });
 // measure-headless-shell:end
 
+const megabytes = (bytes: number): number => Math.round(bytes / 1_000_000);
+const measured = Object.values(HEADLESS_SHELL.bytes);
+export const DOWNLOAD_RANGE_MB = Object.freeze({ min: megabytes(Math.min(...measured)), max: megabytes(Math.max(...measured)) });
+
 /** The download size in whole megabytes (10^6 bytes) for this platform; the largest measured size
  * where the platform is not in the table, so an unknown platform is never told too little. */
 export function headlessShellMegabytes(platform: NodeJS.Platform = process.platform, arch: string = process.arch): number {
-  const bytes = HEADLESS_SHELL.bytes[`${platform}-${arch}`] ?? Math.max(...Object.values(HEADLESS_SHELL.bytes));
-  return Math.round(bytes / 1_000_000);
+  const bytes = HEADLESS_SHELL.bytes[`${platform}-${arch}`];
+  return bytes === undefined ? DOWNLOAD_RANGE_MB.max : megabytes(bytes);
 }
 
 /** Catalogue values `{name}` and `{size}` for every message that names the download. */
