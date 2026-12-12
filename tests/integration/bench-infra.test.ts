@@ -64,6 +64,18 @@ test('usage limits, API errors and silent ends are infra_error and unjudged; the
     assert.deepEqual(stopped.report.interrupted, { plannedRuns: 3, stopped: { run: 'restyle-flow-s1-r1', remaining: ['restyle-flow', 'insert-between'] } });
     assert.match(stopped.result.stdout, /Stopped after run restyle-flow-s1-r1: the client reported a usage or rate limit .*--tasks restyle-flow,insert-between/s);
     assert.equal(spawnSync(process.execPath, [CLI, 'report', stopped.path, '--verify'], { encoding: 'utf8' }).status, 0);
+    const partial = await bench({ PN_FAKE_MODE: 'usage-limit' }, '--tasks', 'connect,restyle-flow', '--stop-on-infra', '--json');
+    assert.equal(partial.result.status, 75, partial.result.stderr);
+    const receipt = JSON.parse(partial.result.stdout);
+    assert.deepEqual(receipt.interrupted, { plannedRuns: 2, stopped: { run: 'connect-s1-r1', remaining: ['connect', 'restyle-flow'] } });
+    assert.equal(receipt.summary.infraErrors, 1);
+    assert.equal(receipt.summary.judged, 0);
+    assert.equal(receipt.agentFailures, 0);
+    const failed = await bench({ PN_FAKE_MODE: 'agent-error' }, '--tasks', 'connect', '--fail-on-agent-error', '--json');
+    assert.equal(failed.result.status, 2, failed.result.stderr);
+    const failure = JSON.parse(failed.result.stdout);
+    assert.equal(failure.summary.infraErrors, 0);
+    assert.equal(failure.agentFailures, 1);
     // Without it every later run is an infra_error too, and the bench completes.
     await rm(join(state, 'starts'));
     const all = await bench({ PN_FAKE_LIMIT_AFTER: '1', PN_FAKE_STATE: state }, '--tasks', 'connect,restyle-flow,insert-between');

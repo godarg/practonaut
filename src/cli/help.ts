@@ -208,7 +208,7 @@ Werkzeuge: observe, list_actions, act, undo, reset, explain_result, check_result
                         [--seeds <n> | --seed-list <seed,seed,…>] [--repeats <k>] [--timeout <seconds>]
                         [--max-actions <n>] [--checks <n>] [--mirror auto|required|off] [--out <report.json>]
                         [--keep-env <name,…>] [--label <text>] [--junit <out.xml>] [--fail-on-agent-error]
-                        [--stop-on-infra] [--recover <bench folder>]
+                        [--stop-on-infra] [--recover <bench folder>] [--json]
 
 Runs every task × seed × repeat in its own session and its own run folder. The agent
 reaches the session only through MCP; a command template gets {mcp_config} (path of a generated MCP
@@ -216,6 +216,8 @@ configuration) and {prompt}, and is started without a shell (the prompt is also 
 reference solution, random acts at random; neither uses a language model. Scoring uses only the host's
 history and a separate checker after the agent stops. Defaults: the task library, all tasks, seeds 1…n with
 --seeds (1), 1 repeat, 300 s, 50 actions.
+--json sends one summary to stdout when a report is written. Check interrupted, summary.infraErrors
+and agentFailures before using the score. Progress goes to stderr.
 --pack loads a world and its references from ./packs/<name>. Omit --world and --oracle.
 --world benches your own world (for example one made with tasks from-scenes); --oracle gives a task's
 reference solution (the oracle.json beside the world). The checker must accept it before any run.
@@ -243,7 +245,7 @@ Writes practonaut.bench/3 at session level (schemas/bench.v3.json); see docs/ben
                         [--seeds <n> | --seed-list <Seed,Seed,…>] [--repeats <k>] [--timeout <Sekunden>]
                         [--max-actions <n>] [--checks <n>] [--mirror auto|required|off] [--out <bericht.json>]
                         [--keep-env <Name,…>] [--label <Text>] [--junit <out.xml>] [--fail-on-agent-error]
-                        [--stop-on-infra] [--recover <Bench-Ordner>]
+                        [--stop-on-infra] [--recover <Bench-Ordner>] [--json]
 
 Fährt jede Aufgabe × Seed × Wiederholung in eigener Sitzung und eigenem Laufordner. Der
 Agent erreicht die Sitzung nur über MCP; eine Befehlsvorlage bekommt {mcp_config} (Pfad einer erzeugten
@@ -251,6 +253,8 @@ MCP-Konfiguration) und {prompt} und startet ohne Shell (der Prompt kommt auch ü
 Referenzlösung, random handelt zufällig; beide ohne Sprachmodell. Bewertet wird nur aus der Host-Historie und
 mit einem getrennten Prüfer nach dem Ende des Agenten. Standard: die Aufgabenbibliothek, alle Aufgaben, mit
 --seeds die Seeds 1…n (1), 1 Wiederholung, 300 s, 50 Aktionen.
+--json gibt beim Schreiben des Berichts eine Zusammenfassung auf stdout aus. Vor der Auswertung
+interrupted, summary.infraErrors und agentFailures prüfen. Fortschrittsmeldungen gehen an stderr.
 --pack lädt Welt und Referenzen aus ./packs/<Name>. --world und --oracle weglassen.
 --world bewertet Ihre eigene Welt (zum Beispiel eine aus tasks from-scenes); --oracle gibt die Referenzlösung
 einer Aufgabe an (oracle.json neben der Welt). Der Prüfer muss sie vor dem Start bestätigen.

@@ -76,9 +76,11 @@ export interface BenchArguments {
   junit?: string;
   /** `--fail-on-agent-error`: exit 2 (`agent_failed`) when a run's agent failed or could not start. */
   failOnAgentError: boolean;
+  /** Print a machine-readable summary on stdout after writing the report. */
+  json?: boolean;
 }
 export function parseBenchArguments(args: string[]): BenchArguments {
-  const parsed = flags(args, VALUED, ['--stop-on-infra', '--fail-on-agent-error']);
+  const parsed = flags(args, VALUED, ['--stop-on-infra', '--fail-on-agent-error', '--json']);
   if (parsed.positional.length || !parsed.flags['--agent']) throw new RuntimeError('usage', cliText('benchUsage'));
   const world = parsed.flags['--world'];
   const name = parsed.flags['--pack'], parent = parsed.flags['--packs-dir'];
@@ -112,6 +114,7 @@ export function parseBenchArguments(args: string[]): BenchArguments {
   const label = parsed.flags['--label'];
   if (label !== undefined && label.length > MAX_LABEL) throw new RuntimeError('usage', cliText('benchLabel', { max: MAX_LABEL }));
   return {
+    ...(parsed.booleans.has('--json') ? { json: true } : {}),
     ...(name === undefined ? {} : { pack: { name, parent: parent ?? 'packs' } }),
     agent: parsed.flags['--agent']!, tasks, ...(world !== undefined ? { world } : {}), oracles, seeds,
     repeats: positiveInteger(parsed.flags['--repeats'], 1, '--repeats', 1000), timeoutSeconds: positiveInteger(parsed.flags['--timeout'], 300, '--timeout', 86_400),
@@ -174,6 +177,16 @@ async function writeAtomic(path: string, text: string | Uint8Array): Promise<voi
   catch (error) { await rm(temporary, { force: true }); throw new RuntimeError('usage', cliText('writeFailed', { path: safeText(displayPath(path)), code: (error as NodeJS.ErrnoException).code ?? 'error' })); }
 }
 
+// A receipt describes the saved evidence, including partial runs. It is never a pass verdict.
+function writeBenchReceipt(report: BenchReport, out: string, directory: string, verification: Verified): void {
+  process.stdout.write(safeJson({
+    schema: report.schema, verdictLevel: toView(report).verdictLevel, mirror: report.environment.mirror,
+    report: displayPath(out), runsDirectory: displayPath(directory), verification,
+    summary: report.summary, interrupted: report.interrupted ?? null,
+    agentFailures: report.runs.filter(run => run.status === 'agent_failed').length,
+  }) + '\n');
+}
+
 /** practonaut bench --agent <preset|builtin|command> … : runs the grid, writes a validated report.
  * `extra.guard`: a start guard for every client start (the project's release ledger, reached through
  * `node tools/challenge.ts bench`; the command itself takes none). */
@@ -221,20 +234,24 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard }
   await writeAtomic(out, JSON.stringify(report, null, 2) + '\n');
   const view = toView(report);
   // The report's numbers come from the runs; why each failed comes from the bench folder (PADR-0039).
-  const details = await loadReportDetails(view, directory, detailWords(getCliLanguage())).catch(() => undefined);
+  const details = options.json && !options.junit ? undefined : await loadReportDetails(view, directory, detailWords(getCliLanguage())).catch(() => undefined);
   // The JUnit file names the same reasons as the table (unmet conditions from the bench folder).
   if (options.junit) await writeAtomic(options.junit, renderJunit(view, getCliLanguage(), 'consistency-checked', details));
-  process.stdout.write('\n' + renderTable(view, getCliLanguage(), details));
-  // Runs lost to a full browser budget (PADR-0050): the judged set can depend on machine load.
-  const budgetRuns = report.runs.filter(run => run.status === 'infra_error' && (run.note ?? '').startsWith('browser_budget_exhausted')).length;
-  if (budgetRuns > 0) process.stdout.write(cliText('benchBudgetRuns', { n: budgetRuns }));
   const stopped = report.interrupted && 'stopped' in report.interrupted ? report.interrupted.stopped : undefined;
-  // Tasks without a judged run for every planned seed and repeat: what a resumed bench takes.
-  const judged = (task: string): boolean => report.settings.seeds.every(seed => Array.from({ length: report.settings.repeats }, (_, index) => index + 1).every(repeat => report.runs.some(run => run.taskId === task && run.seed === seed && run.repeat === repeat && run.status !== 'infra_error')));
-  if (stopped) process.stdout.write(cliText('benchStopped', { run: stopped.run, note: safeText(report.runs.at(-1)!.note ?? 'infra_error'), runs: report.runs.length, planned: report.interrupted!.plannedRuns, tasks: stopped.remaining.join(',') }));
-  else if (result.interrupted) process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, tasks: report.settings.tasks.filter(task => !judged(task)).join(',') }));
-  process.stdout.write(cliText('benchWritten', { path: safeText(displayPath(out)), logs: safeText(displayPath(directory)) }));
-  if (options.junit) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(options.junit)) }));
+  if (options.json) {
+    writeBenchReceipt(report, out, directory, { level: 'consistency-checked' });
+  } else {
+    process.stdout.write('\n' + renderTable(view, getCliLanguage(), details));
+    // Runs lost to a full browser budget (PADR-0050): the judged set can depend on machine load.
+    const budgetRuns = report.runs.filter(run => run.status === 'infra_error' && (run.note ?? '').startsWith('browser_budget_exhausted')).length;
+    if (budgetRuns > 0) process.stdout.write(cliText('benchBudgetRuns', { n: budgetRuns }));
+    // Tasks without a judged run for every planned seed and repeat: what a resumed bench takes.
+    const judged = (task: string): boolean => report.settings.seeds.every(seed => Array.from({ length: report.settings.repeats }, (_, index) => index + 1).every(repeat => report.runs.some(run => run.taskId === task && run.seed === seed && run.repeat === repeat && run.status !== 'infra_error')));
+    if (stopped) process.stdout.write(cliText('benchStopped', { run: stopped.run, note: safeText(report.runs.at(-1)!.note ?? 'infra_error'), runs: report.runs.length, planned: report.interrupted!.plannedRuns, tasks: stopped.remaining.join(',') }));
+    else if (result.interrupted) process.stdout.write(cliText('benchInterrupted', { runs: report.runs.length, planned: result.planned, tasks: report.settings.tasks.filter(task => !judged(task)).join(',') }));
+    process.stdout.write(cliText('benchWritten', { path: safeText(displayPath(out)), logs: safeText(displayPath(directory)) }));
+    if (options.junit) process.stdout.write(cliText('reportJunit', { path: safeText(displayPath(options.junit)) }));
+  }
   // A start the guard refused ends the bench after the runs that finished, whose report is written.
   if (result.refused) throw result.refused;
   if (stopped) return EXIT_STOPPED;
@@ -261,16 +278,22 @@ async function recoverCommand(options: BenchArguments, agent: AgentSpec, prepare
   if (options.out !== undefined) throw new RuntimeError('usage', cliText('benchRecoverOut'));
   if (existsSync(join(folder, 'report.json'))) throw new RuntimeError('usage', cliText('benchRecoverReport', { folder: safeText(displayPath(folder)) }));
   let recovered: Awaited<ReturnType<typeof recoverBench>>;
+  let verified: VerificationResultV3;
   try {
     // Through a start guard, a run whose run-end record exists keeps the outcome that record states.
     const recorded = guard?.recorded && agent.kind !== 'builtin' ? await guard.recorded(basename(resolve(folder))) : undefined;
     recovered = await recoverBench({ agent, tasks: prepared.tasks, world: prepared.world, references: prepared.references, seeds: options.seeds, repeats: options.repeats, timeoutSeconds: options.timeoutSeconds, maxActions: options.maxActions, mirrorRequested: options.mirror, mirror: 'off', keepEnv: options.keepEnv, ...(options.label !== undefined ? { label: options.label } : {}), ...(options.checks !== undefined ? { checks: options.checks } : {}) }, folder, recorded);
-    await verifyBenchV3(recovered.report, folder, libraryWorld);
+    verified = await verifyBenchV3(recovered.report, folder, libraryWorld);
   } catch (error) { if (error instanceof BenchReportError) throw new RuntimeError(error.code, cliText('benchRecoverRefused', { folder: safeText(displayPath(folder)), reason: error.message })); throw error; }
   const { report, remaining } = recovered;
   // The ledger first: a recovery whose records cannot be appended writes no report and can be repeated.
   const ledgered = guard?.recover && agent.kind !== 'builtin' ? await guard.recover(basename(resolve(folder)), report.runs) : null;
   await writeAtomic(join(folder, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  if (options.json) {
+    if (ledgered) process.stderr.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));
+    writeBenchReceipt(report, join(folder, 'report.json'), folder, { level: 're-verified', ...verified });
+    return 0;
+  }
   const judged = report.runs.filter(run => run.status !== 'infra_error').length;
   process.stdout.write(cliText('benchRecovered', { runs: report.runs.length, judged, unjudged: report.runs.length - judged, path: safeText(displayPath(join(folder, 'report.json'))), tasks: remaining.length ? remaining.join(',') : '—' }));
   if (ledgered) process.stdout.write(cliText('benchRecoveredLedger', { written: ledgered.written.length, void: ledgered.void.length, runs: ledgered.void.length ? ledgered.void.map(safeText).join(', ') : '—' }));

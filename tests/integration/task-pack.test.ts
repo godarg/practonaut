@@ -67,3 +67,22 @@ test('unexpected code in a pack stops validation and bench before any run is cre
   }
   assert.equal(existsSync(benches), false);
 });
+
+test('bench --json separates progress from the result and identifies the evidence for rechecking', async t => {
+  const { cli, dir, packs } = await authoredPack(t);
+  const out = join(dir, 'saved report.json');
+  const result = cli('--lang', 'de', 'bench', '--pack', 'release', '--packs-dir', packs, '--agent', 'oracle',
+    '--out', out, '--mirror', 'off', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  const receipt = JSON.parse(result.stdout);
+  const saved = JSON.parse(await readFile(out, 'utf8'));
+  assert.equal(receipt.schema, saved.schema);
+  assert.deepEqual(receipt.summary, saved.summary);
+  assert.deepEqual([receipt.verdictLevel, receipt.verification.level, receipt.mirror, receipt.interrupted],
+    ['session', 'consistency-checked', 'off', null]);
+  assert.equal(receipt.report.endsWith('saved report.json'), true);
+  assert.equal(result.stdout.includes('oracle.json'), false);
+  const rechecked = cli('report', out, '--verify', '--runs', receipt.runsDirectory, '--json');
+  assert.equal(rechecked.status, 0, rechecked.stderr);
+  assert.equal(JSON.parse(rechecked.stdout).verification.reverified, 1);
+});

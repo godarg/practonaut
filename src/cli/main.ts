@@ -224,8 +224,8 @@ export async function main(argv: string[]): Promise<number> {
     // Options without a command belong to play: `practonaut --no-open` is `practonaut play --no-open`.
     if (argv[0]?.startsWith("-") && !["--help", "-h", "--version", "-V"].includes(argv[0])) argv = ["play", ...argv];
     const [cmd, ...given] = argv;
-    // --json is a global switch for error output; validate, pack, doctor and tasks also take it.
-    const rest = cmd === "validate" || cmd === "pack" || cmd === "doctor" || cmd === "tasks" || cmd === "report" || cmd === "compare" ? given : given.filter(arg => arg !== "--json");
+    // --json is a global switch for error output; commands with structured output also take it.
+    const rest = cmd === "validate" || cmd === "pack" || cmd === "doctor" || cmd === "tasks" || cmd === "bench" || cmd === "report" || cmd === "compare" ? given : given.filter(arg => arg !== "--json");
     if (cmd !== undefined && (rest.includes("--help") || rest.includes("-h"))) {
       const text = commandHelp(cmd, getCliLanguage());
       if (text === undefined) throw new UsageError(cliText("commandUnknown", { command: safeText(cmd) }));
