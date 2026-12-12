@@ -101,10 +101,11 @@ test('a second Ctrl+C stops at once: the agent that ignores SIGTERM is killed, n
   }
 });
 
-test('Windows: a timed-out or interrupted agent is ended with its whole process tree', () => {
-  const calls: Array<[string, string[]]> = [], kills: Array<[number, string]> = [];
-  killProcessTree(4242, 'SIGTERM', 'win32', (command, args) => calls.push([command, args]), (pid, signal) => kills.push([pid, signal]));
-  assert.deepEqual(calls, [['taskkill', ['/pid', '4242', '/T', '/F']]]); assert.equal(kills.length, 0);
-  killProcessTree(4242, 'SIGTERM', 'linux', (command, args) => calls.push([command, args]), (pid, signal) => kills.push([pid, signal]));
+test('Windows: a timed-out or interrupted agent is ended with its whole process tree', async () => {
+  const calls: Array<[string, string[]]> = [], kills: Array<[number, string | 0]> = [];
+  const deps = { run: async (command: string, args: string[]) => { calls.push([command, args]); return 0; }, kill: (pid: number, signal: NodeJS.Signals | 0) => { kills.push([pid, signal]); }, env: { SystemRoot: 'C:\\Windows' } };
+  await killProcessTree(4242, 'SIGTERM', 'win32', deps);
+  assert.deepEqual(calls, [['C:\\Windows\\System32\\taskkill.exe', ['/pid', '4242', '/T', '/F']]]); assert.equal(kills.length, 0);
+  await killProcessTree(4242, 'SIGTERM', 'linux', deps);
   assert.deepEqual(kills, [[-4242, 'SIGTERM']], 'POSIX signals the process group');
 });

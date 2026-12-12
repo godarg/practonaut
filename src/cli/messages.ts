@@ -565,6 +565,10 @@ export const CLI_CATALOG = {
     "en": "practonaut bench: stopped at once (second interrupt); the agent was killed and no report was written. The run directory may hold an unfinished run.\n",
     "de": "practonaut bench: sofort beendet (zweiter Abbruch); der Agent wurde beendet, kein Bericht geschrieben. Das Laufverzeichnis kann einen unfertigen Lauf enthalten.\n"
   },
+  "benchForcedStopUnproven": {
+    "en": "practonaut bench: the end of the agent's process group (on Windows its process tree) is not proven; bench --recover checks it (agent.pid in its run folder).\n",
+    "de": "practonaut bench: das Ende der Prozessgruppe des Agenten (unter Windows seines Prozessbaums) ist nicht belegt; bench --recover prüft es (agent.pid im Laufordner).\n"
+  },
   "benchResume": {
     "en": "To resume, bench the remaining tasks: --tasks {tasks}",
     "de": "Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}"

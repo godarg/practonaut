@@ -146,6 +146,13 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- `bench --recover` no longer refuses a bench whose agent had ended because Windows had given the
+  agent's recorded process id to another process ("its agent (process N) still runs"). The bench now
+  removes `agent.pid` from a run folder once it has seen the agent's process group (on Windows its
+  process tree) end; it waits for that end within 5 s and says so when it is not proven. On Windows
+  it runs `taskkill` from the system root instead of looking it up on `PATH`, and waits for it, also
+  on a forced stop (a `taskkill` left running would die with the bench). The refusal names
+  `taskkill /F /T /PID <pid>` on Windows instead of `kill -9 -<pid>`.
 - On Windows, `bench` finds `PATH`, `PATHEXT` and `ComSpec` in any letter case, as Windows does,
   and starts an npm client shim (`codex.cmd`, `opencode.cmd`) through the system's `cmd.exe` even
   when the client's environment names only the client's folder on `PATH`. Before, a preset whose

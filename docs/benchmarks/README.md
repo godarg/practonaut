@@ -457,7 +457,7 @@ outside it is referenced, so it can be moved, archived or handed over:
 
 | Entry | Written | Content |
 |---|---|---|
-| `<task>-s<seed>-r<repeat>/` | per run | `agent/` (the agent's home), `agent.stdout`/`agent.stderr`, `agent.pid` (the agent's process id, for `--recover`), the judged artifacts `session.json`, `native.excalidraw` (with the mirror), `checker.json`, and the run evidence `calls.bridge.jsonl`, `calls.jsonl`, `mutations.jsonl`, `trace.json`, `board.svg` (§3) |
+| `<task>-s<seed>-r<repeat>/` | per run | `agent/` (the agent's home), `agent.stdout`/`agent.stderr`, `agent.pid` (the agent's process id, for `--recover`; removed once the bench has seen the agent's process group, on Windows its process tree, end), the judged artifacts `session.json`, `native.excalidraw` (with the mirror), `checker.json`, and the run evidence `calls.bridge.jsonl`, `calls.jsonl`, `mutations.jsonl`, `trace.json`, `board.svg` (§3) |
 | `world.pnworld` | after the last agent has ended; the runs' hosts loaded the world from the same bytes, hashed before the first run | the public world |
 | `references.json` | after the last agent has ended | `practonaut.bench-references/1`: task, source, world and action sequence of each referenced task |
 | `report.json` | at the end (unless `--out` names another place) | the report |
@@ -482,7 +482,8 @@ holds the checker's output is listed as judged and re-verified exactly as `repor
 folder whose artifacts or evidence were changed is refused, naming the run), every other run as an
 `infra_error` (`interrupted`, or the limit its client reported), and the output identifies tasks
 that still lack verdicts. It refuses while the killed bench's agent still runs (`agent.pid` in the run folder:
-end its process group first, on Windows its process tree with `taskkill /T /F /PID <pid>`), a folder that already holds a report, and run folders outside the
+end its process group first with `kill -9 -<pid>`, on Windows its process tree with `taskkill /F /T /PID <pid>`;
+the refusal names the command for its platform), a folder that already holds a report, and run folders outside the
 plan of the given arguments. The world and the references enter the folder only then, as with any
 report.
 
