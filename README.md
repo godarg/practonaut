@@ -20,7 +20,7 @@ history marks each change as yours or as the agent's (*Agent · claude-code*).
   <img width="416" alt="The same moment beside the board: the goal is not met yet, six of eight conditions are met, the arrow from 'Handle' to 'Close' is missing; below, the history lists the agent's five actions, each confirmed in the real Excalidraw" src="docs/assets/player-check-light.png">
 </picture>
 
-## Quick start in 60 seconds
+## Quick start
 
 Requires Node.js 22.18 or newer (macOS, Linux or Windows).
 
@@ -34,7 +34,22 @@ the real Excalidraw confirms each one, and the result check judges the end. It i
 result; Stop or Escape ends it. Before `setup` everything works model-only: actions are not
 confirmed in the real app, and a banner says so and names the download.
 
-Let an agent practise (Claude Code shown; any MCP client works):
+### Get your first score without a model account
+
+Run a known solution against one task. This checks your installation before you involve an agent.
+With Chromium installed, use the real engine.
+
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror required
+```
+
+Expect one pass. The oracle draws the missing arrow. This tells you the task is solvable.
+For a quick check without Chromium use `--mirror off`. That checks the deterministic model only.
+Keep the whole run folder to [recheck the result](docs/getting-started.md).
+
+### Connect your agent
+
+Let an agent practise (Claude Code shown, any MCP client works). The client may incur provider charges.
 
 ```bash
 claude mcp add practonaut -- npx -y practonaut mcp --task excalidraw/connect
@@ -66,15 +81,30 @@ solution passes and generated near misses fail. The same works in the Player und
 you can also record a demonstration in the real editor and have the rule confirmed by a second
 recording. See the [authoring guide](docs/authoring-guide.md).
 
+### Try a pack before drawing your own
+
+With the [development package installed locally](docs/release.md#5-try-a-development-build),
+run these commands in the installation directory. The first builds a checked example in
+`packs/first-flow`. The second runs its reference without a browser or model account.
+
+```bash
+npx practonaut tasks init first-flow
+npx practonaut bench --pack first-flow --agent oracle --mirror off
+```
+
+To use your own drawings, create a **new** pack using
+`tasks from-scenes start.excalidraw goal.excalidraw --out packs/my-flow`.
+Keep the oracle and earlier run folders outside the agent's file access.
+
 ### Share a task with your team
 
-In the [development build](docs/release.md#5-try-a-development-build), the folder created above
-is already a [task pack](docs/authoring-guide.md#share-a-local-task-pack). From its parent,
+In the [development build](docs/release.md#5-try-a-development-build), the `packs/first-flow` folder created above
+is already a [task pack](docs/authoring-guide.md#share-a-local-task-pack). From the installation directory,
 check every reference and run the real app with the built-in oracle.
 
 ```bash
-npx practonaut tasks validate-pack my-task --packs-dir .
-npx practonaut bench --agent oracle --pack my-task --packs-dir . --mirror required
+npx practonaut tasks validate-pack first-flow
+npx practonaut bench --agent oracle --pack first-flow --mirror required
 ```
 
 Share the folder with other benchmark authors. Give agents access through MCP so the reference
@@ -94,8 +124,8 @@ npx practonaut compare before/report.json after/report.json --fail-on-regression
 npx practonaut report ~/.practonaut/bench/<id>/report.json --junit runs.xml --card card --badge badge.svg
 ```
 
-Each run gets its own session and data folder; the agent reaches the session only through the
-Practonaut MCP tools and gets the same public task a person gets. The `claude-code` preset does not
+Each run gets its own session and data folder. Practonaut exposes the same public task to people
+and MCP agents. File and shell tools can still read reference data as your OS user (see [limits](#limits)). The `claude-code` preset does not
 pass provider keys, tokens or billing switches from your environment to Claude Code (a set
 `ANTHROPIC_API_KEY` would silently switch it to API billing), so Claude Code uses the login it has —
 your subscription, if you logged in with one; `--keep-env ANTHROPIC_API_KEY` passes a key on

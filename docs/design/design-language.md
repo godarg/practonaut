@@ -825,3 +825,13 @@ and the three instructions remain visible when the heading is above the viewport
 Four minors were deferred, covering text passing behind sticky controls while scrolled, English
 wording and the review status of an earlier recording. The browser test measures the heading
 position on the first frame and after docking. Stills cannot establish motion.
+
+On 2026-12-12 an independent Codex reviewer (@Brand) inspected Create before recording, after a
+refused start, during retry, in empty review, before a second recording and during it. Each round
+covered DE and EN, light and dark, at 320, 390, 1280 and 1366 px (96 views per round). Round 1
+on `a03136a` was conditional with zero blockers, one major and two minors. The recording bar
+obscured headings on repeat. Labels clipped on narrow screens and an empty recording offered to
+derive rules. Round 2 on `5f64118` passed with zero blockers, zero majors and one remaining minor.
+The bar has its own row, the source label fits and empty takes explain how to retry. The global
+theme selector still shortens “Dunkel” at 320 px. Manual assistive technology and zoom checks
+were outside this review.

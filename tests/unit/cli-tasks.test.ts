@@ -123,3 +123,46 @@ test('tasks from-scenes writes concrete prompts, checks resizes, and names the t
     assert.equal(validateWorld(JSON.parse(await readFile(join(dir, '___', 'world', 'world.json'), 'utf8'))).tasks[0]!.id, 'drawn-task');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('tasks init creates a checked example in a fresh directory, without overwriting user work', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'pn-init-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const run = (...args: string[]) => cli(['tasks', 'init', ...args, '--json'], dir);
+  for (const args of [[], ['../outside'], ['CON'], ['x', '--force'], ['x', 'y'], ['x', '--json']]) {
+    const bad = run(...args);
+    assert.equal(bad.status, 1, bad.stderr);
+    assert.equal(JSON.parse(bad.stderr).error.code, 'usage');
+  }
+  assert.deepEqual(await readdir(dir), []);
+  const first = run('first-flow');
+  assert.equal(first.status, 0, first.stderr);
+  const info = JSON.parse(first.stdout);
+  assert.deepEqual([info.ok, info.pack, info.world, info.oracle], [true, 'first-flow', 'packs/first-flow/world', 'packs/first-flow/oracle.json']);
+  assert.ok(info.summary.nearMisses > 0);
+  assert.equal(info.summary.oracleActions, 1);
+  const check = cli(['tasks', 'validate-pack', 'first-flow', '--json'], dir);
+  assert.equal(check.status, 0, check.stderr);
+  assert.deepEqual(JSON.parse(check.stdout).tasks, ['first-flow']);
+  const path = join(dir, info.oracle);
+  await writeFile(path, 'keep');
+  const again = run('first-flow');
+  assert.equal(again.status, 1);
+  assert.equal(await readFile(path, 'utf8'), 'keep');
+  const de = cli(['--lang', 'de', 'tasks', 'init', 'fluss'], dir);
+  assert.equal(de.status, 0, de.stderr);
+  assert.match(de.stdout, /^Geprüft/m);
+  assert.match(de.stdout, /^Üben: .*play packs\/fluss\/world$/m);
+  assert.match(de.stdout, /bench --pack fluss --agent oracle --mirror off/);
+});
+
+test('tasks init refuses a linked packs directory', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'pn-init-link-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const target = join(dir, 'outside');
+  await mkdir(target);
+  await symlink(target, join(dir, 'packs'), process.platform === 'win32' ? 'junction' : 'dir');
+  const result = cli(['tasks', 'init', 'first-flow', '--json'], dir);
+  assert.equal(result.status, 1);
+  assert.equal(JSON.parse(result.stderr).error.code, 'usage');
+  assert.deepEqual(await readdir(target), []);
+});
