@@ -40,3 +40,21 @@ can run, and a release path that does not depend on a long-lived registry token.
 
 A second maintainer, a hosted service, a change of registry, or npm changing its trusted
 publishing requirements.
+
+## Amendment 2026-12-12 · Keep the Linux gate complete as the library grows
+
+In [CI run 48971161212](https://github.com/godarg/practonaut/actions/runs/48971161212/job/150622079188),
+the Linux job started accessibility checks after 44 minutes. It reached three of the four groups
+of report pages before the 90-minute job limit. The draw.io conformance layer never started.
+
+Run the platform matrix, the accessibility suite and sandboxed draw.io conformance on separate
+runners for the same commit. Keep the two non-Linux platform checks and the secret scan under
+their existing names. Reserve the exact required name `test (ubuntu-latest)` for a job that
+always evaluates all three results, even after a failure. Only three explicit successes pass.
+The Linux platform job has a distinct name so it cannot satisfy that requirement on its own.
+The development package also depends on that decision. No job consumes another job's checkout,
+application runtime or credentials.
+
+For a tag, the read-only accessibility job must succeed before the read-only preparation job
+can start. Both check out the workflow revision. The preparation job still builds and smoke-tests
+the single tarball used for publication. The environment approval and publisher remain unchanged.
