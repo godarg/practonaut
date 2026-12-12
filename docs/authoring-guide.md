@@ -80,9 +80,10 @@ A task from two drawings has one variant: every seed shows the same board. Run i
 `--repeats`, not with more seeds, which would count the same board as several instances (`bench` says
 so on stderr, `seeds_share_variant`).
 
-Before any run the checker must accept the oracle for every seed (`bench_oracle_invalid` otherwise);
-the report compares each run with its length. MCP omits the oracle. If the agent has filesystem tools,
-keep the source and earlier bench folders outside its readable files. Without
+The checker must accept the oracle for every seed before the bench starts. A failed reference
+gives `bench_oracle_invalid`. MCP does not expose the oracle. An agent with file or shell access
+can still read the source files and previous bench folders. See [isolation and its limits](benchmarks/README.md#4-isolation-and-its-limits).
+The report's efficiency compares each run with the length of the reference. Without
 `--oracle` a task is benched with "no reference". The bench folder stores the world and the
 reference, so `report --verify` re-judges it anywhere, also after `my-task/` was edited or deleted.
 Keep `oracle.json` beside the world folder, not inside it: a world folder packs only `world.json`
@@ -127,7 +128,11 @@ Keep the whole bench folder when you move it. You can delete the source pack aft
 For a shared directory, add `--packs-dir ../shared` to validation and bench. This resolves
 `handoff` to `../shared/handoff`. The name starts with an ASCII letter or digit and contains
 up to 64 ASCII letters, digits, underscores or hyphens in total. Windows device names are
-reserved on every platform. The name is local. Reports identify the world by its own ID,
+reserved on every platform. The name is local. The pack's world selects the application. For example, a pack
+built from the draw.io library uses draw.io, including for `bench --pack handoff --tasks connect`.
+Use the IDs in the pack without a library prefix. For the real draw.io mirror, first follow
+[the adapter setup](adapters/drawio.md#setup). The starter pack from `tasks init` uses Excalidraw.
+Reports identify the world by its own ID,
 version and content hash.
 
 | Entry | Purpose |

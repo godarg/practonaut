@@ -33,13 +33,14 @@ Practice:
   play [world|task]  start a practice session and open it in your browser
   tasks init <name>   create a checked example pack from bundled drawings
   tasks validate-pack <name>   check a local pack and its references
-  tasks list|show    the bundled Excalidraw task library (play <task-id> opens one)
+  tasks list|show    the bundled Excalidraw task library (play <task-id> opens one; drawio/<task-id>: on draw.io)
   serve [world]      same as play; for scripts use --no-open
   mcp --task <task>  MCP server (stdio) with its own session, for any MCP agent
   bench --agent <a>  score an agent on the task library or your own world (independent checker)
   report <file>      show a bench report as a table, an HTML page, JUnit XML or a result card
   compare <a> <b>    compare two bench reports instance by instance (instance regressions, McNemar)
   setup              download the Chromium headless shell once for the real Excalidraw mirror
+                     (--app drawio: also the pinned draw.io release, on request)
   doctor             check the environment
 
 Worlds and results:
@@ -67,13 +68,14 @@ Verwendung:
   play [Welt|Aufgabe] Übungssitzung starten und im Browser öffnen
   tasks init <Name>   geprüftes Beispielpaket aus mitgelieferten Zeichnungen erstellen
   tasks validate-pack <Name>   lokales Paket und Referenzen prüfen
-  tasks list|show    die mitgelieferte Excalidraw-Aufgabenbibliothek (play <Aufgaben-ID> öffnet eine)
+  tasks list|show    die mitgelieferte Excalidraw-Aufgabenbibliothek (play <Aufgaben-ID> öffnet eine; drawio/<Aufgaben-ID>: auf draw.io)
   serve [Welt]       wie play; für Skripte --no-open verwenden
   mcp --task <Aufg.> MCP-Server (stdio) mit eigener Sitzung, für jeden MCP-Agenten
   bench --agent <a>  Agenten an der Aufgabenbibliothek oder eigener Welt bewerten (unabhängiger Prüfer)
   report <Datei>     Bench-Bericht als Tabelle, HTML-Seite, JUnit-XML oder Ergebniskarte zeigen
   compare <a> <b>    zwei Bench-Berichte Instanz für Instanz vergleichen (Instanz-Regressionen, McNemar)
   setup              Chromium Headless Shell einmalig für die echte Excalidraw-Spiegelung laden
+                     (--app drawio: auf Wunsch auch das gepinnte draw.io-Release)
   doctor             Umgebung prüfen
 
 Welten und Ergebnisse:
@@ -133,10 +135,10 @@ Ctrl+C beendet die Sitzung. Exporte sind normale Browser-Downloads.`,
 };
 
 const TASKS: Text = {
-  en: `Usage: practonaut tasks list [--json]
+  en: `Usage: practonaut tasks list [drawio/all] [--json]
        practonaut tasks init <name> [--json]
        practonaut tasks validate-pack <name> [--packs-dir <dir>] [--seed-list <seeds>] [--json]
-       practonaut tasks show <task-id> [--oracle] [--json]
+       practonaut tasks show [drawio/]<task-id> [--oracle] [--json]
        practonaut tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>
                                     [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                     [--force] [--json]
@@ -144,16 +146,17 @@ const TASKS: Text = {
 init creates a two-step diagram in a new ./packs/<name> folder. Try practonaut tasks init first-flow.
 validate-pack checks every reference under ./packs/<name> for the requested seeds (default 1).
 list and show describe the bundled Excalidraw task library; --oracle adds the reference solution.
+drawio/all and drawio/<task-id> name the same tasks in the draw.io library (play drawio/<task-id>).
 from-scenes turns two drawings into a task: the difference becomes the goal (counts, labels, shapes,
 colours, frames, groups and arrows by their end labels; --layout relative adds left-to-right order,
 --align keeps aligned rows and columns within --tolerance, default 8 px), with error classes, a
 reference solution and near misses. It writes <dir>/world/world.json (practise it with
 practonaut play <dir>/world) and <dir>/oracle.json beside it. The goal scene must pass the
 independent checker and the start scene must fail, or nothing is written.`,
-  de: `Verwendung: practonaut tasks list [--json]
+  de: `Verwendung: practonaut tasks list [drawio/all] [--json]
             practonaut tasks init <Name> [--json]
             practonaut tasks validate-pack <Name> [--packs-dir <Ordner>] [--seed-list <Seeds>] [--json]
-            practonaut tasks show <Aufgaben-ID> [--oracle] [--json]
+            practonaut tasks show [drawio/]<Aufgaben-ID> [--oracle] [--json]
             practonaut tasks from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>
                                          [--task <id>] [--layout relative] [--align] [--tolerance <px>]
                                          [--force] [--json]
@@ -161,6 +164,7 @@ independent checker and the start scene must fail, or nothing is written.`,
 init erstellt ein Diagramm mit zwei Schritten im neuen Ordner ./packs/<Name>. Beispiel: practonaut tasks init first-flow.
 validate-pack prüft jede Referenz in ./packs/<Name> mit den angegebenen Seeds (Standard 1).
 list und show beschreiben die mitgelieferte Excalidraw-Aufgabenbibliothek; --oracle zeigt die Referenzlösung.
+drawio/all und drawio/<Aufgaben-ID> nennen dieselben Aufgaben in der draw.io-Bibliothek (play drawio/<Aufgaben-ID>).
 from-scenes macht aus zwei Zeichnungen eine Aufgabe: Der Unterschied wird zum Ziel (Anzahlen, Beschriftungen,
 Formen, Farben, Rahmen, Gruppen und Pfeile über die Beschriftungen ihrer Enden; --layout relative ergänzt die
 Reihenfolge von links nach rechts, --align hält ausgerichtete Zeilen und Spalten innerhalb von --tolerance,
@@ -216,12 +220,13 @@ configuration) and {prompt}, and is started without a shell (the prompt is also 
 reference solution, random acts at random; neither uses a language model. Scoring uses only the host's
 history and a separate checker after the agent stops. Defaults: the task library, all tasks, seeds 1…n with
 --seeds (1), 1 repeat, 300 s, 50 actions.
---pack loads a world and its references from ./packs/<name>. Omit --world and --oracle.
---world benches your own world (for example one made with tasks from-scenes); --oracle gives a task's
-reference solution (the oracle.json beside the world). The checker must accept it before any run.
-MCP omits references. Agents with file access may still read them. Isolate the source files and previous
-bench folders. Without a reference a task has no efficiency. After the last agent has ended, the
-world and the references are stored in the bench folder, so report --verify can re-judge it anywhere.
+--pack loads a world and its references from ./packs/<name>. Use the pack's own task IDs without a
+library prefix. Omit --world and --oracle.
+--world runs your own world. --oracle supplies a reference solution (oracle.json beside the world).
+The checker must accept each reference before the bench starts. Efficiency needs a reference.
+Practonaut does not expose references through MCP. Agents with file or shell access can still read
+packs, the library and previous bench folders. Disable those tools or isolate agents from those files.
+After the last agent exits, the bench saves the world and references so report --verify works anywhere.
 --checks <n> allows n checks per run. A task's own limits (actions, checks) always apply; --checks can only
 lower its check limit, and --max-actions stays the outer cap on act, undo and reset calls.
 The claude-code preset gets no provider keys, tokens or billing switches (*_API_KEY, *_AUTH_TOKEN,
@@ -251,12 +256,13 @@ MCP-Konfiguration) und {prompt} und startet ohne Shell (der Prompt kommt auch ü
 Referenzlösung, random handelt zufällig; beide ohne Sprachmodell. Bewertet wird nur aus der Host-Historie und
 mit einem getrennten Prüfer nach dem Ende des Agenten. Standard: die Aufgabenbibliothek, alle Aufgaben, mit
 --seeds die Seeds 1…n (1), 1 Wiederholung, 300 s, 50 Aktionen.
---pack lädt Welt und Referenzen aus ./packs/<Name>. --world und --oracle weglassen.
---world bewertet Ihre eigene Welt (zum Beispiel eine aus tasks from-scenes); --oracle gibt die Referenzlösung
-einer Aufgabe an (oracle.json neben der Welt). Der Prüfer muss sie vor dem Start bestätigen.
-MCP übermittelt keine Referenzen. Agenten mit Dateizugriff können sie lesen. Schützen Sie die Quelldateien
-und frühere Bench-Ordner. Ohne Referenz entfällt die Effizienz. Nach dem letzten Lauf werden Welt und
-Referenzen im Bench-Ordner gespeichert, sodass report --verify ihn überall neu beurteilen kann.
+--pack lädt Welt und Referenzen aus ./packs/<Name>. Verwenden Sie die Aufgaben-IDs des Pakets ohne
+Bibliothekspräfix. Lassen Sie --world und --oracle weg.
+--world lädt Ihre eigene Welt. --oracle gibt eine Referenzlösung an (oracle.json neben der Welt).
+Der Prüfer muss jede Referenz vor dem Start bestätigen. Die Effizienzmessung setzt eine Referenz voraus.
+Über MCP erhält der Agent keine Referenzen. Mit Datei- oder Shellzugriff kann er Pakete, die Bibliothek
+und frühere Ergebnisse lesen. Sperren Sie diese Werkzeuge oder isolieren Sie den Agenten von den Dateien.
+Nach dem letzten Lauf speichert Practonaut Welt und Referenzen für report --verify im Bench-Ordner.
 --checks <n> erlaubt n Prüfungen je Lauf. Die eigenen Limits einer Aufgabe (Aktionen, Prüfungen) gelten immer;
 --checks kann ihr Prüflimit nur senken, und --max-actions bleibt die äußere Grenze für act, undo und reset.
 Die Voreinstellung claude-code bekommt keine Anbieterschlüssel, -token oder Abrechnungsschalter
@@ -354,16 +360,28 @@ Lauf enthält. --verify rechnet jeden Bericht zuerst aus seinem eigenen Ordner n
 statische Seite (auch für Berichte, die sich nicht vergleichen lassen).`,
   },
   setup: {
-    en: `Usage: practonaut setup
+    en: `Usage: practonaut setup [--app drawio [--from <file>]]
 
 Downloads the one thing the real Excalidraw mirror needs, Playwright's pinned Chromium headless shell
 (about 105 to 130 MB depending on the platform; the exact size is printed first), or reuses its cache.
-Without it, practice runs model-only. Installing Practonaut never downloads a browser by itself.`,
-    de: `Verwendung: practonaut setup
+Without it, practice runs model-only. Installing Practonaut never downloads a browser by itself.
+
+--app drawio also downloads the pinned, unmodified draw.io release (draw.war, 48,442,174 bytes), or
+checks a copy given with --from, and keeps it only when its size and SHA-256 match the pin. Nothing
+else ever downloads it. draw.io's mirror needs the Chromium sandbox; setup says when this system
+refuses it. draw.io is a registered trademark; Practonaut is not affiliated with, endorsed or
+sponsored by draw.io Ltd or draw.io AG.`,
+    de: `Verwendung: practonaut setup [--app drawio [--from <Datei>]]
 
 Lädt das Einzige, was die echte Excalidraw-Spiegelung braucht: Playwrights gepinnte Chromium Headless Shell
 (etwa 105 bis 130 MB je nach Plattform; die genaue Größe steht vorher da), oder nutzt den Cache.
-Ohne sie läuft Übung nur im Modell. Die Installation von Practonaut lädt nie selbst einen Browser.`,
+Ohne sie läuft Übung nur im Modell. Die Installation von Practonaut lädt nie selbst einen Browser.
+
+--app drawio lädt zusätzlich das gepinnte, unveränderte draw.io-Release (draw.war, 48.442.174 Bytes)
+oder prüft eine mit --from übergebene Kopie und behält es nur, wenn Größe und SHA-256 dem Pin
+entsprechen. Nichts anderes lädt es je. Die draw.io-Spiegelung braucht die Chromium-Sandbox; setup
+sagt, wenn dieses System sie verweigert. draw.io ist eine eingetragene Marke; Practonaut ist mit
+draw.io Ltd und draw.io AG nicht verbunden und wird von ihnen weder unterstützt noch gesponsert.`,
   },
   doctor: {
     en: `Usage: practonaut doctor [--adapter] [--dev] [--json]
