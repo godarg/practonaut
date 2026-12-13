@@ -181,7 +181,7 @@ solution and near misses. List them with `npx practonaut tasks list`. Open one w
 The [development build with the draw.io adapter](docs/getting-started.md#drawio-optional-opt-in)
 includes the same 16 tasks under `drawio/<task>`. You can list them with `tasks list drawio/all`
 before downloading the app. Use matching tasks, seeds and repeats to pair the two libraries in
-`compare`. See the [earlier comparison on commit `43e7416`](docs/benchmarks/drawio/README.md).
+`compare`. See the [comparison on commit `d44e6e3`](docs/benchmarks/drawio/README.md).
 
 | Task | Level | Reference actions | Goal |
 |---|---|---|---|

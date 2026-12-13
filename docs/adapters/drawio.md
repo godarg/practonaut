@@ -162,8 +162,9 @@ the library this Practonaut ships for the stored world's application and binds i
 library's oracle file. The challenge generator writes any family for draw.io with `--app drawio`
 (`node tools/challenge.ts generate <family> --set dev --app drawio --out <dir>`).
 
-The [measurements on commit `43e7416`](../benchmarks/drawio/README.md) include three runs and
-a comparison of both libraries using the real mirrors. Each release needs fresh measurements.
+The [measurements on commit `d44e6e3`](../benchmarks/drawio/README.md) include three runs of 337
+sequences each and a comparison of both libraries using the real mirrors. Each release needs fresh
+measurements.
 
 ## In the Player and the CLI
 

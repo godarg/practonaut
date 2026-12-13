@@ -13,7 +13,7 @@ import { validateBenchReportV3 } from '../../src/bench/report.ts';
 import { compareReports } from '../../src/bench/compare.ts';
 import { summaryProblems } from '../../tools/require-drawio-summary.ts';
 import { addedBenchFolder, benchEntries, checkoutSample } from '../../tools/drawio-evidence.ts';
-import { checkoutOf } from '../support/drawio-run.ts';
+import { checkoutOf, plannedSequences } from '../support/drawio-run.ts';
 import { spawnSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), dir = join(root, 'docs/benchmarks/drawio');
@@ -40,11 +40,25 @@ test('compare pairs all 48 task identities with equal run counts and no differen
   assert.deepEqual([committed.baseline.verification, committed.candidate.verification, committed.comparison.paired], ['re-verified', 're-verified', 48]);
 });
 
-test('the three-run summary: complete, every run 303 sequences, every task as expected, no disagreement, bound to the commit the README names', () => {
+/** What the protocol plans, from its source (tests/support/drawio-run.ts), not a number copied here: every
+ * sequence key, and per task (the key without its case and kind) how many references, near misses and starts. */
+function protocol(): { keys: string[]; tasks: Map<string, { referencesPassed: number; nearMissesFailed: number; startsFailed: number }> } {
+  const planned = plannedSequences(), tasks = new Map<string, { referencesPassed: number; nearMissesFailed: number; startsFailed: number }>();
+  for (const sequence of planned) {
+    const task = sequence.key.split('/').slice(0, -2).join('/'), entry = tasks.get(task) ?? { referencesPassed: 0, nearMissesFailed: 0, startsFailed: 0 };
+    entry[sequence.kind === 'reference' ? 'referencesPassed' : sequence.kind === 'start' ? 'startsFailed' : 'nearMissesFailed']++;
+    tasks.set(task, entry);
+  }
+  return { keys: planned.map(sequence => sequence.key), tasks };
+}
+
+test('the three-run summary: complete, every run every planned sequence, every task as expected, no disagreement, bound to the commit the README names', () => {
   const text = readFileSync(join(dir, 'conformance-summary.json'), 'utf8');
-  const summary = JSON.parse(text) as { commit: string; dirty: boolean; chromium: string; sandbox: { policy: string; observed: Array<{ processes: number; noSandbox: number }> }; runs: Array<{ order: string; sequences: number; refusedRequests: number; byTask: Record<string, { referencesPassed: string; nearMissesFailed: string; startsFailed: string }> }>; pin: { version: string } };
+  const summary = JSON.parse(text) as { commit: string; dirty: boolean; chromium: string; sandbox: { policy: string; observed: Array<{ processes: number; noSandbox: number }> }; runs: Array<{ order: string; sequences: number; refusedRequests: number; byTask: Record<string, { referencesPassed: string; nearMissesFailed: string; startsFailed: string }> }>; pin: { version: string }; sequences: Record<string, unknown> };
+  const plan = protocol();
   // Made from a clean checkout of one commit, over every planned sequence; the README says which commit.
-  assert.deepEqual(summaryProblems(text, { commit: summary.commit, planned: 303 }), []);
+  assert.deepEqual(summaryProblems(text, { commit: summary.commit, planned: plan.keys.length }), []);
+  assert.deepEqual(Object.keys(summary.sequences).sort(), [...plan.keys].sort(), 'the summary holds exactly the sequences the protocol plans');
   assert.equal(summary.dirty, false);
   assert.ok(readFileSync(join(dir, 'README.md'), 'utf8').includes(summary.commit.slice(0, 7)), 'the README names the summary\'s commit');
   // The sandbox and the browser are observations of each run, not settings (review m2c).
@@ -54,9 +68,15 @@ test('the three-run summary: complete, every run 303 sequences, every task as ex
   assert.deepEqual(summary.runs.map(run => run.order), ['forward', 'reverse', 'shuffle']);
   assert.equal(summary.pin.version, '32.4.1');
   for (const run of summary.runs) {
-    assert.equal(run.sequences, 303); assert.equal(run.refusedRequests, 0);
-    assert.equal(Object.keys(run.byTask).length, 16 + 15);
-    for (const [task, counts] of Object.entries(run.byTask)) for (const value of Object.values(counts)) { const [done, total] = value.split('/').map(Number); assert.equal(done, total, `${run.order} ${task}`); }
+    assert.equal(run.sequences, plan.keys.length); assert.equal(run.refusedRequests, 0);
+    assert.deepEqual(Object.keys(run.byTask).sort(), [...plan.tasks.keys()].sort(), `${run.order}: the tasks the protocol plans`);
+    for (const [task, counts] of Object.entries(run.byTask)) for (const slot of ['referencesPassed', 'nearMissesFailed', 'startsFailed'] as const) {
+      const value = counts[slot];
+      assert.equal(typeof value, 'string', `${run.order} ${task} ${slot}: present`);
+      const [done, total] = value.split('/').map(Number);
+      assert.equal(total, plan.tasks.get(task)?.[slot], `${run.order} ${task} ${slot}: the planned number`);
+      assert.equal(done, total, `${run.order} ${task} ${slot}`);
+    }
   }
 });
 

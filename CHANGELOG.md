@@ -18,10 +18,10 @@ draw.io AG.
 
 - The Player shows how to turn your own steps in Practice or the Excalidraw editor
   into a task. It offers commands for bundled exercises and local CC0 world/2
-  folders or packages. See the [authoring guide](docs/authoring-guide.md).
+  folders or packages. See the [authoring guide](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/authoring-guide.md).
 - After a temporary connection failure during reload, you can retry in the same
   tab without repeating your last action.
-- Internal scenario host for scripted changes during a task ([PADR-0048](docs/adr/0048-co-actor-scenario.md)).
+- Internal scenario host for scripted changes during a task ([PADR-0048](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/adr/0048-co-actor-scenario.md)).
   Ordinary practice and benchmarks still refuse scheduled worlds until all acceptance checks pass.
   On that host the Player lists the colleague's announced changes with the outcome first and marks
   who made each edit, EN and DE; `observe` and the Player describe a planned change as an
@@ -32,7 +32,7 @@ draw.io AG.
 - `tasks from-scenes` now writes the reference with owner-only permissions on POSIX.
   Replacing a reference with `--force` preserves other links to the old file.
 
-- Layout clauses in world/2 ([PADR-0047](docs/adr/0047-bounded-spatial-predicates.md), issue #48):
+- Layout clauses in world/2 ([PADR-0047](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/adr/0047-bounded-spatial-predicates.md), issue #48):
   six operators — `noOverlap`, `aligned`, `evenlySpaced`, `within`, `arrowsNoCrossing`,
   `arrowsClearOfSteps` — judged on boxes and on straight lines between step centres, in exact
   integers, over closed selections (every object, outside every frame, or in a frame by name) with an
@@ -54,7 +54,7 @@ draw.io AG.
   the distribution of its topology parts, lanes, stated clauses per lane and their combinations. The
   0.2.0 round declaration keeps its five families.
   `tasks from-scenes`' state-based core takes extra goal clauses and near-miss candidates.
-- Try `codex`, `codex-oss` and `opencode-local` with the [preset guide](docs/benchmarks/README.md).
+- Try `codex`, `codex-oss` and `opencode-local` with the [preset guide](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/benchmarks/README.md).
   The reports distinguish the model requested from what the client reported. Local routing alone
   proves neither tool isolation nor billing. These presets are experimental and cannot enter
   the release challenge.
@@ -62,11 +62,29 @@ draw.io AG.
 - `tasks init first-flow` creates a checked local task pack from two bundled drawings.
   Run its reference with `bench --pack first-flow --agent oracle --mirror off`.
 
-- `bench --json` writes a machine-readable summary on stdout after saving the report.
+- `bench --json` writes a machine-readable summary on stdout once the report and every requested
+  export are saved. If a recheck or export fails after the report is saved, stdout stays empty and
+  the error on stderr includes `recovery.report`, `recovery.runsDirectory` and `recovery.resume`.
   Scripts that parsed the previous table should omit `--json`. Exit codes are unchanged.
 
+- `bench --html <new.html>` rechecks the run artifacts and saves a static report after the bench.
+- `bench --verdict <new.json>` and `report <bench.json> --verify --verdict <new.json>` recheck the run
+  artifacts and write a small self-reported verdict file for deterministic graders
+  (`practonaut.verdict/1`, [PADR-0053](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/adr/0053-deterministic-grader-verdicts.md)). Only a
+  complete bench whose runs all passed and ended normally gets `pass`; otherwise the outcome is
+  `fail`, `incomplete`, `unjudged`, `agent_failed` or `timeout`. Each file must be new.
+- `report`, `report --runs` and `compare` accept a path that starts with `~/` and read it from your
+  home folder without a shell, so the paths `bench` prints can be pasted back. `./~/…` still names a
+  folder called `~`.
+- A comparison GitHub Action at the repository root (`action.yml`, `action/compare.mjs`; see the
+  [CI guide](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/benchmarks/ci-action.md)) rechecks two saved bench folders with a pinned
+  Practonaut installation and fails on an instance regression or on incomplete evidence (fewer than
+  three judged repeats per instance on either side, or both inputs the same report). It sets
+  `outcome` (`clear`, `regression` or `invalid`), `instances` and `regressions`. This is a
+  development feature and is not part of the npm package.
+
 - **draw.io as application #2** (PADR-0049, proposed; roadmap 0.3.0 Must 2; [adapter
-  page](docs/adapters/drawio.md)): worlds whose `app.adapterId` is `drawio` (32.4.1, world/2 only)
+  page](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/adapters/drawio.md)): worlds whose `app.adapterId` is `drawio` (32.4.1, world/2 only)
   are practised, mirrored and checked like Excalidraw worlds. draw.io is a registered trademark;
   Practonaut is not affiliated with, endorsed or sponsored by draw.io Ltd or draw.io AG.
   - `npm run test:drawio` builds the engine and Player before testing the CLI on a clean checkout.
@@ -125,16 +143,59 @@ draw.io AG.
     own font on a light ground in both themes, with no dark-mode filter; the note under the pair says
     how the target schematic differs. A report or compare page that names draw.io, and a draw.io
     session's Player under "Rules and origins", carry the trademark notice once, EN and DE.
-  - [Historical measurements](docs/benchmarks/drawio/README.md) on `43e7416` cover three conformance
-    runs and both libraries with the oracle and `--mirror required`. All 48 task identities paired
-    with identical outcomes on that build. The release requires fresh measurements.
-    `tools/drawio-evidence.ts` rebuilds them on a clean release commit and refuses a summary
-    (schema `practonaut.drawio-conformance/2`, with the Chromium version and the observed sandbox) made
-    on another commit, from a dirty checkout or over fewer sequences than planned.
+  - [Release measurements](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/benchmarks/drawio/README.md) on commit `d44e6e3` (macOS, arm64):
+    three conformance runs of 337 sequences each agree (in every run 66 of 66 references passed,
+    205 of 205 near misses and 66 of 66 starts failed; 0 disagreements; Chromium's sandbox observed
+    in every run). The oracle passed 48 of 48 runs on both libraries with `--mirror required`, and
+    `compare` pairs all 48 task identities with 0 discordant outcomes. `tools/drawio-evidence.ts`
+    rebuilds them on a clean release commit and refuses a summary (schema
+    `practonaut.drawio-conformance/2`, with the Chromium version and the observed sandbox) made on
+    another commit, from a dirty checkout or over another number of sequences than planned.
 - A workflow check in `npm run check` (`tools/check-workflows.ts`): every cache and upload path and
   release asset must be listed in `.github/workflow-allowlist.json`, every other action must be on its
   list and pinned by SHA, and the draw.io CI steps must share one home and run without
   `PRACTONAUT_CHROMIUM_SANDBOX`. `test:pack` refuses a `.war` or zip archive in the tarball.
+- **The 0.3.0 gate tool** ([PADR-0042](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/adr/0042-gate-for-families-on-toolchains.md), accepted
+  with an amendment; roadmap 0.3.0 P1, issue #44): `node tools/challenge.ts` gates units
+  (`<family>.<toolchain>`) in shape B — a probe plan committed and pushed before the first pre-probe
+  run, Opus's 7-instance pre-probe (1–5 passes admit) and its committed record, the round declaration
+  `practonaut.challenge-declaration/2` (ladder with preset, requested model, attestation and billing;
+  funding that keeps 40 runs; held-out seeds from the unit and the pre-probe digest `/2`), the held-out
+  set, the preflight, and the gate report `/2` in Markdown and JSON, with a second round at α = 0.025
+  on new instances (0.075 over both rounds, as the report says). It reads `practonaut.bench/3`
+  session-level reports only; a run counts as attested only from values a shipped parser re-derived
+  from its bound stdout, and a run is exempt from a budget only by its re-derived structure. Every run
+  on a round's instances — by task identity, on any world, under any purpose, plan or declaration —
+  counts for the round and is in one repeat check, in the preflight too; a round is not declared again
+  once its held-out runs started; a start without its run-end record is void whatever its folder
+  holds (counted, not scored, not benched again, named; a void pre-probe run refuses the pre-probe);
+  a non-run counts against passing for discrimination and the headroom ceiling; funding is read from
+  the ledger and re-derived by the gate. Shape A,
+  any preset but `claude-code` as a ladder agent, a local agent, too small or too large rounds and
+  units outside the preregistration (approved only by name) are refused by name.
+- **The release ledger and its start guard**: every model run the project makes takes a start entry
+  in an append-only, hash-chained ledger before its client starts, and a run-end record with its
+  hashes when it ends; a start that would pass 800 model runs is refused before the client starts
+  (`release_budget_exhausted`; the cap is the release's, never the file's). One local ledger per
+  user and repository, under `PRACTONAUT_HOME` and keyed by the repository's one root commit read
+  without replace refs (a fork shares it; a history with more than one root is refused,
+  `repository_roots`), is shared with one lock by every clone, worktree and branch; every ledger
+  command refuses a shallow clone (`shallow_clone`), a `PRACTONAUT_HOME` not named fully
+  (`home_not_fully_qualified`), and a `--folder` whose committed ledger lies outside the checkout
+  (`ledger_outside_repository`), behind a link inside it (`ledger_path_link`) or in any folder but
+  the release's (`ledger_not_release_folder`; another letter case of the release folder is the same
+  folder where the file system ignores case); `ledger init`
+  refuses an existing ledger first, pushed versions that are not one history and model-run folders
+  outside every pushed version, and starts from the longest pushed version. Benches reach it through
+  `node tools/challenge.ts bench --purpose … -- <bench arguments>`, which refuses a round's start on
+  another world or instance than the round's; a killed bench, or one whose run-end could not be
+  appended (it stops without a report), is recovered through it with `--recover`, which appends the
+  run-end records its folders prove and keeps the outcome of every run-end record already appended.
+  The committed copy (`docs/benchmarks/challenge/0.3.0/release-ledger.jsonl`) is written from it,
+  every committed version on HEAD and on every remote-tracking branch must be a prefix of the
+  current one (a shallow clone is refused), and `probe`, `declare` and `gate` read a run only once
+  both its records are pushed and refuse a round whose instances were run outside the ledger. 0.3.0
+  counts from zero: the 0.2.0 rounds stay readable and are never counted.
 
 ### Changed
 
@@ -145,7 +206,7 @@ draw.io AG.
   platform, measured for the pinned browser; `setup --help` names that range.
 - **Create** opens the two-drawing workflow. For an earlier three-step repair
   or a saved repair project, start `practonaut play --legacy-repair`.
-- The [first challenge round](docs/benchmarks/challenge/findings.md) is explained in plain language:
+- The [first challenge round](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/benchmarks/challenge/findings.md) is explained in plain language:
   on each of five task families the strongest model solved every held-out instance, so none
   qualified for the challenge tier. A unit test checks its numbers against the preregistration,
   ledger and gate reports.
@@ -167,6 +228,18 @@ draw.io AG.
 - The native export file is named by its app's format: `practonaut.excalidraw` or `practonaut.drawio`
   (Player download, `run --export`). A world whose app has no editor workspaces (draw.io) gets the
   board workspace only.
+- `report` and `compare` refuse a report in which a completed run records a nonzero agent exit code
+  (`agentExitCode`), even when its drawing passes; older recovered runs without an exit code stay
+  readable.
+- The 0.2.0 challenge gate's `declare` and `gate` are replaced by the 0.3.0 ones; the 0.2.0
+  declarations (`/1`) and round ledgers are only read. The bench runner takes an optional start guard
+  (`practonaut bench` itself is unchanged), and `report --verify` of a /3 report also names the runs
+  whose client values it re-derived.
+- The world/2 Excalidraw reader rounds a step's box by its edges (PADR-0047 decision 10): a shared
+  edge stays one integer, so boxes that touch in the file touch when judged, and a negative width or
+  height keeps the box where it is drawn (before, x and width were rounded separately and a negative
+  size moved the box). Integer drawings and the bundled library are unchanged. The reader also lists
+  collapsed and rotated steps for the reading rules of a layout unit.
 
 ### Fixed
 
@@ -174,7 +247,7 @@ draw.io AG.
   limit. Excalidraw stores such a label wrapped, with extra line feeds, and both
   readers refused the host's own export of a board the actions allow. Line feeds of
   the wrapping now count on their own; the label limit is unchanged
-  ([PADR-0048](docs/adr/0048-co-actor-scenario.md), addendum on wrapped labels).
+  ([PADR-0048](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/docs/adr/0048-co-actor-scenario.md), addendum on wrapped labels).
 - A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
   with its paired results and a `gate` reason. Exit codes stay the same. For automated
   checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.
@@ -319,59 +392,9 @@ appears on `next`. The [development archive](docs/release.md#5-try-a-development
   too (a rollback that fails closes the shell, and the host's mirror starts a new one); PNG
   capture and artifact hashes. The Excalidraw adapter keeps read, write, projection, integrity and
   SVG.
-- **The 0.3.0 gate tool** ([PADR-0042](docs/adr/0042-gate-for-families-on-toolchains.md), accepted
-  with an amendment; roadmap 0.3.0 P1, issue #44): `node tools/challenge.ts` gates units
-  (`<family>.<toolchain>`) in shape B — a probe plan committed and pushed before the first pre-probe
-  run, Opus's 7-instance pre-probe (1–5 passes admit) and its committed record, the round declaration
-  `practonaut.challenge-declaration/2` (ladder with preset, requested model, attestation and billing;
-  funding that keeps 40 runs; held-out seeds from the unit and the pre-probe digest `/2`), the held-out
-  set, the preflight, and the gate report `/2` in Markdown and JSON, with a second round at α = 0.025
-  on new instances (0.075 over both rounds, as the report says). It reads `practonaut.bench/3`
-  session-level reports only; a run counts as attested only from values a shipped parser re-derived
-  from its bound stdout, and a run is exempt from a budget only by its re-derived structure. Every run
-  on a round's instances — by task identity, on any world, under any purpose, plan or declaration —
-  counts for the round and is in one repeat check, in the preflight too; a round is not declared again
-  once its held-out runs started; a start without its run-end record is void whatever its folder
-  holds (counted, not scored, not benched again, named; a void pre-probe run refuses the pre-probe);
-  a non-run counts against passing for discrimination and the headroom ceiling; funding is read from
-  the ledger and re-derived by the gate. Shape A,
-  any preset but `claude-code` as a ladder agent, a local agent, too small or too large rounds and
-  units outside the preregistration (approved only by name) are refused by name.
-- **The release ledger and its start guard**: every model run the project makes takes a start entry
-  in an append-only, hash-chained ledger before its client starts, and a run-end record with its
-  hashes when it ends; a start that would pass 800 model runs is refused before the client starts
-  (`release_budget_exhausted`; the cap is the release's, never the file's). One local ledger per
-  user and repository, under `PRACTONAUT_HOME` and keyed by the repository's one root commit read
-  without replace refs (a fork shares it; a history with more than one root is refused,
-  `repository_roots`), is shared with one lock by every clone, worktree and branch; every ledger
-  command refuses a shallow clone (`shallow_clone`), a `PRACTONAUT_HOME` not named fully
-  (`home_not_fully_qualified`), and a `--folder` whose committed ledger lies outside the checkout
-  (`ledger_outside_repository`), behind a link inside it (`ledger_path_link`) or in any folder but
-  the release's (`ledger_not_release_folder`; another letter case of the release folder is the same
-  folder where the file system ignores case); `ledger init`
-  refuses an existing ledger first, pushed versions that are not one history and model-run folders
-  outside every pushed version, and starts from the longest pushed version. Benches reach it through
-  `node tools/challenge.ts bench --purpose … -- <bench arguments>`, which refuses a round's start on
-  another world or instance than the round's; a killed bench, or one whose run-end could not be
-  appended (it stops without a report), is recovered through it with `--recover`, which appends the
-  run-end records its folders prove and keeps the outcome of every run-end record already appended.
-  The committed copy (`docs/benchmarks/challenge/0.3.0/release-ledger.jsonl`) is written from it,
-  every committed version on HEAD and on every remote-tracking branch must be a prefix of the
-  current one (a shallow clone is refused), and `probe`, `declare` and `gate` read a run only once
-  both its records are pushed and refuse a round whose instances were run outside the ledger. 0.3.0
-  counts from zero: the 0.2.0 rounds stay readable and are never counted.
 
 ### Changed
 
-- The 0.2.0 challenge gate's `declare` and `gate` are replaced by the 0.3.0 ones; the 0.2.0
-  declarations (`/1`) and round ledgers are only read. The bench runner takes an optional start guard
-  (`practonaut bench` itself is unchanged), and `report --verify` of a /3 report also names the runs
-  whose client values it re-derived.
-- The world/2 Excalidraw reader rounds a step's box by its edges (PADR-0047 decision 10): a shared
-  edge stays one integer, so boxes that touch in the file touch when judged, and a negative width or
-  height keeps the box where it is drawn (before, x and width were rounded separately and a negative
-  size moved the box). Integer drawings and the bundled library are unchanged. The reader also lists
-  collapsed and rotated steps for the reading rules of a layout unit.
 - Plan for 0.3.0 "Two apps, your tools": the five 0.2.0 candidate families get no second round on
   Practonaut's own actions (zero-family branch, the bundled tasks are a library, not a challenge
   tier); headroom is sought per family and toolchain and in new family types, each behind a
