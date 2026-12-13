@@ -1,7 +1,7 @@
 // Output helpers for the CLI: terminal-safe text and shareable paths.
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from "node:path";
+import path, { basename, dirname, isAbsolute, normalize, relative, resolve } from "node:path";
 
 // Everything outside printable ASCII is escaped: controls, bidi and format characters, tag
 // characters (U+E0000 block), soft hyphens, look-alikes. Output that may reach a terminal, a log
@@ -27,10 +27,10 @@ export function safeJson(value: unknown): string {
 
 function real(p: string): string {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     try {
-      return resolve(realpathSync(dirname(p)), basename(p)); // e.g. an --out file that does not exist yet
+      return resolve(realpathSync.native(dirname(p)), basename(p)); // e.g. an --out file that does not exist yet
     } catch {
       return resolve(p);
     }
@@ -43,7 +43,9 @@ function real(p: string): string {
  * resolving symlinks on both sides (macOS: /var -> /private/var).
  */
 export function displayPath(p: string): string {
-  if (!isAbsolute(p)) return normalize(p).split("\\").join("/");
+  // Keep the literal directory named "~" distinct from a home alias when copied back.
+  const literal = (name: string): string => name.startsWith("~/") ? "./" + name : name;
+  if (!isAbsolute(p)) return literal(normalize(p).split("\\").join("/"));
   const target = real(p);
   const rel = relative(real(process.cwd()), target);
   if (rel === "") return ".";
@@ -51,7 +53,26 @@ export function displayPath(p: string): string {
   // would spell out the account name.
   if (rel.startsWith("..") || isAbsolute(rel)) {
     const home = real(homedir());
-    if (target === home || target.startsWith(home + sep)) return "~/" + relative(home, target).split("\\").join("/");
+    const alias = profilePath(home, target, path);
+    if (alias !== undefined) return alias;
   }
-  return isAbsolute(rel) ? rel : rel.split("\\").join("/");
+  return isAbsolute(rel) ? rel : literal(rel.split("\\").join("/"));
+}
+
+/** Both arguments are absolute, resolved paths. Native resolution expands Windows short
+ * names. Use platform-relative components for containment, including case and drive rules. */
+export function profilePath(home: string, target: string, paths: typeof path): string | undefined {
+  const part = paths.relative(home, target);
+  if (paths.isAbsolute(part) || part === ".." || part.startsWith(".." + paths.sep)) return undefined;
+  return "~/" + part.split(paths.sep).join("/");
+}
+
+/** Accept the CLI's printed home alias in report inputs, including quoted arguments.
+ * Output destinations, named users and arbitrary shell expressions are never expanded. */
+export function reportInput(value: string): string {
+  if (!value.startsWith("~/")) return value;
+  const parts = value.slice(2).split("/");
+  if (parts.length > 1 && parts.at(-1) === "") parts.pop();
+  if (parts.some(part => !part || part === "." || part === ".." || part.includes("\\") || /^[a-z]:/i.test(part))) return value;
+  return path.join(homedir(), ...parts);
 }

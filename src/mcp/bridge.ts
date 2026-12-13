@@ -6,14 +6,16 @@ import { z } from "zod";
 import { HOST_LIMITS, RequestBudget } from "../host/limits.ts";
 import { HOST_ROUTES, HOST_ERROR_CODES, TOKEN_HEADER, type HostReply, type HostErrorCode } from "../host/protocol.ts";
 import { parseJsonEntry } from "../package/json.ts";
-import { ActionDefinitionSchemaV2, AnyStateSchema, RuleSchemaV2, WorldSchema } from "../world/schema.ts";
+import { ActionDefinitionSchemaV2, AnyStateSchema, ScheduleEntrySchema, RuleSchemaV2, WorldSchema } from "../world/schema.ts";
 import { ERROR_CODES } from "../world/types.ts";
+import { STRUCTURAL_CONSTRAINTS } from "../world/constraints.ts";
+import { LAYOUT_FRAME_NAME } from "../world/layout.ts";
 import { agentClientName, inputProblems, TOOL_SCHEMAS, type McpBridge, type McpCallContext, type McpBridgeConfig, type McpToolName, type McpToolInputs, type McpToolValues } from "./contracts.ts";
 import { checkResult, compactView, fullView, localize, mutationResult, type Lang } from "./replies.ts";
 import {HOST_TRANSACTION_MS} from '../host/mirror.ts';
 export const BRIDGE_DEADLINE_MS=HOST_LIMITS.requestTimeoutMs;
 export const BRIDGE_REOBSERVE_MS=3_000;
-if(BRIDGE_DEADLINE_MS<=HOST_TRANSACTION_MS)throw new Error('Bridge deadline must exceed the host transaction deadline');
+if(BRIDGE_DEADLINE_MS<=2*HOST_TRANSACTION_MS)throw new Error('Bridge deadline must exceed both host transaction deadlines');
 
 export class McpConfigurationError extends Error {
   readonly code: "host_rejected" | "token_file_unsafe" | "invalid_request";
@@ -57,25 +59,47 @@ export async function readSessionToken(path: string): Promise<string> {
 const integer = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const localized = z.strictObject({ en: z.string().max(8192), de: z.string().max(8192) });
 const diagnosis = z.array(z.strictObject({ id: z.string(), explanation: localized }));
-const condition = z.strictObject({ id: z.string(), text: localized, formalText: localized.optional() });
+/** A layout clause's public overlay (PADR-0047 decision 7): operator, parameters and each selection as
+ * type, tagged scope and count, exactly as the host's `PublicCondition.layout` holds them. */
+const layoutScope = (type: "step" | "arrow") => z.strictObject({ type: z.literal(type), scope: z.union([z.strictObject({ kind: z.literal("all") }), z.strictObject({ kind: z.literal("outside") }), z.strictObject({ kind: z.literal("frame"), name: z.string().max(LAYOUT_FRAME_NAME) })]), count: integer });
+const whole = z.number().int().safe();
+const axis = z.enum(["x", "y"]);
+export const layoutOverlaySchema = z.union([
+  z.strictObject({ op: z.literal("noOverlap"), steps: layoutScope("step"), gap: integer }),
+  z.strictObject({ op: z.literal("aligned"), steps: layoutScope("step"), axis, anchor: z.enum(["start", "center", "end"]), tolerance: integer }),
+  z.strictObject({ op: z.literal("evenlySpaced"), steps: layoutScope("step"), axis, tolerance: integer }),
+  z.strictObject({ op: z.literal("within"), steps: layoutScope("step"), canvas: z.strictObject({ x: whole, y: whole, width: integer, height: integer }) }),
+  z.strictObject({ op: z.literal("arrowsNoCrossing"), arrows: layoutScope("arrow") }),
+  z.strictObject({ op: z.literal("arrowsClearOfSteps"), arrows: layoutScope("arrow"), steps: layoutScope("step") }),
+]);
+const condition = z.strictObject({ id: z.string(), text: localized, formalText: localized.optional(), layout: layoutOverlaySchema.optional() });
 const checkSchema = z.strictObject({ scope: z.literal("end-state-only"), hash: z.string(), revision: integer, passed: z.boolean(), conditions: z.array(condition.extend({ met: z.boolean() })), errors: diagnosis, mode: z.enum(["real-engine", "model-only"]), practiceEvidence: z.boolean(), checksRemaining: integer.optional(), demonstration: z.literal(true).optional() });
 /** The attempt's limits (PADR-0040): only the counts, never anything about the solution. */
 const limitCount = z.strictObject({ limit: integer, used: integer });
 const limitsSchema = z.strictObject({ actions: limitCount.optional(), checks: limitCount.optional() });
 const action = z.strictObject({ name: z.string(), params: z.record(z.string(), z.union([z.string(), z.number().finite(), z.boolean(), z.null()])), baseStep: integer.optional() });
 /** Fail closed on unknown fields: a future host field never silently becomes an agent oracle. */
+const scheduledEntry = ScheduleEntrySchema.extend({ description: localized });
+const schedule = z.strictObject({
+  changes: integer,
+  entries: z.array(z.discriminatedUnion('status', [
+    scheduledEntry.extend({ status: z.literal('pending') }),
+    scheduledEntry.extend({ status: z.literal('done'), step: integer }),
+    scheduledEntry.extend({ status: z.literal('refused'), code: z.enum([...HOST_ERROR_CODES, ...ERROR_CODES]) }),
+  ])).min(1).max(16),
+});
 export const publicViewSchema = z.strictObject({
   schema: z.literal("practonaut.host/1"), sessionId: z.string(), revision: integer,
-  world: z.strictObject({ id: z.string(), version: z.string() }), seed: z.number().int(), variantId: z.string(),
+  world: z.strictObject({ id: z.string(), version: z.string(), adapterId: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/) }), seed: z.number().int(), variantId: z.string(),
   task: z.strictObject({ id: z.string(), title: localized, prompt: localized, conditions: z.array(condition), hintCount: integer }),
   tasks: z.array(z.strictObject({ id: z.string(), title: localized, level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), referenceActions: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() })), state: AnyStateSchema, hash: z.string(), step: integer,
   log: z.array(z.strictObject({ action, hash: z.string() })),
-  history: z.array(z.strictObject({ description: localized, actor: z.union([z.strictObject({ kind: z.literal('human') }), z.strictObject({ kind: z.literal('agent'), client: z.string().max(64) }), z.strictObject({ kind: z.literal('demonstration') })]), step: integer, action, hash: z.string(), effects: z.array(z.strictObject({ kind: z.string(), id: z.string() })), consequences: diagnosis, ruleIds: z.array(z.string()), mirrorConfirmed: z.boolean(), latencyMs: z.number().nonnegative() })),
+  history: z.array(z.strictObject({ description: localized, actor: z.union([z.strictObject({ kind: z.literal('human') }), z.strictObject({ kind: z.literal('agent'), client: z.string().max(64) }), z.strictObject({ kind: z.literal('demonstration') }), z.strictObject({ kind: z.literal('co-actor'), entry: integer.max(15) })]), step: integer, action, hash: z.string(), effects: z.array(z.strictObject({ kind: z.string(), id: z.string() })), consequences: diagnosis, ruleIds: z.array(z.string()), mirrorConfirmed: z.boolean(), latencyMs: z.number().nonnegative() })),
   // Either era's public action and rule shapes; a world/1 view is still held to world/1 exactly.
   actions: z.union([WorldSchema.shape.actions, z.array(ActionDefinitionSchemaV2).max(32)]), rules: z.union([WorldSchema.shape.rules, z.array(RuleSchemaV2).max(128)]), mirror: z.enum(["required", "off"]),
   mirrorHealth: z.strictObject({ status: z.enum(["available", "unavailable", "closed", "model-only"]), recoveries: integer }),
   practiceEvidence: z.boolean(), attempt: integer, hintsOpened: integer, demonstration: z.literal(true).optional(), hints: z.array(localized), result: checkSchema.nullable(), errors: diagnosis,
-  limits: limitsSchema.optional(),
+  limits: limitsSchema.optional(), schedule: schedule.optional(),
 });
 const effect = z.strictObject({ kind: z.string(), id: z.string() });
 /** A mutation answered without its view (`reply: "delta"`, PADR-0038); `changed` holds state objects. */
@@ -90,6 +114,8 @@ const errorSchema = z.union([
  z.strictObject({ ok: z.literal(false), error: z.strictObject({ code: z.enum([...HOST_ERROR_CODES, ...ERROR_CODES]), message: z.string().max(8192), details: z.strictObject({}).optional() }) }),
  // A stale request learns the current step and revision, nothing else.
  z.strictObject({ ok: z.literal(false), error: z.strictObject({ code: z.literal('stale_base'), message: z.string().max(8192), details: z.strictObject({ step: integer, revision: integer }) }) }),
+ // A known limit of the world's application names the constraint it hit (PADR-0049 decision 5.2).
+ z.strictObject({ ok: z.literal(false), error: z.strictObject({ code: z.literal('constraint_refused'), message: z.string().max(8192), details: z.strictObject({ constraint: z.enum(STRUCTURAL_CONSTRAINTS) }) }) }),
  z.strictObject({ok:z.literal(false),error:z.strictObject({code:z.literal('outcome_unknown'),message:z.string().max(256),details:z.strictObject({observedRevision:integer,observedHash:z.string().regex(/^[a-f0-9]{64}$/)})})}),
 ]);
 function failure(code: HostErrorCode, message: string): HostReply<never> { return { ok: false, error: { code, message } }; }

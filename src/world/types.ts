@@ -41,7 +41,27 @@ export type Predicate =
   | { op: "near"; left: Value; right: Value; tolerance: number }
   /** world/2: exact, case-sensitive string tests. */
   | { op: "contains" | "startsWith"; left: Value; right: Value }
-  | { op: "exists" | "every"; type: ObjectType; as: string; where: Predicate };
+  | { op: "exists" | "every"; type: ObjectType; as: string; where: Predicate }
+  | LayoutPredicate;
+/** world/2 (PADR-0047): the objects a layout clause is about. `where` has one of three closed shapes
+ * (every live object of `type`; outside every frame; in a live frame with a given name), `count` is
+ * how many objects it must select; another number makes the clause false. */
+export interface Selection { type: "step" | "arrow"; as: string; where: Predicate; count: number }
+export type Axis = "x" | "y";
+export type Anchor = "start" | "center" | "end";
+/** The six layout operators (PADR-0047 decision 3): judged on boxes and on straight segments between
+ * step centres, in exact integers, charged by formula. Only a top-level goal clause or an error
+ * class's `when` (directly or under one `not`) may be one. */
+export const LAYOUT_OPS = ["noOverlap", "aligned", "evenlySpaced", "within", "arrowsNoCrossing", "arrowsClearOfSteps"] as const;
+export type LayoutOp = typeof LAYOUT_OPS[number];
+export type LayoutPredicate =
+  | { op: "noOverlap"; select: Selection; gap: number }
+  | { op: "aligned"; select: Selection; axis: Axis; anchor: Anchor; tolerance: number }
+  | { op: "evenlySpaced"; select: Selection; axis: Axis; tolerance: number }
+  | { op: "within"; select: Selection; x: number; y: number; width: number; height: number }
+  | { op: "arrowsNoCrossing"; select: Selection }
+  | { op: "arrowsClearOfSteps"; select: Selection; steps: Selection };
+export const isLayoutPredicate = (p: Predicate): p is LayoutPredicate => (LAYOUT_OPS as readonly string[]).includes(p.op);
 export const ACTION_NAMES = ["add_step", "rename_step", "move_step", "connect", "reconnect_end", "disconnect", "delete_step"] as const;
 /** world/2 adds actions closer to the real editor; the world/1 set stays closed. */
 export const V2_ACTION_NAMES = [...ACTION_NAMES, "resize_step", "set_style", "rename_frame", "group_steps", "ungroup", "set_frame"] as const;
@@ -58,6 +78,11 @@ export type EffectKind = "create_step" | "set_label" | "set_position" | "create_
 export interface Rule { id: string; action: ActionName; status: "confirmed"; preconditions: Predicate[]; effects: EffectKind[]; evidence: EvidenceRef[] }
 export interface Localized { en: string; de: string }
 export interface ErrorClass { id: string; category: "rejected_by_app" | "accepted_but_violates_goal" | "suboptimal" | "unmodeled"; when: Predicate; explanation: Localized }
+export type ScheduleTarget = { step: string } | { frame: string } | { arrow: { from: string; to: string } };
+export interface ScheduleEntry {
+  after: number;
+  action: { name: ActionName; params: Record<string, Scalar | ScheduleTarget> };
+}
 export interface Task {
   id: string; title: Localized; prompt: Localized; initialState?: State; goal: Predicate; hints: Localized[]; errorClasses: ErrorClass[];
   /** world/2: one plain-language sentence per top-level goal clause (same order as `goal.args`). */
@@ -66,6 +91,8 @@ export interface Task {
   generatedBy?: GeneratedBy;
   /** world/2: public per-attempt limits the host enforces (PADR-0040). */
   limits?: TaskLimits;
+  /** world/2 only. Internal until every consumer supports schedule evidence (PADR-0048). */
+  schedule?: ScheduleEntry[];
 }
 /** At most `actions` accepted changes (act, undo, reset) and `checks` evaluated checks per attempt. */
 export interface TaskLimits { actions?: number; checks?: number }
@@ -98,7 +125,7 @@ export interface WorldApp { adapterId: AdapterId; versionRange: AppVersion }
 export type Era = 1 | 2;
 export const worldEra = (world: Pick<World, "schema">): Era => world.schema === "practonaut.world/2" ? 2 : 1;
 export const isStepV2 = (step: Step): step is StepV2 => Object.hasOwn(step, "shape");
-export const ERROR_CODES = ["E_WORLD_INVALID", "E_ADAPTER_UNKNOWN", "E_ADAPTER_VERSION_UNSUPPORTED", "E_ADAPTER_SCHEMA_UNSUPPORTED", "invalid_argument", "precondition_failed", "limit_exceeded", "stale_base", "unmodeled", "replay_mismatch", "checker_fuel_exhausted", "checker_timeout", "checker_invalid", "counterprobe_failed", "artifact_invalid", "real_tool_disagrees", "mirror_timeout", "mirror_unavailable", "integrity_failed", "cancelled"] as const;
+export const ERROR_CODES = ["E_WORLD_INVALID", "E_ADAPTER_UNKNOWN", "E_ADAPTER_VERSION_UNSUPPORTED", "E_ADAPTER_SCHEMA_UNSUPPORTED", "invalid_argument", "precondition_failed", "limit_exceeded", "stale_base", "unmodeled", "replay_mismatch", "checker_fuel_exhausted", "checker_timeout", "checker_invalid", "counterprobe_failed", "artifact_invalid", "real_tool_disagrees", "mirror_timeout", "mirror_unavailable", "integrity_failed", "cancelled", "constraint_refused"] as const;
 export type ErrorCode = typeof ERROR_CODES[number];
 export interface Failure { code: ErrorCode; message: string; details: Record<string, Scalar> }
 export type Result<T> = { ok: true; value: T } | { ok: false; error: Failure };

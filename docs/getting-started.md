@@ -4,25 +4,33 @@ You need Node.js 22.18 or newer. macOS, Linux and Windows work; everything runs 
 
 ## Check the scoring path first
 
-In a fresh directory, run `npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off`.
-One pass means the supplied reference connected the steps in the deterministic model.
-The reference sets a baseline. To measure your agent, run it on the same task and mirror setting.
+These commands work with **npm 0.2.0** and the development build. Run them in the same
+directory. Start with a built-in solution that needs neither Chromium nor a model login.
 
-Copy the report path printed at the end into the next command in place of `PATH`.
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off
+```
+
+Expect **1/1 passed**. Copy the file path on the **Report** line into the next command in
+place of `PATH`. If your path starts with `~/`, replace that prefix with your full home
+directory and a slash before quoting it on 0.2.0. Choose a new HTML filename each time.
 
 ```bash
 npx practonaut report "PATH" --verify --html result.html
 ```
 
-Open `result.html` to see the goal and the steps. Check the verification level and the mirror
-setting separately. Rechecking a model-only run does not add real-app evidence. If verification
-cannot find a file, keep the full bench folder together. If you used `bench --out`, add
-`--runs` with the original run folder. Treat infrastructure errors as missing evidence and
-resolve them before comparing agents.
+Open `result.html` in your browser. Expand the run under **Run details** to inspect the goal
+and the action that connected the steps. Look for **re-verified from the artifacts**.
+The second command checks the saved evidence again without calling the agent. This first
+example uses only the deterministic model. After setup, repeat the bench with
+`--mirror required` to include the real application.
 
-To [create a local pack](authoring-guide.md#share-a-local-task-pack) from a working example,
-install the development archive locally and run `npx practonaut tasks init first-flow`.
-It refuses existing folders. Choose a fresh name to keep your edits.
+Keep the full bench folder together. If you used `bench --out`, add `--runs` with the original
+run folder when rechecking the report. Resolve infrastructure errors before comparing agents.
+
+**With a local development archive**, you can add `--html result.html` to the bench
+command itself. To keep your own steps and get a machine-readable verdict, follow
+[Turn a practice run into a reusable task](first-task.md).
 
 ## 1. Open a task in your browser
 
@@ -82,15 +90,11 @@ registry adds the package download. Then:
 npx practonaut setup
 ```
 
-This names the download with its size and then fetches it: Playwright's **Chromium headless
-shell** (about 105 MB on Apple silicon Macs, 111 MB on Intel Macs, 126 to 128 MB on Linux and
-Windows; nothing is fetched when Playwright's
-cache already has it). With it, every step you or an agent take is also
-applied to a real, pinned Excalidraw 0.18.1 running in the background and read back before it
-counts (the "mirror"). Without it Practonaut runs **model-only**: tasks work, the terminal and the
-Player say so, and results are not checked against the real app. `--mirror required` refuses to
-start without Chromium; `--mirror off` always runs model-only. `setup` ends by naming the folder the
-headless shell went to and its size on disk (213 MB measured on macOS). All sizes here are decimal megabytes (10^6 bytes).
+Setup displays the download size, fetches Playwright's **Chromium headless shell** if
+needed and tells you where it is installed. With the mirror enabled, Practonaut applies
+each step to a pinned Excalidraw 0.18.1 in the background and reads it back.
+`--mirror required` refuses to start without Chromium. With `--mirror off`, only the
+deterministic model runs.
 
 ### Chromium does not start
 
@@ -119,6 +123,30 @@ or still closing ([PADR-0050](adr/0050-browser-close-is-a-bounded-request.md)): 
 15 s for one to close, it stops with `browser_budget_exhausted`, the counts and the remedy (wait, or
 restart Practonaut); `--mirror auto` goes on model-only. When a command ends while a browser is
 still closing, it says "Waiting for N browsers to close"; Playwright ends them within 30 s.
+
+### draw.io (optional, opt-in)
+
+Use a [local development build](release.md#5-try-a-development-build) that includes the draw.io
+adapter. Run these commands from the directory where you installed the archive. If you built
+from source, use `node dist/cli/main.js` in place of `./node_modules/.bin/practonaut` at the
+repository root. On Windows the installed command is `.\node_modules\.bin\practonaut.cmd`.
+
+```bash
+./node_modules/.bin/practonaut tasks list drawio/all
+./node_modules/.bin/practonaut setup --app drawio
+./node_modules/.bin/practonaut bench --agent oracle --tasks drawio/connect --mirror required
+```
+
+The list should show 16 tasks without downloading anything. If the CLI refuses `drawio/all`,
+check which build you installed. The setup command prepares Chromium, then names the source,
+size and SHA-256 of `draw.war` before downloading draw.io 32.4.1. You can also supply the archive
+with `--from <file>`. Practonaut checks the size (48,442,174 bytes) and hash either way.
+
+Expect one passing reference run with the real draw.io mirror. Its Chromium sandbox is required.
+If the sandbox cannot start, `--mirror required` stops the run. Use `--mirror off` to practise
+in the model alone. See [the adapter guide](adapters/drawio.md) for runtime and platform limits.
+draw.io is a registered trademark. Practonaut is not affiliated with, endorsed or sponsored by
+draw.io Ltd or draw.io AG.
 
 ## 3. Let an agent practise
 
@@ -153,14 +181,17 @@ npx practonaut tasks from-scenes start.excalidraw goal.excalidraw --out my-task
 npx practonaut play my-task/world
 ```
 
-Or demonstrate a change in the **Create** view. See the [authoring guide](authoring-guide.md).
+In the [development build](release.md#5-try-a-development-build), **Create** opens
+the two-drawing workflow. You can also [save a route from Practice](first-task.md).
+To reopen a saved repair project, run `npx practonaut play --legacy-repair` and choose
+**Create → Saved projects**. See the [authoring guide](authoring-guide.md).
 
 ## Where things are stored
 
-Everything Practonaut writes goes to `~/.practonaut` (or `PRACTONAUT_HOME` when set): the session
-credential, recordings, saved projects, compiled tasks and bench runs. Nothing is written to the
-current directory unless you name a path there (`--out`, `--html`, `--junit`, `--card`, `--badge`).
-Exports from the Player are ordinary browser downloads.
+Session credentials, recordings, saved projects, compiled tasks and bench runs live in
+`~/.practonaut` or the directory set by `PRACTONAUT_HOME`. In the development build,
+`tasks init` creates a pack under `packs/` in the current project. Command-line exports
+go to the paths you specify. Player exports are browser downloads.
 
 ## Help
 

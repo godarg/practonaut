@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { selfStartEnv } from './client-helper.ts';
 import type { CallLogEntry } from '../../src/mcp/server.ts';
 
 const CLI = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
@@ -18,7 +19,7 @@ test('the call log has one exact line per tool call on both wire eras, refusals 
   try {
     for (const modern of [true, false]) {
       const log = join(dir, `${modern ? 'modern' : 'legacy'}.jsonl`);
-      const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', 'excalidraw/connect', '--mirror', 'off', '--call-log', log], stderr: 'pipe' });
+      const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', '--task', 'excalidraw/connect', '--mirror', 'off', '--call-log', log], stderr: 'pipe', env: selfStartEnv() });
       const client = new Client({ name: 'call-log-test', version: '1.0.0' }, modern ? { versionNegotiation: { mode: { pin: '2026-07-28' } } } : {});
       await client.connect(transport);
       // Every reply exactly as it arrives on the wire, by request id.

@@ -16,7 +16,7 @@ import {replayGesture} from '../../src/adapters/excalidraw/recorder.ts';
 test('same-tab reload resumes a saved author project while a fresh tab and isolated editor have no credential',{timeout:90_000},async()=>{
  const directory=await mkdtemp(join(await realpath(tmpdir()),'pn-tab-resume-'));
  const world=validateWorld(JSON.parse(await readFile('examples/worlds/flow-diagram/world.json','utf8')));
- const host=await startHost(world,{phase3:true,taskId:'T3',seed:42,mirror:'required',localDirectory:directory,tokenDirectory:join(directory,'credentials')});
+ const host=await startHost(world,{phase3:true,legacyRepair:true,taskId:'T3',seed:42,mirror:'required',localDirectory:directory,tokenDirectory:join(directory,'credentials')});
  const browser=await chromium.launch({headless:true}),context=await browser.newContext({serviceWorkers:'block'}),allowed=new Set([host.origin]),external:string[]=[];
  await context.route('**/*',async route=>{const u=new URL(route.request().url());if(!allowed.has(u.origin)){external.push(u.origin+u.pathname);await route.abort();return;}if(['/api/bootstrap','/api/resume'].includes(u.pathname)){const response=await route.fetch(),reply=await response.json();if(reply.ok&&reply.value.engineOrigin)allowed.add(reply.value.engineOrigin);await route.fulfill({response});}else await route.continue();});
  try{
@@ -52,7 +52,7 @@ test('storage-blocked browser can use explicit bootstrap but cannot silently aut
 test('reload during explicit native recording retains completed gestures and does not restart the new editor recorder',{timeout:90_000},async()=>{
  const directory=await mkdtemp(join(await realpath(tmpdir()),'pn-tab-active-recording-'));
  const world=validateWorld(JSON.parse(await readFile('examples/worlds/flow-diagram/world.json','utf8')));
- const host=await startHost(world,{phase3:true,taskId:'T3',seed:42,mirror:'required',localDirectory:directory,tokenDirectory:join(directory,'credentials')});
+ const host=await startHost(world,{phase3:true,legacyRepair:true,taskId:'T3',seed:42,mirror:'required',localDirectory:directory,tokenDirectory:join(directory,'credentials')});
  const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'}),allowed=new Set([host.origin]),external:string[]=[];
  await context.route('**/*',async route=>{const u=new URL(route.request().url());if(!allowed.has(u.origin)){external.push(u.origin+u.pathname);await route.abort();return;}if(['/api/bootstrap','/api/resume'].includes(u.pathname)){const response=await route.fetch(),reply=await response.json();if(reply.ok&&reply.value.engineOrigin)allowed.add(reply.value.engineOrigin);await route.fulfill({response});}else await route.continue();});
  let authorCredential='';
@@ -81,3 +81,84 @@ test('reload during explicit native recording retains completed gestures and doe
   assert.equal(await page.locator('[data-stage=review]').evaluate(element=>(element as HTMLDetailsElement).open),true);await page.getByTestId('recovery-analyze').waitFor();assert.equal(await interrupted.count(),0);assert.deepEqual(external,[]);
  }finally{await browser.close();await host.close();await rm(directory,{recursive:true,force:true});}
 });
+
+for (const interruption of ['practice', 'author', 'invalid-json', 'wrong-session', 'broken-denial', 'author-refused', 'practice-503', 'author-503', 'author-disabled',
+  'practice-limit', 'author-limit', 'practice-timeout', 'author-timeout', 'practice-denied-limit', 'author-denied-timeout'] as const) {
+  test(`same-tab recovery handles ${interruption} before granting access`, { timeout: 90_000 }, async () => {
+    const dir = await mkdtemp(join(await realpath(tmpdir()), 'pn-tab-retry-'));
+    const world = validateWorld(JSON.parse(await readFile('examples/worlds/flow-diagram/world.json', 'utf8')));
+    const host = await startHost(world, { phase3: true, taskId: 'T3', seed: 42, mirror: 'required',
+      localDirectory: dir, tokenDirectory: join(dir, 'credentials') });
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage({ serviceWorkers: 'block' });
+      await page.goto(host.url);
+      await page.getByTestId('board').waitFor();
+      await page.locator('[data-object-id="a"]').first().click();
+      await page.getByTestId('action-rename').click();
+      await page.getByTestId('input-label').fill('Stay after reload');
+      const renamed = page.waitForResponse(response => response.url().endsWith('/api/act'));
+      await page.getByTestId('action-submit').click();
+      assert.equal((await (await renamed).json()).ok, true);
+      await page.locator('[data-step-id="a"]').getByText('Stay after reload').waitFor();
+      const cached = () => page.evaluate(key => sessionStorage.getItem(key) !== null, TAB_SESSION_KEY);
+      let calls = 0;
+      const failAt = interruption.startsWith('author') ? 2 : 1;
+      await page.route('**/api/resume', async route => {
+        if (++calls !== failAt) return route.continue();
+        if (interruption.endsWith('-limit') || interruption.endsWith('-timeout')) {
+          const limit = interruption.endsWith('-limit');
+          const code = interruption.includes('-denied-') ? 'token_invalid' : limit ? 'rate_limited' : 'mirror_timeout';
+          return route.fulfill({ status: limit ? 429 : 503, json: { ok: false, error: { code, message: 'Refused' } } });
+        }
+        if (interruption.endsWith('-503')) return route.fulfill({ status: 503, body: 'temporarily unavailable' });
+        if (interruption === 'author-disabled') {
+          const response = await route.fetch();
+          const reply = await response.json();
+          reply.value.authorEnabled = false;
+          return route.fulfill({ response, json: reply });
+        }
+        if (interruption === 'broken-denial') return route.fulfill({ status: 401, contentType: 'application/json', body: '{' });
+        if (interruption === 'author-refused') return route.fulfill({ status: 403, json: { ok: false, error: { code: 'author_required', message: 'Author access refused' } } });
+        if (interruption === 'invalid-json') return route.fulfill({ contentType: 'application/json', body: '{' });
+        if (interruption === 'wrong-session') {
+          const response = await route.fetch();
+          const reply = await response.json();
+          reply.value.view.sessionId = '00000000-0000-0000-0000-000000000000';
+          return route.fulfill({ response, json: reply });
+        }
+        await route.abort('connectionreset');
+      });
+      await page.reload();
+      if (interruption === 'author-refused') {
+        await page.locator('[data-step-id="a"]').getByText('Stay after reload').waitFor();
+        assert.equal(await page.getByTestId('mode-author').getAttribute('aria-disabled'), 'true');
+        assert.equal(await page.evaluate(key => 'authorToken' in JSON.parse(sessionStorage.getItem(key)!), TAB_SESSION_KEY), false);
+        assert.equal(calls, 2);
+        return;
+      }
+      await page.locator('.shell-message--danger').waitFor();
+      const retry = page.getByTestId('resume-retry');
+      assert.equal(await page.getByTestId('board').count(), 0);
+      assert.equal(await page.getByTestId('real-editor').count(), 0);
+      assert.equal(await page.getByTestId('mode-author').count(), 0);
+      assert.equal(calls, failAt);
+      if (interruption.includes('-denied-') || interruption === 'wrong-session' || interruption === 'broken-denial' || interruption === 'author-disabled') {
+        assert.equal(await cached(), false);
+        assert.equal(await retry.count(), 0);
+        return;
+      }
+      assert.equal(await cached(), true);
+      assert.equal(await retry.count(), 1);
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await page.locator('[data-step-id="a"]').getByText('Stay after reload').waitFor();
+      assert.equal(calls, failAt + 2, 'both credentials must be rechecked');
+      assert.notEqual(await page.getByTestId('mode-author').getAttribute('aria-disabled'), 'true');
+      await page.getByTestId('mode-author').click();
+      await page.locator('[data-testid="mode-author"][aria-pressed="true"]').waitFor();
+      assert.equal(await retry.count(), 0);
+      assert.equal(await page.evaluate(() => localStorage.length), 0);
+    } finally { await browser.close(); await host.close(); await rm(dir, { recursive: true, force: true }); }
+  });
+}

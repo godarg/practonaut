@@ -5,8 +5,10 @@
  * isolation evidence from the tools its client offered, and the client's own failure report. Nothing
  * here is the agent's to decide: the file is data, read with bounded parts and strict patterns.
  */
+import { definitionOf } from './presets/registry.ts';
+import { parseStream } from './presets/parser.ts';
 import { open } from 'node:fs/promises';
-import { clientInit, PRESET_INFO, TEMPLATE_PARSER, type AgentSpec } from './agents.ts';
+import { clientInit, TEMPLATE_PARSER, type AgentSpec } from './agents.ts';
 import { clientFailure, clientResult, hashFile, MAX_LOG_BYTES, readLogHead, wholeLog, type ClientFailure } from './evidence.ts';
 import { attestedBilling, STDOUT_HEAD_BYTES, STDOUT_TAIL_BYTES, toolEvidence } from './parsers.ts';
 import { ISOLATION_OF, type IsolationEvidence, type IsolationLevel, type RunClientV3 } from './report.ts';
@@ -31,18 +33,29 @@ export interface ClientEvidence {
   init: { model: string | null; apiKeySource: string | null; version: string | null };
   client?: RunClientV3;
   isolation: { level: IsolationLevel; evidence: IsolationEvidence };
-  failure: (ClientFailure & { parser: string }) | null;
+  session?: string | null;
+  failure: (Omit<ClientFailure, 'beforeModelWork'> & { parser: string; beforeModelWork: boolean | null }) | null;
 }
 
 /** Reads one external run's stdout: a preset's or a command template's (never a built-in's). The
  * `advertised` tool names are those of the run's own server (the bridge's, at session level). */
 export async function readClientEvidence(spec: AgentSpec, path: string, advertised: readonly string[]): Promise<ClientEvidence> {
-  const preset = spec.kind === 'preset' ? PRESET_INFO[spec.name] : undefined;
+  const preset = definitionOf(spec);
   const byKind = { level: ISOLATION_OF[spec.kind], evidence: 'by-kind' as const };
   const unread = { model: null, apiKeySource: null, version: null };
   const stdout = await hashFile(path);
   if (stdout === null) return { stdout, init: unread, isolation: spec.kind === 'preset' ? { level: ISOLATION_OF.command, evidence: 'no-evidence' } : byKind, failure: null };
-  const head = await stdoutHead(path), tail = await stdoutTail(path), body = await readLogHead(path, MAX_LOG_BYTES);
+  const body = await readLogHead(path, MAX_LOG_BYTES);
+  if (preset && preset.client !== 'claude-code') {
+    const parsed = parseStream(preset.client, body?.text ?? '', advertised, wholeLog(body));
+    const billing: RunClientV3['billing'] = preset.environment === 'codex'
+      ? { class: 'subscription', source: 'preset-requested', via: 'codex/1:login.forced' }
+      : { class: 'unknown', source: 'preset-requested', via: 'loopback/1:configuration' };
+    const client: RunClientV3 = { source: 'client-attested', parser: preset.parser, model: null, turns: parsed.turns, costUsd: null, tokens: parsed.tokens, billing };
+    return { stdout, init: unread, client, session: parsed.session, failure: parsed.failure,
+      isolation: { level: ISOLATION_OF.command, evidence: parsed.outside ? 'tool-outside-servers' : 'no-evidence' } };
+  }
+  const head = await stdoutHead(path), tail = await stdoutTail(path);
   const init = clientInit(head), figures = clientResult(tail), parser = preset?.parser ?? TEMPLATE_PARSER;
   // Before model work only when the whole output was read and holds no model message (Codex 1).
   const failure = clientFailure(body?.text ?? '', wholeLog(body));

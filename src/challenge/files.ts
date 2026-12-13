@@ -11,16 +11,16 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { runOracle, type TaskOracle } from '../authoring/from-scenes.ts';
 import { sha256Hex, canonicalJson } from '../canonical/index.ts';
-import { checkInProcess } from '../cli/runtime.ts';
+import { CHECKER_ATTEMPTS, checkInProcess, isCheckerTimeout, retryCheckerTimeout, RuntimeError } from '../cli/runtime.ts';
 import { packWorld } from '../package/index.ts';
 import { parseJsonEntry } from '../package/json.ts';
 import { PACKAGE_VERSION } from '../version.ts';
 import { BENCH_REFERENCES_FILE, BENCH_SCHEMA_V3, validateBenchReport, type SessionReportV3, type SessionRunV3 } from '../bench/report.ts';
 import { toView } from '../bench/view.ts';
+import { lostProbeJudgement, probeFile, type ScenarioProbe } from '../bench/scenario-bench.ts';
 import { verifyBenchV3 } from '../bench/verify.ts';
 import { clientFailure, hashFile, MAX_LOG_BYTES, readLogHead, wholeLog } from '../bench/evidence.ts';
-import { SHIPPED_PARSERS } from '../bench/parsers.ts';
-import { ReferencesFileSchema, TaskOracleSchema, readRegularFile, worldFromPackage } from '../bench/world.ts';
+import { ReferencesFileSchema, readOracleFile, readRegularFile, worldFromPackage } from '../bench/world.ts';
 import { RUN_ARTIFACTS, libraryWorld } from '../bench/run.ts';
 import { identityCache } from '../bench/identity.ts';
 import { safeText } from '../cli/output.ts';
@@ -30,7 +30,7 @@ import { generatorId, generatorVersion, type Difficulty, type Family } from './f
 import { DECLARATION_SCHEMA, GATE_PRESET, PLAN_SCHEMA, PROBE_SCHEMA, RoundError, SHAPE_B, ALPHA, ROUND_RULES, admits, checkRetune, declarationHash, familyOf, fileHash, fundingAt, heldOutRuns, heldOutSeeds, refuseRecordedProbe, refuseRedeclaration, subscriptionAgents, validateDeclaration, validatePlan, validateProbe, type Declaration, type DigestSession, type Plan, type ProbeRecord } from './declaration.ts';
 import { checkOutside, computeGate, GATE_SEEDS, preflightGate, probeRuns, renderGate, renderPreflight, GateInputError, type GateReport, type GateResult, type LedgerInput, type PreflightResult, type RederivedFailure } from './gate.ts';
 import { commitPushed, declarationAtCommit, declarationCommit, declarationVersions, DeclarationGitError, isShallowRepository } from './git.ts';
-import { isPrefix, ledgerHead, parseLedger, RELEASE, RELEASE_CAP, roundEvents, type Ledger, type RoundBody } from './ledger.ts';
+import { isExemptionParser, isPrefix, ledgerHead, parseLedger, RELEASE, RELEASE_CAP, roundEvents, type Ledger, type RoundBody } from './ledger.ts';
 import { readLedger, type LedgerPaths } from './ledger-file.ts';
 import { parseUnit, unitSlug } from './units.ts';
 
@@ -118,16 +118,36 @@ export async function setArgs(directory: string, tasks?: readonly string[]): Pro
 const sessionOf = (world: World, taskId: string, seed: number, run: Extract<ReturnType<typeof runOracle>, { ok: true }>): string =>
   JSON.stringify({ schema: 'practonaut.session/1', world: { id: world.id, version: world.version }, seed, taskId, toolVersion: PACKAGE_VERSION, log: run.session.log, state: run.session.state, hash: run.session.hash } satisfies SessionData);
 
-/** Each near miss of each oracle, played through the core and judged by a separate checker process
- * for every seed: a near miss the core rejects counts as failing (it cannot be submitted). */
+// Replay once. Only a checker wall timeout permits another process on the identical submission.
+// A core refusal leaves no submission to judge, so it cannot be evidence against a near miss.
+async function checkReplay(world: World, taskId: string, seed: number, steps: TaskOracle['steps'], missId?: string): Promise<boolean> {
+  const example = missId === undefined ? 'reference' : `near miss ${safeText(missId)}`;
+  const label = `${taskId} ${example} (seed ${seed})`;
+  const run = runOracle(world, seed, taskId, steps);
+  if (!run.ok) throw new GateInputError(missId === undefined ? 'reference_unplayable' : 'near_miss_unplayable',
+    `${label}: step ${run.index + 1} refused by the core (${run.code})`);
+  const session = sessionOf(world, taskId, seed, run);
+  try {
+    const verdict = await retryCheckerTimeout(() => checkInProcess(world, session, { seed, taskId }));
+    if (typeof verdict.passed !== 'boolean' || verdict.tasks?.length !== 1 || verdict.tasks[0]?.taskId !== taskId || verdict.tasks[0].passed !== verdict.passed) {
+      throw new RuntimeError('checker_invalid', `${label}: expected a single verdict for this task`);
+    }
+    return verdict.passed;
+  } catch (error) {
+    if (isCheckerTimeout(error)) throw new RuntimeError('checker_timeout', `${label}: checker exceeded its wall limit in all ${CHECKER_ATTEMPTS} attempts`);
+    throw error;
+  }
+}
+
+/** Every count includes a submission and a separate checker verdict, also in preflight and gate. */
 export async function judgeNearMisses(world: World, oracles: readonly TaskOracle[], seeds: readonly number[]): Promise<{ total: number; passed: number; failures: string[] }> {
   let total = 0, passed = 0; const failures: string[] = [];
   for (const oracle of oracles) for (const miss of oracle.nearMisses) for (const seed of seeds) {
+    if (await checkReplay(world, oracle.taskId, seed, miss.steps, miss.id)) {
+      passed++;
+      failures.push(`${oracle.taskId} ${safeText(miss.id)} (seed ${seed})`);
+    }
     total++;
-    const run = runOracle(world, seed, oracle.taskId, miss.steps);
-    if (!run.ok) continue;
-    const verdict = await checkInProcess(world, sessionOf(world, oracle.taskId, seed, run), { seed, taskId: oracle.taskId });
-    if (verdict.passed) { passed++; failures.push(`${oracle.taskId} ${miss.id} (seed ${seed})`); }
   }
   return { total, passed, failures };
 }
@@ -135,26 +155,28 @@ export async function judgeNearMisses(world: World, oracles: readonly TaskOracle
 /** Checks a generated set without any agent: every reference passes and every near miss fails, in
  * separate checker processes, on the world packed from the folder exactly as bench packs it. */
 export async function verifySet(dir: string, seeds: readonly number[] = [1]): Promise<{ world: World; instances: number; references: { total: number; passed: number }; nearMisses: { total: number; passed: number; failures: string[] } }> {
+  if (!seeds.length) refuse('set_mismatch', 'verification needs at least one seed');
   const world = await worldFromPackage(await packWorld(join(dir, 'world')));
   const oracles: TaskOracle[] = [];
   for (const task of world.tasks) {
-    const parsed = TaskOracleSchema.safeParse(parseJsonEntry(await readFile(join(dir, 'oracles', `${task.id}.json`)), 'oracle.json', 64));
-    if (!parsed.success) throw new Error(`oracles/${task.id}.json is not a task oracle`);
-    oracles.push(parsed.data as TaskOracle);
+    const oracle = await readOracleFile(join(dir, 'oracles', `${task.id}.json`));
+    if (oracle.worldId !== world.id || oracle.taskId !== task.id || !oracle.nearMisses.length) {
+      refuse('set_mismatch', `oracles/${task.id}.json must name ${world.id}/${task.id} and include near misses`);
+    }
+    oracles.push(oracle);
   }
   let passed = 0;
   for (const oracle of oracles) for (const seed of seeds) {
-    const run = runOracle(world, seed, oracle.taskId, oracle.steps);
-    if (run.ok && (await checkInProcess(world, sessionOf(world, oracle.taskId, seed, run), { seed, taskId: oracle.taskId })).passed) passed++;
+    if (await checkReplay(world, oracle.taskId, seed, oracle.steps)) passed++;
   }
   return { world, instances: world.tasks.length, references: { total: oracles.length * seeds.length, passed }, nearMisses: await judgeNearMisses(world, oracles, seeds) };
 }
 
-/** A /3 run's failure as a shipped parser re-derives it from the run's own stdout, when the report binds
- * that stdout and names a shipped parser; null otherwise (nothing then exempts the run). */
+/** A /3 run's failure as the exemption parser re-derives it from the run's own stdout, when the report binds
+ * that stdout and names that same parser; null otherwise (nothing then exempts the run). */
 export async function rederivedFailure(runFolder: string, run: { failure?: unknown; stdout?: unknown }): Promise<RederivedFailure | null> {
   const parser = (run.failure as { parser?: unknown } | undefined)?.parser, bound = run.stdout as { sha256?: unknown; bytes?: unknown } | null | undefined;
-  if (typeof parser !== 'string' || !SHIPPED_PARSERS.has(parser) || !bound) return null;
+  if (!isExemptionParser(parser) || !bound) return null;
   const path = join(runFolder, 'agent.stdout'), hashed = await hashFile(path);
   if (!hashed || hashed.sha256 !== bound.sha256 || hashed.bytes !== bound.bytes) return null;
   // The same reading as the runner's and --verify's (client-evidence.ts): the whole output, or no exemption.
@@ -169,18 +191,23 @@ export async function rederivedFailure(runFolder: string, run: { failure?: unkno
  * the failure each infra_error run's stdout gives that parser, and with `sessions` the judged sessions
  * the development digest reads. A run that was not re-derived stays the report's claim: never attested.
  */
-export async function readGateReport(path: string, sessions = false): Promise<GateReport> {
+export async function readGateReport(path: string, sessions = false, probe?: ScenarioProbe): Promise<GateReport> {
   const report = validateBenchReport(parseJsonEntry(await readFile(path), 'report.json', 64));
   if (toView(report).readFrom !== BENCH_SCHEMA_V3) refuse('report_not_v3', `${basename(path)} is a ${safeText(report.schema)} report; a 0.3.0 round reads ${BENCH_SCHEMA_V3} reports only`);
   if ((report as { verdictLevel?: string }).verdictLevel !== 'session') refuse('artifact_level_unavailable', `${basename(path)} is an artifact-level report; this Practonaut gates session-level units only (artifact mode comes with its own change)`);
-  const verified = await verifyBenchV3(report as SessionReportV3, dirname(path), libraryWorld);
+  const verified = await verifyBenchV3(report as SessionReportV3, dirname(path), libraryWorld, probe);
   const value = report as SessionReportV3, folder = dirname(path);
+  if (probe && lostProbeJudgement(probe, value))
+    refuse('report_invalid', 'a previously judged run lost evidence. Restore its original files before checking the gate');
   const failures = new Map<string, RederivedFailure | null>();
   for (const run of value.runs) if (run.status === 'infra_error') failures.set(run.id, await rederivedFailure(join(folder, run.id), run));
   const read = new Map<string, DigestSession>();
   if (sessions) for (const run of value.runs) {
     if (!run.artifacts) continue;
-    const session = parseJsonEntry(await readFile(join(folder, run.id, RUN_ARTIFACTS.session)), 'session.json', 64) as { hash?: unknown; log?: unknown };
+    const bytes = probe ? await probeFile(join(folder, run.id), RUN_ARTIFACTS.session)
+      : await readFile(join(folder, run.id, RUN_ARTIFACTS.session));
+    if (!bytes || sha256Hex(bytes) !== run.artifacts.session) return refuse('report_invalid', 'session changed after verification');
+    const session = parseJsonEntry(bytes, 'session.json', 64) as { hash?: unknown; log?: unknown };
     if (typeof session.hash !== 'string' || !Array.isArray(session.log)) refuse('report_invalid', `run ${run.id}: its session has no state hash and action log`);
     read.set(run.id, { hash: session.hash as string, log: session.log });
   }

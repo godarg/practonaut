@@ -1,6 +1,84 @@
 import { invocationName } from './invocation.ts';
 /** User-authored CLI copy. Machine fields/codes and upstream diagnostic details are data. */
 export const CLI_CATALOG = {
+  "tasksSessionUsage": {
+    "en": "usage: {cli} tasks from-session <session.json> <drawing> --out packs/<name> [--app excalidraw|drawio] [--world <source>] [--task <id>] [--json]. Use a new pack name with 1–64 letters, digits, underscores or hyphens, starting with a letter or digit.",
+    "de": "Verwendung: {cli} tasks from-session <sitzung.json> <zeichnung> --out packs/<Name> [--app excalidraw|drawio] [--world <Quelle>] [--task <ID>] [--json]. Neuer Paketname mit 1–64 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen. Mit Buchstabe oder Ziffer beginnen."
+  },
+  "tasksSessionFiles": {
+    "en": "Choose the two files from one export. Both must be regular files of up to 4 MiB each.",
+    "de": "Die beiden Dateien desselben Exports auswählen. Beide müssen reguläre Dateien mit jeweils höchstens 4 MiB sein."
+  },
+  "tasksSessionLabels": {
+    "en": "Give connected, grouped, moved or resized steps and occupied frames distinct, non-empty names. Then export both files again.",
+    "de": "Verbundene, gruppierte, verschobene oder in der Größe geänderte Schritte und belegte Rahmen brauchen eindeutige Namen. Danach beide Dateien erneut exportieren."
+  },
+  "tasksSessionPair": {
+    "en": "The files or the source world do not match. Export both again together. For the draw.io library use --app drawio. For your own world, include --world <source>.",
+    "de": "Die Dateien oder die Ausgangswelt passen nicht zusammen. Beide Dateien erneut zusammen exportieren. Für die draw.io-Bibliothek --app drawio verwenden. Für eine eigene Welt --world <Quelle> angeben."
+  },
+  "tasksSessionApp": {
+    "en": "The selected app differs from the source world. Omit --app to use the original app.",
+    "de": "Die gewählte Anwendung passt nicht zur Ausgangswelt. Ohne --app gilt die ursprüngliche Anwendung."
+  },
+  "tasksSessionWorld": {
+    "en": "Use a CC0 world/2 source from Excalidraw or draw.io.",
+    "de": "Eine CC0-Ausgangswelt im Format world/2 aus Excalidraw oder draw.io verwenden."
+  },
+  "tasksSessionEmpty": {
+    "en": "The goal must differ from the start. Make a change and export both files again.",
+    "de": "Das Ziel muss sich vom Start unterscheiden. Eine Änderung vornehmen und beide Dateien erneut exportieren."
+  },
+  "tasksSessionUnmodeled": {
+    "en": "The drawing contains unsupported elements. Remove them and export again.",
+    "de": "Die Zeichnung enthält nicht unterstützte Elemente. Diese entfernen und erneut exportieren."
+  },
+  "tasksSessionLimit": {
+    "en": "Split the demonstration into shorter tasks with at most 1000 actions per task.",
+    "de": "Die Demonstration in kürzere Aufgaben mit höchstens 1000 Aktionen pro Aufgabe teilen."
+  },
+  "tasksSessionArtifact": {
+    "en": "The drawing or action history is invalid. Export both files together again from the original exercise.",
+    "de": "Die Zeichnung oder der Aktionsverlauf ist ungültig. Beide Dateien erneut gemeinsam aus der ursprünglichen Übung exportieren."
+  },
+  "tasksSessionReplay": {
+    "en": "Could not replay this export. Check the original world and export both files again.",
+    "de": "Dieser Export lässt sich nicht wiedergeben. Ausgangswelt prüfen und beide Dateien erneut exportieren."
+  },
+  "tasksSessionExists": {
+    "en": "{path} already exists. Choose a new pack directory.",
+    "de": "{path} existiert bereits. Einen neuen Paketordner wählen."
+  },
+  "tasksSessionParent": {
+    "en": "Choose a regular parent directory for the new pack. Links are refused.",
+    "de": "Einen regulären übergeordneten Ordner für das neue Paket wählen. Links sind unzulässig."
+  },
+  "tasksSessionFolder": {
+    "en": "Keep the original export, oracle.json and benchmark runs private. Run {cli} play with this folder as its argument, quoted for your shell.\nFolder: {path}\n",
+    "de": "Originalexport, oracle.json und Benchmark-Läufe privat halten. Diesen Ordner als Argument für {cli} play passend zur Shell in Anführungszeichen setzen.\nOrdner: {path}\n"
+  },
+  "tasksSessionNext": {
+    "en": "Keep the original export, oracle.json and benchmark runs private. Practise with {cli} play {path}\n",
+    "de": "Originalexport, oracle.json und Benchmark-Läufe privat halten. Übe mit {cli} play {path}\n"
+  },
+  "bench_endpoint_required": {"en": "Add --endpoint with a numeric loopback URL, for example http://127.0.0.1:8080/v1.", "de": "Geben Sie --endpoint mit einer numerischen Loopback-URL an, etwa http://127.0.0.1:8080/v1."},
+  "bench_model_required": {"en": "Add --model with the model identifier of your server.", "de": "Geben Sie mit --model die Modellkennung Ihres Servers an."},
+  "bench_endpoint_not_loopback": {"en": "Use an HTTP(S) URL on 127.0.0.0/8 or [::1] without credentials, query or fragment.", "de": "Nutzen Sie eine HTTP(S)-URL auf 127.0.0.0/8 oder [::1] ohne Anmeldedaten, Abfrage oder Fragment."},
+  "bench_endpoint_not_applicable": {"en": "--endpoint is only available for codex-oss and opencode-local.", "de": "--endpoint gilt nur für codex-oss und opencode-local."},
+  "bench_model_not_applicable": {"en": "Use --model with codex, codex-oss or opencode-local. Claude Code uses ANTHROPIC_MODEL.", "de": "--model gilt für codex, codex-oss und opencode-local. Claude Code liest ANTHROPIC_MODEL."},
+  "bench_model_invalid": {"en": "Use a model identifier of 1–128 characters starting with a letter or digit.", "de": "Nutzen Sie eine Modellkennung mit 1–128 Zeichen, beginnend mit Buchstabe oder Ziffer."},
+  "bench_keep_env_forbidden": {"en": "Remove --keep-env. This preset protects provider and client settings.", "de": "Entfernen Sie --keep-env. Dieses Preset schützt Anbieter- und Client-Einstellungen."},
+  "bench_client_config_unencodable": {"en": "Cannot safely encode the client configuration. Check the paths and remove any braces for opencode.", "de": "Die Client-Konfiguration lässt sich nicht sicher schreiben. Prüfen Sie die Pfade und entfernen Sie für opencode geschweifte Klammern."},
+  "bench_client_login_missing": {"en": "Log in with the dedicated Codex home first. {detail}", "de": "Melden Sie sich zuerst mit dem eigenen Codex-Verzeichnis an. {detail}"},
+  "bench_client_home_unsafe": {"en": "Check ownership and permissions of the dedicated Codex home and auth.json. Links are refused.", "de": "Prüfen Sie Eigentümer und Berechtigungen von Codex-Verzeichnis und auth.json. Links sind unzulässig."},
+  "bench_client_home_unexpected": {"en": "The dedicated Codex home contains unexpected entries. Inspect them before continuing. {detail}", "de": "Das eigene Codex-Verzeichnis enthält unerwartete Einträge. Prüfen Sie diese vor der Fortsetzung. {detail}"},
+  "bench_client_key_unknown": {"en": "Codex did not reject an invalid setting by name. Check this key in your client version. {detail}", "de": "Codex hat eine ungültige Einstellung nicht namentlich zurückgewiesen. Prüfen Sie diesen Schlüssel in Ihrer Client-Version. {detail}"},
+  "bench_client_config_mismatch": {"en": "Codex read back a different MCP configuration. Check the installation.", "de": "Codex hat eine abweichende MCP-Konfiguration gelesen. Prüfen Sie die Installation."},
+  "bench_client_unavailable": {"en": "Client probe failed. Put the client executable on PATH. {detail}", "de": "Client-Prüfung fehlgeschlagen. Stellen Sie das ausführbare Programm über PATH bereit. {detail}"},
+  "bench_client_version": {"en": "Untested client version {detail}. Check the result before relying on it.", "de": "Ungeprüfte Client-Version {detail}. Prüfen Sie das Ergebnis vor der Verwendung."},
+  "bench_local_provider_mismatch": {"en": "The client record names a different provider. Check managed settings before retrying.", "de": "Die Client-Aufzeichnung nennt einen anderen Anbieter. Prüfen Sie vor der Wiederholung die zentralen Einstellungen."},
+  "bench_gemini_deferred": {"en": "gemini-cli is deferred to 0.4.0 because the CLI no longer serves personal Google accounts.", "de": "gemini-cli ist auf 0.4.0 verschoben, da die CLI private Google-Konten nicht mehr unterstützt."},
+
   "tasksInitUsage": {
     "en": "usage: {cli} tasks init <name> [--json]. Try first-flow. Use 1–64 letters (A–Z, a–z), digits, underscores or hyphens, starting with a letter or digit. Avoid reserved device names.",
     "de": "Verwendung: {cli} tasks init <Name> [--json]. Beispiel: first-flow. 1–64 Zeichen aus Buchstaben (A–Z, a–z), Ziffern, Unterstrichen oder Bindestrichen. Mit Buchstabe oder Ziffer beginnen. Keine reservierten Gerätenamen."
@@ -50,8 +128,8 @@ export const CLI_CATALOG = {
     "de": "{path} existiert bereits; --force ersetzt die Datei"
   },
   "tasksListHead": {
-    "en": "Excalidraw task library: {count} {count:task|tasks} (world {world} {version})\n",
-    "de": "Excalidraw-Aufgabenbibliothek: {count} {count:Aufgabe|Aufgaben} (Welt {world} {version})\n"
+    "en": "{app} task library: {count} {count:task|tasks} (world {world} {version})\n",
+    "de": "{app}-Aufgabenbibliothek: {count} {count:Aufgabe|Aufgaben} (Welt {world} {version})\n"
   },
   "tasksAction": {
     "en": "action ",
@@ -62,8 +140,8 @@ export const CLI_CATALOG = {
     "de": "Aktionen"
   },
   "tasksListFoot": {
-    "en": "Difficulty ●○○ to ●●●; actions = length of the reference solution.\nOpen one: {cli} play <task-id>   Details: {cli} tasks show <task-id>\n",
-    "de": "Schwierigkeit ●○○ bis ●●●; Aktionen = Länge der Referenzlösung.\nÖffnen: {cli} play <Aufgaben-ID>   Details: {cli} tasks show <Aufgaben-ID>\n"
+    "en": "Difficulty ●○○ to ●●●; actions = length of the reference solution.\nOpen one: {cli} play {prefix}<task-id>   Details: {cli} tasks show {prefix}<task-id>\n",
+    "de": "Schwierigkeit ●○○ bis ●●●; Aktionen = Länge der Referenzlösung.\nÖffnen: {cli} play {prefix}<Aufgaben-ID>   Details: {cli} tasks show {prefix}<Aufgaben-ID>\n"
   },
   "tasksUnknown": {
     "en": "unknown library task: {id} (see {cli} tasks list)",
@@ -86,8 +164,8 @@ export const CLI_CATALOG = {
     "de": "Öffnen: {cli} play {id}\n"
   },
   "tasksUsage": {
-    "en": "usage: {cli} tasks list | init <name> | validate-pack <name> | show <task-id> [--oracle] | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
-    "de": "Verwendung: {cli} tasks list | init <Name> | validate-pack <Name> | show <Aufgaben-ID> [--oracle] | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
+    "en": "usage: {cli} tasks list [drawio/all] | init <name> | validate-pack <name> | show [drawio/]<task-id> [--oracle] | from-session <session.json> <drawing> --out <dir> | from-scenes <start.excalidraw> <goal.excalidraw> --out <dir>",
+    "de": "Verwendung: {cli} tasks list [drawio/all] | init <Name> | validate-pack <Name> | show [drawio/]<Aufgaben-ID> [--oracle] | from-session <sitzung.json> <zeichnung> --out <Ordner> | from-scenes <start.excalidraw> <ziel.excalidraw> --out <Verzeichnis>"
   },
   "tasksScenesUsage": {
     "en": "usage: {cli} tasks from-scenes <start.excalidraw> <goal.excalidraw> --out <dir> [--task <id>] [--layout relative] [--align] [--tolerance <px>] [--force] [--json]",
@@ -100,6 +178,10 @@ export const CLI_CATALOG = {
   "tasksScenesIgnored": {
     "en": "Not modelled and ignored: {n} {n:element|elements} ({kinds}).\n",
     "de": "Nicht modelliert und ignoriert: {n} {n:Element|Elemente} ({kinds}).\n"
+  },
+  "tasksScenesPrivacy": {
+    "en": "Keep oracle.json private. An agent running under your account may still be able to read it. Share only the world folder with the agent.\n",
+    "de": "Halte oracle.json privat. Ein Agent unter deinem Benutzerkonto kann die Datei unter Umständen lesen. Gib ihm nur den Ordner world.\n"
   },
   "tasksScenesPlay": {
     "en": "Practise it: {cli} play {path}\n",
@@ -123,7 +205,7 @@ export const CLI_CATALOG = {
   },
 
   "pairStateMismatch": {"en": "Native artifact does not encode the bound Session state", "de": "Nativer Export bildet den gebundenen Sitzungszustand nicht ab"},
-  "pairNativeRequired": {"en": "--pair requires an unannotated native Excalidraw artifact", "de": "--pair benötigt einen nativen Excalidraw-Export ohne nachträgliche Metadaten"},
+  "pairNativeRequired": {"en": "--pair requires an unannotated native {app} artifact", "de": "--pair benötigt einen nativen {app}-Export ohne nachträgliche Metadaten"},
   "pairInvalid": {"en": "Export pair manifest or artifact binding is invalid", "de": "Exportpaar-Manifest oder Artefaktbindung ist ungültig"},
   "nativeRoutingRequired": {"en": "Unbound native checks require explicit --seed and --task, or use --pair with the export manifest", "de": "Ungebundene native Prüfung benötigt --seed und --task; alternativ --pair mit dem Exportmanifest verwenden"},
   "languageInvalid": {
@@ -312,8 +394,8 @@ export const CLI_CATALOG = {
     "de": "--client benötigt einen absoluten Pfad"
   },
   "setupHelp": {
-    "en": "Usage: {cli} setup\nExplicitly download the Chromium headless shell for the real Excalidraw mirror, or reuse Playwright's cache.\n",
-    "de": "Verwendung: {cli} setup\nChromium Headless Shell für die echte Excalidraw-Spiegelung ausdrücklich herunterladen oder Playwrights Cache verwenden.\n"
+    "en": "Usage: {cli} setup [--app drawio [--from <file>]]\nExplicitly download the Chromium headless shell for the real mirror, or reuse Playwright's cache.\n--app drawio also downloads the pinned, unmodified draw.io release (about 48 MB, opt-in) or checks a copy given with --from, and keeps it only when its size and SHA-256 match.\n",
+    "de": "Verwendung: {cli} setup [--app drawio [--from <Datei>]]\nChromium Headless Shell für die echte Spiegelung ausdrücklich herunterladen oder Playwrights Cache verwenden.\n--app drawio lädt zusätzlich das gepinnte, unveränderte draw.io-Release (etwa 48 MB, nur auf Wunsch) oder prüft eine mit --from übergebene Kopie und behält es nur, wenn Größe und SHA-256 stimmen.\n"
   },
   "setupUsage": {
     "en": "{cli} setup takes no arguments.\n",
@@ -324,16 +406,108 @@ export const CLI_CATALOG = {
     "de": "setup: Gepinnte Playwright-Laufzeit fehlt. Gelockte Abhängigkeiten erneut installieren.\n"
   },
   "setupStart": {
-    "en": "setup: one download for the real Excalidraw mirror: {name} {version}, about {size} MB (nothing is fetched when Playwright's cache already has it). Sources and the cache folder follow.\n",
-    "de": "setup: ein Download für die echte Excalidraw-Spiegelung: {name} {version}, etwa {size} MB (nichts wird geladen, wenn Playwrights Cache sie schon hat). Quellen und Cache-Ordner folgen.\n"
+    "en": "setup: one download for the real {app} mirror: {name} {version}, about {size} MB (nothing is fetched when Playwright's cache already has it). Sources and the cache folder follow.\n",
+    "de": "setup: ein Download für die echte {app}-Spiegelung: {name} {version}, etwa {size} MB (nichts wird geladen, wenn Playwrights Cache sie schon hat). Quellen und Cache-Ordner folgen.\n"
   },
   "setupDoneAt": {
-    "en": "setup: the {name} is ready in {path} ({size} MB on disk). Practice now runs offline with the real Excalidraw mirror; start {cli} again.\n",
-    "de": "setup: Die {name} liegt bereit in {path} ({size} MB auf der Festplatte). Üben läuft nun offline mit echter Excalidraw-Spiegelung; {cli} neu starten.\n"
+    "en": "setup: the {name} is ready in {path} ({size} MB on disk). Practice now runs offline with the real {app} mirror; start {cli} again.\n",
+    "de": "setup: Die {name} liegt bereit in {path} ({size} MB auf der Festplatte). Üben läuft nun offline mit echter {app}-Spiegelung; {cli} neu starten.\n"
   },
   "setupDone": {
     "en": "setup: Chromium provisioning completed. Runtime may now operate offline.\n",
     "de": "setup: Chromium bereitgestellt. Die Laufzeit kann nun offline arbeiten.\n"
+  },
+  "setupAppUsage": {
+    "en": "{cli} setup takes no arguments, or --app drawio [--from <file>].\n",
+    "de": "{cli} setup nimmt keine Argumente an, oder --app drawio [--from <Datei>].\n"
+  },
+  "setupAppStart": {
+    "en": "setup: {app} {version}: the unmodified official release {asset}, {bytes} bytes, SHA-256 {hash}, from {source}. It is kept only when size and SHA-256 match. Practonaut never redistributes it.\n{notice}\n",
+    "de": "setup: {app} {version}: das unveränderte offizielle Release {asset}, {bytes} Bytes, SHA-256 {hash}, von {source}. Es wird nur behalten, wenn Größe und SHA-256 stimmen. Practonaut verbreitet es nie weiter.\n{notice}\n"
+  },
+  "setupAppFrom": {
+    "en": "setup: checking {path} against {app} {version}: {bytes} bytes, SHA-256 {hash}.\n{notice}\n",
+    "de": "setup: prüfe {path} gegen {app} {version}: {bytes} Bytes, SHA-256 {hash}.\n{notice}\n"
+  },
+  "setupAppNotice": {
+    "en": "draw.io is a registered trademark; Practonaut is not affiliated with, endorsed or sponsored by draw.io Ltd or draw.io AG.",
+    "de": "draw.io ist eine eingetragene Marke; Practonaut ist mit draw.io Ltd und draw.io AG nicht verbunden und wird von ihnen weder unterstützt noch gesponsert."
+  },
+  "setupAppSandbox": {
+    "en": "setup: Chromium does not start with its sandbox on this system ({detail}). {app} never starts without it, so {app} sessions run model-only here until that is fixed. The download continues.\n{advice}",
+    "de": "setup: Chromium startet auf diesem System nicht mit Sandbox ({detail}). {app} startet nie ohne sie, daher laufen {app}-Sitzungen hier nur im Modell, bis das behoben ist. Der Download geht weiter.\n{advice}"
+  },
+  "setupAppDone": {
+    "en": "setup: {app} {version} is ready in {path} ({bytes} bytes, verified). Practice with {app} now runs offline; nothing is fetched at runtime.\n",
+    "de": "setup: {app} {version} liegt bereit in {path} ({bytes} Bytes, geprüft). Üben mit {app} läuft nun offline; zur Laufzeit wird nichts geladen.\n"
+  },
+  "setupAppAlready": {
+    "en": "setup: {app} {version} is already kept in {path} and matches the pin; nothing was fetched.\n",
+    "de": "setup: {app} {version} liegt schon in {path} und stimmt mit dem Pin überein; nichts wurde geladen.\n"
+  },
+  "setupAppReplaced": {
+    "en": "setup: the file kept in {path} did not match the pin and was replaced by the verified download.\n",
+    "de": "setup: Die in {path} abgelegte Datei stimmte nicht mit dem Pin überein und wurde durch den geprüften Download ersetzt.\n"
+  },
+  "appDownloadFailed": {
+    "en": "setup: the {app} download stopped ({reason}): {detail}. Nothing was kept. Retry later, or download {source} yourself and run {cli} setup --app {id} --from <file>.",
+    "de": "setup: Der {app}-Download wurde abgebrochen ({reason}): {detail}. Nichts wurde behalten. Später erneut versuchen, oder {source} selbst laden und {cli} setup --app {id} --from <Datei> ausführen."
+  },
+  "appDownloadMismatch": {
+    "en": "setup: the file is not the pinned {app} release ({reason}): expected {expectedBytes} bytes and SHA-256 {expectedHash}, got {actualBytes} bytes and SHA-256 {actualHash}. Nothing was kept.",
+    "de": "setup: Die Datei ist nicht das gepinnte {app}-Release ({reason}): erwartet {expectedBytes} Bytes und SHA-256 {expectedHash}, erhalten {actualBytes} Bytes und SHA-256 {actualHash}. Nichts wurde behalten."
+  },
+  "appInstallBusy": {
+    "en": "setup: another setup of {app} {version} is running. Wait for it to finish, then retry.",
+    "de": "setup: Eine andere Einrichtung von {app} {version} läuft. Warten, bis sie fertig ist, dann erneut versuchen."
+  },
+  "appRuntimeMissing": {
+    "en": "{app} is not installed, but this command needs its real mirror. Run {cli} setup --app {id} once (an explicit download: {name}, {bytes} bytes), then retry, or use --mirror off for a model-only session.",
+    "de": "{app} ist nicht installiert, dieser Befehl braucht aber die echte Spiegelung. Einmal {cli} setup --app {id} ausführen (ausdrücklicher Download: {name}, {bytes} Bytes) und erneut versuchen, oder --mirror off für eine reine Modellsitzung."
+  },
+  "appRuntimeUnverified": {
+    "en": "The kept {app} release does not match the pin ({detail}). Run {cli} setup --app {id} again (an explicit download: {name}, {bytes} bytes), or use --mirror off for a model-only session.",
+    "de": "Das abgelegte {app}-Release stimmt nicht mit dem Pin überein ({detail}). {cli} setup --app {id} erneut ausführen (ausdrücklicher Download: {name}, {bytes} Bytes), oder --mirror off für eine reine Modellsitzung."
+  },
+  "mirrorAppFallback": {
+    "en": "practonaut: {app} is not installed, so this session runs model-only: actions are not mirrored into the real {app} and results are never practice evidence. Run {cli} setup --app {id} once to enable the mirror (one download: {name}, about {size} MB).\n",
+    "de": "practonaut: {app} ist nicht installiert, daher läuft diese Sitzung nur im Modell: Aktionen werden nicht ins echte {app} gespiegelt und Ergebnisse sind nie Übungsbelege. Einmal {cli} setup --app {id} ausführen, um die Spiegelung einzuschalten (ein Download: {name}, etwa {size} MB).\n"
+  },
+  "mirrorAppUnverifiedFallback": {
+    "en": "practonaut: the kept {app} release does not match the pin ({detail}), so this session runs model-only. Run {cli} setup --app {id} again to replace it.\n",
+    "de": "practonaut: Das abgelegte {app}-Release stimmt nicht mit dem Pin überein ({detail}), daher läuft diese Sitzung nur im Modell. {cli} setup --app {id} erneut ausführen, um es zu ersetzen.\n"
+  },
+  "appRuntimeName": {
+    "en": "{app} runtime",
+    "de": "{app}-Laufzeit"
+  },
+  "appRuntimeOk": {
+    "en": "installed and verified ({bytes} bytes)",
+    "de": "installiert und geprüft ({bytes} Bytes)"
+  },
+  "appRuntimeAbsent": {
+    "en": "not installed — optional; {cli} setup --app {id} downloads it ({bytes} bytes)",
+    "de": "nicht installiert — optional; {cli} setup --app {id} lädt es ({bytes} Bytes)"
+  },
+  "appRuntimeBad": {
+    "en": "does not match the pin ({detail}) — {cli} setup --app {id} replaces it",
+    "de": "stimmt nicht mit dem Pin überein ({detail}) — {cli} setup --app {id} ersetzt es"
+  },
+  "appStartName": {
+    "en": "{app} chromium start (sandbox required)",
+    "de": "{app}-Chromium-Start (Sandbox nötig)"
+  },
+  "appStarts": {
+    "en": "starts with the sandbox",
+    "de": "startet mit Sandbox"
+  },
+  "appStartFails": {
+    "en": "does not start with the sandbox ({detail}); {app} sessions run model-only here",
+    "de": "startet nicht mit Sandbox ({detail}); {app}-Sitzungen laufen hier nur im Modell"
+  },
+  "appUnverifiedPlatform": {
+    "en": "; its mirror is not yet verified on this platform by a recorded conformance run",
+    "de": "; die Spiegelung ist auf dieser Plattform noch durch keinen festgehaltenen Konformitätslauf geprüft"
   },
   "mcpInput": {
     "en": "Practonaut MCP: protocol input rejected\n",
@@ -344,12 +518,16 @@ export const CLI_CATALOG = {
     "de": "Practonaut MCP verweigert: {code}\n"
   },
   "benchUsage": {
-    "en": "bench needs --agent <oracle|random|claude-code|\"command … {mcp_config} …\">; see {cli} bench --help",
-    "de": "bench braucht --agent <oracle|random|claude-code|\"Befehl … {mcp_config} …\">; siehe {cli} bench --help"
+    "en": "bench needs --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|\"command … {mcp_config} …\">; see {cli} bench --help",
+    "de": "bench braucht --agent <oracle|random|claude-code|codex|codex-oss|opencode-local|\"Befehl … {mcp_config} …\">; siehe {cli} bench --help"
   },
   "benchNumber": {
     "en": "{option} must be a whole number from 1 to {max}",
     "de": "{option} muss eine ganze Zahl von 1 bis {max} sein"
+  },
+  "benchLibraryMixed": {
+    "en": "--tasks names tasks of two libraries (excalidraw/ and drawio/); a bench runs one world, so bench each library on its own",
+    "de": "--tasks nennt Aufgaben zweier Bibliotheken (excalidraw/ und drawio/); ein Bench läuft auf einer Welt, also jede Bibliothek für sich benchen"
   },
   "benchTasks": {
     "en": "--tasks needs all or a comma-separated list of distinct library task ids",
@@ -360,36 +538,64 @@ export const CLI_CATALOG = {
     "de": "--keep-env braucht durch Kommas getrennte Namen von Umgebungsvariablen (Buchstaben, Ziffern und _)"
   },
   "benchKeepEnvPreset": {
-    "en": "--keep-env applies only to a preset agent (claude-code); built-in agents and command templates get your environment unchanged",
-    "de": "--keep-env gilt nur für einen voreingestellten Agenten (claude-code); eingebaute Agenten und Befehlsvorlagen bekommen Ihre Umgebung unverändert"
+    "en": "--keep-env applies only to a preset agent; built-in agents and command templates get your environment unchanged",
+    "de": "--keep-env gilt nur für voreingestellte Agenten; eingebaute Agenten und Befehlsvorlagen bekommen Ihre Umgebung unverändert"
   },
   "benchWithheld": {
     "en": "practonaut bench: the {agent} preset does not pass {names} to the agent (a provider key would switch it from its login to API billing); --keep-env <name> passes one on\n",
     "de": "practonaut bench: die Voreinstellung {agent} gibt {names} nicht an den Agenten weiter (ein Anbieterschlüssel würde ihn von seiner Anmeldung auf API-Abrechnung umstellen); --keep-env <Name> gibt einen weiter\n"
   },
+  "benchUnsealed": {
+    "en": "practonaut bench: warning bench_unsealed: The agent runs as your OS user. File or shell tools could read reference solutions in packs, the library or previous runs. Allow only Practonaut’s MCP tools or block access to those files.\n",
+    "de": "practonaut bench: Warnung bench_unsealed: Der Agent läuft unter Ihrem Benutzerkonto. Mit Datei- oder Shellzugriff könnte er Referenzlösungen aus Paketen, der Bibliothek oder früheren Läufen lesen. Erlauben Sie nur die MCP-Werkzeuge von Practonaut oder sperren Sie den Zugriff auf diese Dateien.\n"
+  },
   "benchStart": {
     "en": "practonaut bench: {runs} {runs:run|runs} with agent {agent}, {mode}\n",
     "de": "practonaut bench: {runs} {runs:Lauf|Läufe} mit Agent {agent}, {mode}\n"
+  },
+  "benchExportRecovery": {
+    "en": "Saved report: {path}\nRun directory: {logs}\nCheck the saved evidence before resuming: {cli} report <report.json> --verify --runs <directory>",
+    "de": "Gespeicherter Bericht: {path}\nLaufordner: {logs}\nPrüfen Sie vor dem Fortsetzen die gespeicherten Daten: {cli} report <bericht.json> --verify --runs <Ordner>"
+  },
+  "benchMissingVerdicts": {
+    "en": "Missing verdicts for {tasks}. Check the report before resuming with the same task source.",
+    "de": "Für {tasks} fehlen Urteile. Prüfen Sie den Bericht und verwenden Sie beim Fortsetzen dieselbe Aufgabenquelle."
   },
   "benchWritten": {
     "en": "\nReport: {path}\nRun logs and artifacts: {logs}\nRender it: {cli} report <report.json> --html <out.html>   Re-judge it: {cli} report <report.json> --verify --runs {logs}\n",
     "de": "\nBericht: {path}\nLaufprotokolle und Artefakte: {logs}\nDarstellen: {cli} report <bericht.json> --html <out.html>   Nachrechnen: {cli} report <bericht.json> --verify --runs {logs}\n"
   },
   "reportUsage": {
-    "en": "report needs one bench report: {cli} report <bench.json> [--verify [--runs <dir>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]",
-    "de": "report braucht einen Bench-Bericht: {cli} report <bench.json> [--verify [--runs <Ordner>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]"
+    "en": "report needs one bench report: {cli} report <bench.json> [--verify [--runs <dir>] [--verdict <new.json>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]",
+    "de": "report braucht einen Bench-Bericht: {cli} report <bench.json> [--verify [--runs <Ordner>] [--verdict <neu.json>]] [--html <out.html>] [--junit <out.xml>] [--card <out>] [--badge <out.svg>] [--json]"
   },
   "benchInterrupting": {
-    "en": "\npractonaut bench: stopping — ending the agent, closing its session, writing a partial report … (press Ctrl+C again to stop at once)\n",
-    "de": "\npractonaut bench: wird beendet — Agent wird gestoppt, Sitzung geschlossen, Teilbericht geschrieben … (erneut Strg+C beendet sofort)\n"
+    "en": "\npractonaut bench: stopping — ending the agent, closing its session, writing a partial report … (press Ctrl+C again to stop without a report)\n",
+    "de": "\npractonaut bench: wird beendet — Agent wird gestoppt, Sitzung geschlossen, Teilbericht geschrieben … (erneut Strg+C beendet ohne Bericht)\n"
   },
   "benchForcedStop": {
-    "en": "practonaut bench: stopped at once (second interrupt); the agent was killed and no report was written. The run directory may hold an unfinished run.\n",
-    "de": "practonaut bench: sofort beendet (zweiter Abbruch); der Agent wurde beendet, kein Bericht geschrieben. Das Laufverzeichnis kann einen unfertigen Lauf enthalten.\n"
+    "en": "practonaut bench: stopped (second interrupt; a third stops at once); the agent was killed and no report was written. The run directory may hold an unfinished run.\n",
+    "de": "practonaut bench: beendet (zweiter Abbruch; ein dritter beendet sofort); der Agent wurde beendet, kein Bericht geschrieben. Das Laufverzeichnis kann einen unfertigen Lauf enthalten.\n"
+  },
+  "benchForcedStopUnproven": {
+    "en": "practonaut bench: the end of the agent's process group (on Windows its process tree) is not proven within 5 s; agent.pid stays in its run folder, and bench --recover refuses while the agent still runs (on Windows it checks the agent's own process, not what that process started).\n",
+    "de": "practonaut bench: das Ende der Prozessgruppe des Agenten (unter Windows seines Prozessbaums) ist binnen 5 s nicht belegt; agent.pid bleibt im Laufordner, und bench --recover verweigert, solange der Agent läuft (unter Windows prüft es den Prozess des Agenten selbst, nicht was dieser gestartet hat).\n"
+  },
+  "benchResume": {
+    "en": "To resume, bench the remaining tasks: --tasks {tasks}",
+    "de": "Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}"
+  },
+  "benchPartialResume": {
+    "en": "Tasks still missing verdicts include {tasks}. Some runs of {partial} have already been judged. Check the report for missing seeds and repeats before restarting. Rerunning the whole grid could duplicate paid work.",
+    "de": "Für folgende Aufgaben fehlen noch Urteile – {tasks}. Einige Läufe von {partial} wurden bereits bewertet. Prüfen Sie im Bericht, welche Seeds und Wiederholungen fehlen. Ein vollständiger Neustart könnte erneut Kosten verursachen."
+  },
+  "benchComplete": {
+    "en": "All planned runs have been judged.",
+    "de": "Alle geplanten Läufe wurden bewertet."
   },
   "benchRecovered": {
-    "en": "Recovered {runs} runs from the run folders ({judged} judged and re-verified, {unjudged} not judged, listed as infra_error “interrupted”); wrote {path}. To resume, bench the remaining tasks: --tasks {tasks}\n",
-    "de": "{runs} Läufe aus den Laufordnern wiederhergestellt ({judged} bewertet und nachgeprüft, {unjudged} nicht bewertet, als infra_error „interrupted“ geführt); {path} geschrieben. Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}\n"
+    "en": "Recovered {runs} runs from the run folders ({judged} judged and re-verified, {unjudged} not judged, listed as infra_error “interrupted”); wrote {path}. {resume}\n",
+    "de": "{runs} Läufe aus den Laufordnern wiederhergestellt ({judged} bewertet und nachgeprüft, {unjudged} nicht bewertet, als infra_error „interrupted“ geführt); {path} geschrieben. {resume}\n"
   },
   "benchRecoveredLedger": {
     "en": "Release ledger: {written} run-end records written from the run folders; {void} starts without a provable outcome stay void (counted, and not benched again for the round): {runs}\n",
@@ -412,8 +618,8 @@ export const CLI_CATALOG = {
     "de": "\nAngehalten nach Lauf {run}: {note}. Dieser Teilbericht enthält {runs} von {planned} geplanten Läufen. Warte, bis das Limitfenster des Clients vorbei ist, und benche dann die übrigen Aufgaben: --tasks {tasks}\n"
   },
   "benchInterrupted": {
-    "en": "\nInterrupted: this report holds {runs} of {planned} planned runs; the run in progress is listed as not judged (infra_error, “interrupted”). To resume, bench the remaining tasks: --tasks {tasks}\n",
-    "de": "\nAbgebrochen: Dieser Bericht enthält {runs} von {planned} geplanten Läufen; der laufende Lauf steht als nicht bewertet darin (infra_error, „interrupted“). Zum Fortsetzen die übrigen Aufgaben benchen: --tasks {tasks}\n"
+    "en": "\nInterrupted: this report holds {runs} of {planned} planned runs; the run in progress is listed as not judged (infra_error, “interrupted”). {resume}\n",
+    "de": "\nAbgebrochen: Dieser Bericht enthält {runs} von {planned} geplanten Läufen; der laufende Lauf steht als nicht bewertet darin (infra_error, „interrupted“). {resume}\n"
   },
   "benchInterruptedEmpty": {
     "en": "practonaut bench: interrupted before the first run finished; no report written (run logs: {logs}).\n",
@@ -522,6 +728,38 @@ export const CLI_CATALOG = {
   "reportHtml": {
     "en": "HTML: {path}\n",
     "de": "HTML: {path}\n"
+  },
+  "outputConflict": {
+    "en": "Choose separate paths for the report and each export. This path is used twice: {path}",
+    "de": "Wählen Sie getrennte Pfade für den Bericht und jeden Export. Dieser Pfad wird zweimal verwendet: {path}"
+  },
+  "benchHtmlNew": {
+    "en": "bench --html needs a new file in an existing folder. Choose a fresh path instead of {path}.",
+    "de": "bench --html braucht eine neue Datei in einem vorhandenen Ordner. Wählen Sie einen neuen Pfad statt {path}."
+  },
+  "benchJunitRecover": {
+    "en": "Choose a --junit file in an existing directory outside the bench folder you are recovering.",
+    "de": "Wählen Sie für --junit eine Datei in einem vorhandenen Verzeichnis außerhalb des wiederherzustellenden Bench-Ordners."
+  },
+  "benchHtmlRecover": {
+    "en": "Recover the report first, then run report <bench.json> --verify --html <page.html>.",
+    "de": "Stellen Sie zuerst den Bericht wieder her. Nutzen Sie danach report <bench.json> --verify --html <seite.html>."
+  },
+  "verdictNew": {
+    "en": "--verdict needs a new, separate file in an existing directory. Choose a fresh path for this run instead of {path}.",
+    "de": "--verdict braucht eine eigene neue Datei in einem vorhandenen Ordner. Wählen Sie für diesen Lauf einen neuen Pfad statt {path}."
+  },
+  "verdictVerify": {
+    "en": "To export a verdict, recheck the run artifacts with report <bench.json> --verify --verdict <new.json>.",
+    "de": "Prüfen Sie vor dem Export die Laufdaten erneut mit report <bench.json> --verify --verdict <neu.json>."
+  },
+  "verdictRecover": {
+    "en": "Recover the report first, then run report <bench.json> --verify --verdict <new.json>.",
+    "de": "Stellen Sie zuerst den Bericht wieder her. Nutzen Sie danach report <bench.json> --verify --verdict <neu.json>."
+  },
+  "reportVerdict": {
+    "en": "Wrote a self-reported verdict to {path}\n",
+    "de": "Selbst gemeldetes Prüfergebnis in {path} gespeichert\n"
   },
   "reportJunit": {
     "en": "JUnit XML: {path}\n",
@@ -799,6 +1037,10 @@ export const CLI_CATALOG = {
     "en": "the report names application adapter {given}; the stored world is for {stored}",
     "de": "der Bericht nennt den Anwendungsadapter {given}; die gespeicherte Welt ist für {stored}"
   },
+  "verifyWorldAppVersion": {
+    "en": "the report names application version {given}; the stored world pins {stored}",
+    "de": "der Bericht nennt die Anwendungsversion {given}; die gespeicherte Welt pinnt {stored}"
+  },
   "verifyIdentity": {
     "en": "the task identity of {task} with seed {seed} is not the one the stored world gives",
     "de": "die Aufgabenidentität von {task} mit Seed {seed} ist nicht die, die die gespeicherte Welt ergibt"
@@ -850,6 +1092,10 @@ export const CLI_CATALOG = {
   "verifyReferencesFormat": {
     "en": "the stored references {file} are not a practonaut.bench-references/1 file",
     "de": "die gespeicherten Referenzen {file} sind keine practonaut.bench-references/1-Datei"
+  },
+  "verifyReferenceLibrary": {
+    "en": "the stored reference of {task} is not the reference solution of the library this Practonaut ships",
+    "de": "die gespeicherte Referenz von {task} ist nicht die Referenzlösung der Bibliothek, die dieses Practonaut mitbringt"
   },
   "verifyReferenceTask": {
     "en": "the stored references do not hold exactly the tasks the report names (task {task})",
@@ -1008,8 +1254,8 @@ export const CLI_CATALOG = {
     "de": "Der Link gilt einmal und läuft nach 5 Minuten ab. o und Enter erzeugt einen neuen Link; Ctrl+C beendet die Sitzung.\nAgent anbinden: {cli} mcp --host {origin} --token-file {path}\n"
   },
   "mirrorFallback": {
-    "en": "practonaut: Chromium is not installed, so this session runs model-only: actions are not mirrored into the real Excalidraw and results are never practice evidence. Run {cli} setup once to enable the mirror (one download: {name}, about {size} MB).\n",
-    "de": "practonaut: Chromium ist nicht installiert, daher läuft diese Sitzung nur im Modell: Aktionen werden nicht ins echte Excalidraw gespiegelt und Ergebnisse sind nie Übungsbelege. Einmal {cli} setup ausführen, um die Spiegelung einzuschalten (ein Download: {name}, etwa {size} MB).\n"
+    "en": "practonaut: Chromium is not installed, so this session runs model-only: actions are not mirrored into the real {app} and results are never practice evidence. Run {cli} setup once to enable the mirror (one download: {name}, about {size} MB).\n",
+    "de": "practonaut: Chromium ist nicht installiert, daher läuft diese Sitzung nur im Modell: Aktionen werden nicht ins echte {app} gespiegelt und Ergebnisse sind nie Übungsbelege. Einmal {cli} setup ausführen, um die Spiegelung einzuschalten (ein Download: {name}, etwa {size} MB).\n"
   },
   "openFailed": {
     "en": "practonaut: could not open a browser; open this link yourself: {url}\n",
@@ -1065,12 +1311,12 @@ export const CLI_CATALOG = {
     "de": "Welt nicht gefunden: {path}"
   },
   "mirrorStartFallback": {
-    "en": "practonaut: Chromium is installed but did not start ({detail}), so this session runs model-only: actions are not mirrored into the real Excalidraw and results are never practice evidence.\n{advice}",
-    "de": "practonaut: Chromium ist installiert, startet aber nicht ({detail}), daher läuft diese Sitzung nur im Modell: Aktionen werden nicht ins echte Excalidraw gespiegelt und Ergebnisse sind nie Übungsbelege.\n{advice}"
+    "en": "practonaut: Chromium is installed but did not start ({detail}), so this session runs model-only: actions are not mirrored into the real {app} and results are never practice evidence.\n{advice}",
+    "de": "practonaut: Chromium ist installiert, startet aber nicht ({detail}), daher läuft diese Sitzung nur im Modell: Aktionen werden nicht ins echte {app} gespiegelt und Ergebnisse sind nie Übungsbelege.\n{advice}"
   },
   "browserStartFailed": {
-    "en": "Chromium is installed but did not start ({detail}), and this command needs the real Excalidraw mirror.\n{advice}Or use --mirror off for a model-only session.",
-    "de": "Chromium ist installiert, startet aber nicht ({detail}), und dieser Befehl braucht die echte Excalidraw-Spiegelung.\n{advice}Oder --mirror off für eine reine Modellsitzung."
+    "en": "Chromium is installed but did not start ({detail}), and this command needs the real {app} mirror.\n{advice}Or use --mirror off for a model-only session.",
+    "de": "Chromium ist installiert, startet aber nicht ({detail}), und dieser Befehl braucht die echte {app}-Spiegelung.\n{advice}Oder --mirror off für eine reine Modellsitzung."
   },
   "browserAdviceLinux": {
     "en": "On Linux this is usually one of two causes. Missing system libraries: run npx playwright install --with-deps chromium (needs sudo). The Chromium sandbox: Ubuntu 23.10 and later restrict unprivileged user namespaces with AppArmor; see docs/getting-started.md, section \"Chromium does not start\". Check again with {cli} doctor --adapter.\n",
@@ -1113,16 +1359,16 @@ export const CLI_CATALOG = {
     "de": "Exit {status}"
   },
   "chromiumPresent": {
-    "en": "present (real Excalidraw mirror available)",
-    "de": "Vorhanden (echte Excalidraw-Spiegelung verfügbar)"
+    "en": "present (the real app mirror is available)",
+    "de": "Vorhanden (die echte App-Spiegelung ist verfügbar)"
   },
   "chromiumAbsent": {
     "en": "not installed: practice runs model-only (run {cli} setup; explicit download: {name}, about {size} MB)",
     "de": "Nicht installiert: Übung läuft nur im Modell ({cli} setup ausführen; ausdrücklicher Download: {name}, etwa {size} MB)"
   },
   "browserRuntimeMissing": {
-    "en": "Chromium is not installed, but this command needs the real Excalidraw mirror. Run {cli} setup once (an explicit download: {name}, about {size} MB), then retry, or use --mirror off for a model-only session.",
-    "de": "Chromium ist nicht installiert, dieser Befehl braucht aber die echte Excalidraw-Spiegelung. Einmal {cli} setup ausführen (ausdrücklicher Download: {name}, etwa {size} MB) und erneut versuchen, oder --mirror off für eine reine Modellsitzung."
+    "en": "Chromium is not installed, but this command needs the real {app} mirror. Run {cli} setup once (an explicit download: {name}, about {size} MB), then retry, or use --mirror off for a model-only session.",
+    "de": "Chromium ist nicht installiert, dieser Befehl braucht aber die echte {app}-Spiegelung. Einmal {cli} setup ausführen (ausdrücklicher Download: {name}, etwa {size} MB) und erneut versuchen, oder --mirror off für eine reine Modellsitzung."
   },
   "playwrightAbsent": {
     "en": "playwright-core not installed",

@@ -36,7 +36,7 @@ test('the hand-built round is valid bench/3 at session level, and its files vali
   assert.equal(round.seeds.length, 26);
 });
 
-test('units: preregistered, approved by name (review: gate-maintainer-approval-not-by-name), refused on a foreign toolchain when they rely on Practonaut\'s host, and named when no generator or toolchain exists', () => {
+test('units: preregistered, approved by name (review: gate-maintainer-approval-not-by-name), refused on a foreign toolchain when they rely on Practonaut\'s host, and named when no integrated generator or toolchain exists', () => {
   assert.ok(PREREGISTERED_UNITS.length <= 10);
   assert.deepEqual(PREREGISTERED_UNITS.filter(unit => unit.endsWith('.practonaut')), ['layout.practonaut', 'human-edit.practonaut']);
   refused(() => checkUnit('repair.practonaut', false), 'unit_not_preregistered', /--maintainer-approved-unit repair\.practonaut/);
@@ -44,21 +44,31 @@ test('units: preregistered, approved by name (review: gate-maintainer-approval-n
   for (const family of ['limited-checks', 'tight-budget', 'human-edit']) refused(() => checkUnit(`${family}.excalidraw-mcp-0.3.2`, true), 'unit_family_toolchain');
   refused(() => checkUnit('repair.excalidraw-mcp-0.3.2', false), 'toolchain_unavailable');
   refused(() => checkUnit('repair.some-server-1.0.0', true), 'toolchain_unknown');
-  // What the 0.3.0 gate offers today, by the generators this Practonaut has (FAMILIES): a preregistered
-  // unit on Practonaut's toolchain is gateable once its family has a generator, and refused as
-  // family_unavailable until then. The change that adds a generator changes the list below by one line.
+  // What the 0.3.0 gate offers today, by the generators integrated with the public gate (FAMILIES): a
+  // preregistered unit on Practonaut's toolchain is gateable once its family's generator is integrated,
+  // and refused as family_unavailable until then. The change that integrates one changes the list below
+  // by one line.
   const practonautUnits = PREREGISTERED_UNITS.filter(unit => parseUnit(unit).toolchain === 'practonaut');
   for (const unit of practonautUnits) {
     if ((FAMILIES as readonly string[]).includes(parseUnit(unit).family)) assert.equal(checkUnit(unit, false).id, unit);
-    else refused(() => checkUnit(unit, false), 'family_unavailable', /no generator in this Practonaut yet/);
+    else refused(() => checkUnit(unit, false), 'family_unavailable', /internal generator and the public gate are not integrated/);
   }
-  assert.deepEqual(practonautUnits.filter(unit => !(FAMILIES as readonly string[]).includes(parseUnit(unit).family)), ['layout.practonaut', 'human-edit.practonaut']);
+  assert.deepEqual(practonautUnits.filter(unit => !(FAMILIES as readonly string[]).includes(parseUnit(unit).family)), ['human-edit.practonaut']);
+  assert.deepEqual(checkUnit('layout.practonaut', false), { id: 'layout.practonaut', family: 'layout', toolchain: 'practonaut', level: 'session' });
   refused(() => checkUnit('repair', true), 'unit_invalid');
   // The plan and the declaration record which unit the maintainer approved; another unit's approval refuses.
   assert.equal(planOf().maintainerApprovedUnit, UNIT);
   refused(() => planOf({ maintainerApprovedUnit: null }), 'unit_not_preregistered');
   refused(() => planOf({ maintainerApprovedUnit: 'injection.practonaut' }), 'unit_approval_mismatch', /approved injection\.practonaut, not repair\.practonaut/);
   refused(() => validateDeclaration(declared({ maintainerApprovedUnit: 'injection.practonaut' })), 'unit_approval_mismatch');
+});
+
+test('layout.practonaut can be planned at its own cap, with its own generator, only on the available toolchain', () => {
+  const options = { unit: 'layout.practonaut', maintainerApprovedUnit: null, generator: { id: 'challenge-layout', version: '1.0.0' }, bench: { ...planOf().bench, maxActions: 60 } };
+  assert.equal(planOf(options).unit, options.unit);
+  refused(() => planOf({ ...options, bench: { ...options.bench, maxActions: 61 } }), 'max_actions_above_cap', /above the layout cap of 60/);
+  refused(() => planOf({ ...options, generator: GENERATOR }), 'plan_invalid', /challenge-layout/);
+  refused(() => checkUnit('layout.excalidraw-mcp-0.3.2', false), 'toolchain_unavailable');
 });
 
 test('the probe plan: shape B, Opus through claude-code, seven distinct seeds, the round and probe limits, the family cap', () => {
@@ -450,6 +460,14 @@ test('the void rule counts infrastructure errors, missing and unattested runs ov
   assert.deepEqual([result.spend.total, result.verdict, result.voidReason], [101, 'void', 'budget']);
 });
 
+test('a declared ladder agent without a held-out report refuses the gate; its runs never leave the denominator', () => {
+  const [opus, sonnet, haiku] = passing();
+  refused(() => computeGate(inputOf(round, [opus!, sonnet!])), 'ladder_missing', new RegExp(`no held-out report of ${HAIKU}`));
+  refused(() => computeGate(inputOf(round, [opus!, haiku!])), 'ladder_missing', new RegExp(`no held-out report of ${SONNET}`));
+  const whole = computeGate(inputOf(round, [opus!, sonnet!, haiku!]));
+  assert.deepEqual([whole.ladderRuns, whole.agents.filter(agent => agent.role === 'ladder').map(agent => agent.instances)], [78, [26, 26, 26]]);
+});
+
 test('ladder agents: the declared preset and model, the billing class, the tools restricted, one prompt, one key source and one release line per client, the pinned Practonaut', () => {
   const [opus, sonnet, haiku] = passing();
   const swap = (value: GateReport): ReturnType<typeof inputOf> => inputOf(round, [opus!, value, haiku!]);
@@ -523,3 +541,14 @@ test('the 0.2.0 rounds stay readable: every committed /1 declaration and ledger 
   assert.throws(() => validateLedgerV1({ ...ledger, family: 'layout' }), (error: unknown) => (error as { code?: string }).code === 'declaration_invalid' && /the ledger does not match practonaut\.challenge-ledger\/1: family/.test((error as Error).message));
 });
 void parseLedger; void admissionOf;
+
+test('budget exemption parser: matching assertions alone cannot qualify experimental parsers', () => {
+  const run = presetRun(round.tasks[0]!, null, OPUS);
+  for (const reason of ['usage_limit', 'auth'] as const) {
+    for (const parser of ['claude-code-stream/1', 'codex-exec-json/0', 'opencode-run-json/0', 'future/1']) {
+      const failure = { reason, parser, code: 'rejected', beforeModelWork: true };
+      const source = { rederived: new Set([run.id]), failures: new Map([[run.id, failure]]) };
+      assert.equal(exemptRun({ ...run, failure }, source), parser === 'claude-code-stream/1', reason + ' ' + parser);
+    }
+  }
+});

@@ -12,13 +12,14 @@
 //   npm run engine:build && npm run player:build
 //   PN_CHALLENGE_ROUND=1 node --import ./tests/support/test-home.ts --test --test-timeout=3600000 tests/integration/challenge-round.test.ts
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { countLedger, headerLine, nextLine, parseLedger } from '../../src/challenge/ledger.ts';
-import { readGateReport } from '../../src/challenge/files.ts';
+import { readGateReport, rederivedFailure } from '../../src/challenge/files.ts';
 import { attests, exemptRun } from '../../src/challenge/gate.ts';
 import { counted, HAIKU, json, OPUS, project, RELEASE_FOLDER, SONNET, type Json } from '../support/challenge-project.ts';
 
@@ -219,4 +220,18 @@ test('a whole 0.3.0 round without a language model: pre-probe, declaration, held
     refused = p.tool(['gate', ...base, '--ladder', reports.join(','), '--out', join(dir, 'again.md')]);
     assert.equal(refused.status, 2); assert.match(refused.stderr, /ledger_rewritten: the release ledger of commit [0-9a-f]{12} is not a prefix of the current one/);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('budget exemption parser: bound Claude output cannot establish a pre-work refusal under another parser name', async () => {
+  const folder = await mkdtemp(join(realpathSync(tmpdir()), 'pn-refusal-'));
+  try {
+    const bytes = Buffer.from('{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}\n');
+    await writeFile(join(folder, 'agent.stdout'), bytes);
+    const stdout = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+    const refusal = { reason: 'usage_limit', parser: 'claude-code-stream/1', code: 'rejected', beforeModelWork: true };
+    assert.deepEqual(await rederivedFailure(folder, { failure: refusal, stdout }), refusal);
+    for (const parser of ['codex-exec-json/0', 'opencode-run-json/0', 'claude-code-stream/2']) {
+      assert.equal(await rederivedFailure(folder, { failure: { ...refusal, parser }, stdout }), null, parser);
+    }
+  } finally { await rm(folder, { recursive: true, force: true }); }
 });

@@ -53,7 +53,9 @@ test('R1-F2: a header says once that the client values were not re-derived; the 
     const phrase = language === 'en' ? 'not re-derived' : 'nicht nachgerechnet';
     // "nachgerechnet; Angaben des Clients nicht nachgerechnet": the verification chip, once.
     assert.equal(chips.split(phrase).length - 1, 1, chips);
-    assert.match(chips, language === 'en' ? /tool-restricted preset model claude-haiku-5-5 \(self-reported, client-attested\)/ : /Voreinstellung mit eingeschränkten Werkzeugen Modell claude-haiku-5-5 \(Selbstauskunft des Clients\)/);
+    assert.match(chips, language === 'en' ? /tool-restricted preset Self-reported model/ : /Voreinstellung mit eingeschränkten Werkzeugen Modell laut Selbstauskunft/);
+    const origin = language === 'en' ? 'Model reported by client' : 'Modell laut Client';
+    assert.ok(part(html, '<header>', '</header>').includes(`<dt>${origin}</dt><dd class="model-value"><code class="id">claude-haiku-5-5</code></dd>`));
     assert.match(html, language === 'en' ? /<dt>Isolation<\/dt><dd>tool-restricted preset<\/dd>/ : /<dt>Isolation<\/dt><dd>Voreinstellung mit eingeschränkten Werkzeugen<\/dd>/);
   }
   // A compare side says it once too.
@@ -94,8 +96,9 @@ test('R1-F4: across worlds the headline is the result (identities paired), the r
   }
 });
 
+// Each side has its own model details list. Read to the outer list's closing tag.
 test('R1-F5: a side without a rate says why (no identity with equal run counts), never "no instance" beside paired instances', () => {
-  const html = compared(s.excalidraw, s.drawio, 'en'), sides = visible(part(html, '<dl class="sides">', '</dl>'));
+  const html = compared(s.excalidraw, s.drawio, 'en'), sides = visible(part(html, '<dl class="sides">', '</dl></section>'));
   // R2-F3: each side says "no rate"; the reason is said once, under the headline.
   assert.deepEqual([sides.split('no rate').length - 1, visible(html).split('every paired task identity has a different number of runs on the two sides').length - 1], [2, 1]);
   assert.equal(visible(html).includes('no interval (no instance)'), false);
@@ -105,7 +108,7 @@ test('R1-F5: a side without a rate says why (no identity with equal run counts),
 test('R1-F6: a side whose rate rests on runs without a verdict says so on its card, under the unknown mark', () => {
   for (const [language, words] of [['en', '2 instances without a verdict, counted as not passed'], ['de', '2 Instanzen ohne Urteil, als nicht bestanden gezählt']] as const) {
     const html = compared(s.excalidraw, s.unjudgedCandidate, language);
-    const [baseline, candidate] = part(html, '<dl class="sides">', '</dl>').split('<div class="figure">').slice(1) as [string, string];
+    const [baseline, candidate] = part(html, '<dl class="sides">', '</dl></section>').split('<div class="figure">').slice(1) as [string, string];
     assert.match(candidate, new RegExp(`<span class="result unknown"><svg class="status-icon unknown"[^>]*><circle [^>]*stroke-dasharray="2\\.4 3"/></svg>${words.replace(/ /gu, '[ \\u00a0]')}</span>`));
     assert.equal(visible(baseline).includes(words.slice(2)), false);
   }
@@ -145,7 +148,7 @@ test('R1-F9: across applications each side names its application and its world f
   }
   const one = sessionReport({ T: { 1: [true] } });
   const same = renderCompareHtml(side(one, 'a'), side(one, 'b'), compareReports(one, one), tokens);
-  assert.equal(/Excalidraw|world /u.test(visible(part(same, '<dl class="sides">', '</dl>'))), false);
+  assert.equal(/Excalidraw|world /u.test(visible(part(same, '<dl class="sides">', '</dl></section>'))), false);
 });
 
 test('R1 minors: one colon and a capital per caveat line, the task id in mono, "no instance", a short change cell, p and n kept with their values', () => {

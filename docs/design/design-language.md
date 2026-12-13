@@ -73,6 +73,7 @@ imperatives.
 | Task | Aufgabe | What to achieve, in plain words. |
 | Goal | Ziel | The short list of checkable statements about the result. Any result that meets them all counts. |
 | Board | Arbeitsfläche | The area where the objects lie and where you act. |
+| Layout area | Layoutbereich | The rectangle a layout condition names (PADR-0047 `within`): every box it selects must lie inside it. Never "canvas" (Excalidraw's own word for its drawing surface) and never "Arbeitsfläche" (the board). |
 | Drawing surface (real editor) | Zeichenfläche (echter Editor) | The embedded real Excalidraw in which demonstrations are recorded and practice can happen. "Engine" appears only behind Technical details. |
 | Object | Objekt | One thing on the board you can act on: a step or a connection. |
 | Step / Connection | Schritt / Verbindung | A box in the process / an arrow between two steps. |
@@ -321,6 +322,23 @@ Drawing-content floor for the orange outline, target 2:1, both themes:
 |---|---|---|
 | U14 | content-line-orange | object-bg, canvas (two pairs) |
 
+**App pictures.** The real tool's picture in the Player and draw.io's export in a bench report keep a
+light ground in both themes (`picture-ground`), so the app's own dark ink (`picture-ink`, draw.io's
+black) stays readable and nothing of the picture is recoloured. The report's group outline drawn over
+draw.io's export uses the light accent (`picture-accent`, `picture-accent-text`) on that ground.
+
+App-picture text, target 4.5:1, both themes:
+
+| ID | Foreground | Background |
+|---|---|---|
+| T12 | picture-ink, picture-accent-text | picture-ground (two pairs) |
+
+App-picture outlines, target 3:1, both themes:
+
+| ID | Foreground | Background |
+|---|---|---|
+| U15 | picture-accent | picture-ground |
+
 Excalidraw's orange (`#F08C00`) stays below 3:1 on the light surfaces. It is kept as it is because
 the hue *is* the content the learner sets and must match the editor (SC 1.4.11 exception: a
 particular presentation is essential to the information). The colour is never the only carrier:
@@ -367,7 +385,8 @@ colour. Always shown with its word (`evidence()` in the kit).
 | Not yet modelled | the world does not know and will not guess | hatched band beside the words, never behind text |
 
 Dashes mean uncertainty or "not committed yet" (hypothesis ring, pending connection preview).
-Dashes are never used for decoration, selection or dividers.
+Dashes are never used for decoration, selection or dividers. What a layout condition judges is
+certain, so it is drawn in thin solid neutral lines, never dashed (§10.2).
 
 ## 8. Shape, space, elevation, material, motion
 
@@ -401,8 +420,10 @@ a step lifting when picked up, the pending connection's dashes flowing, the reco
 Not allowed: entrance animations on a plain re-render, parallax, animated backgrounds, confetti,
 infinite animation other than recording, skeleton shimmer and a pending connection.
 Because the player re-renders by replacing nodes, an entrance animation runs only for what *just
-happened* (a flag consumed by the render), never for every render. `prefers-reduced-motion` sets all
-durations to 0.01 ms.
+happened* (a flag consumed by the render), never for every render. With `prefers-reduced-motion`,
+animations run once for 0.01 ms and transitions are off. Giving all elements a nonzero transition
+duration would start transitions even for inherited text colours. Nested headings could then keep
+the previous theme's colour for several frames against the new background.
 
 ## 9. Component catalogue
 
@@ -413,7 +434,7 @@ add it to the kit, to the gallery and to this table first (section 13).
 | Component | Kit | Purpose, anatomy, rules |
 |---|---|---|
 | Button | `button()` | Capsule, 40 px (sm 32, lg 48). Variants: **primary** (accent fill; one per surface), **secondary** (default), **tinted** (accent wash), **plain** (accent text), **quiet** (secondary text), **tool** / **tool-danger** (inside the palette), **danger** (red wash), **danger-solid** (confirm a destructive sheet). Optional leading icon; icon-only needs a label (becomes name and tooltip). A `title` (tooltip and fuller name) contains the visible label as whole words; with a key cap the name is the label and key as shown and the title is the description. States: rest, hover, pressed (scale), focus, disabled (loses fill), busy (spinner), pressed-toggle (`aria-pressed`). |
-| Segmented control | `segmented()` | Choose one view or mode. Capsule track, sliding thumb, equal columns, `aria-pressed` on buttons. 2 to 4 items. Never for actions. |
+| Segmented control | `segmented()` | Choose one view or mode. Capsule track, sliding thumb, equal columns, `aria-pressed` on buttons. 2 to 4 items. Never for actions. An item that can never open here is `unavailable` (`aria-disabled`, reachable, its reason as its name); one that waits is `disabled`. |
 | Chip | `chip()` | A small fact, never an action. Tones: neutral, accent, success, danger, warning, unknown, record. |
 | Banner | `banner()` | A statement about the situation, with tone, icon, optional title. `role="status"` or `alert` when it appears dynamically. Unknown tone carries the hatched band. |
 | Card | `card()` | Rounded rectangle on `surface` with the raised shadow, a header with title and quiet actions. |
@@ -431,7 +452,7 @@ add it to the kit, to the gallery and to this table first (section 13).
 | Stepper | `stepper()`, `step()` (`ui/stepper.ts`) | Vertical, numbered list of steps for a guided flow. Each step is a native `<details>` card with a marker (number, check when done, ring when current), a one-line summary when collapsed and a connecting line. Only the current step is open; the others stay editable. At most one filled button per open step. |
 | Step list | `stepList()` (`ui/stepper.ts`) | Static, numbered list of the parts of something that runs by itself (the demonstration): the stepper's marker grammar (number, ring when current, check when done) with a noun title and one line that says the state in words, so the marker never carries it alone. Not interactive; nothing opens. Shown in the gallery running and ended. |
 | Miniature diagram | `miniature()` (`ui/miniature.ts`) | Small read-only SVG of a process (steps with wrapped labels, arrows, loose ends as rings), used for before/after, the prepared case and examples. Always paired with a text alternative; never interactive. |
-| Board drawing | `drawBoard()` (`ui/board-art.ts`) | The practice board: frame, step cards, connections, selection, lift, pending preview, bound anchors, loose ends, compact mode for narrow screens. Player and gallery draw the same scene; behaviour is attached through `decorate`. |
+| Board drawing | `drawBoard()` (`ui/board-art.ts`) | The practice board: frame, step cards, connections, selection, lift, pending preview, bound anchors, loose ends, compact mode for narrow screens, and for a layout task the judged geometry (`JudgedLayer`, §10.2) and each lane as its own frame. Player and gallery draw the same scene; behaviour is attached through `decorate`. |
 
 Rule of thumb: if two surfaces show the same kind of thing, they show it with the same component.
 
@@ -447,6 +468,18 @@ segments are named by their visible code first, then the language in its own nam
 becomes two rows: brand and settings, then the workspace control full width. While a picked
 workspace is being prepared, the current one stays pressed (it is where you are) and a click on it is
 kept, never dropped: once the preparation has ended, the person is back where they clicked.
+The middle segment names the session's app. A session of an app that Practonaut does not open as
+a workspace (draw.io; the editor and Create embed Excalidraw) keeps all three segments, so the bar
+does not change shape between apps: **Practice · draw.io · Create**, with draw.io and Create
+disabled, each saying why in its tooltip and accessible name, which contain the visible label ("draw.io
+does not open as a workspace in Practonaut. Practice on the board." / "Create is not available for
+draw.io."; DE "draw.io öffnet sich in Practonaut nicht als Arbeitsbereich. Übe auf der Arbeitsfläche."
+/ "Erstellen gibt es für draw.io nicht."). Such a session never names Excalidraw, and its
+inspector has no invitation to create an exercise. A segment that can never open in this window is
+*unavailable*, not disabled: it is `aria-disabled`, so the keyboard reaches it and its reason is read;
+pressing it changes nothing and its reason is spoken in the live region (reviews D1-F8, D2-F7). Only a segment that waits for the drawing surface is
+disabled, for that moment. Whether a session of an app without workspaces shows the control at all is
+a rule question to the maintainer ([PADR-0049](../adr/0049-drawio-adapter.md) decision 9.3).
 
 Below the bar is the **stage**: one CSS grid with named areas. Nodes that must never move in the DOM
 (the real editor iframe) and nodes that are re-rendered share the stage as siblings and are placed by
@@ -460,6 +493,17 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   secondary text, then one row: task picker (list picker, section 9: a pick switches at once; a sheet asks only
   when unsolved work on the board would be lost), "New variant", and the attempt as quiet footnote
   text on the right.
+- **Planned changes** (internal scenarios, PADR-0048). A quiet card names the actor once, with the
+  chip History and the head use ("Colleague (scripted)"), beside the host's count, and lists each
+  announced action. The outcome leads each entry as a status icon (§7.3: empty ring pending, check
+  applied, warning applied earlier and no longer in History, cross not applied) and a semibold
+  Subhead line; then "After your change N:" and the host's description, which names the plan as an
+  instruction ("Rename step …"), so a pending or refused entry never reads as done. A past or refused
+  entry adds what it means and what to do in a secondary Footnote; a refusal's code sits only behind
+  Technical details and is never spoken. A spoken refusal names the actor, then the outcome, the plan
+  and what it means. Keep a past action number distinct from the current history. Identify a scripted
+  colleague in History and, after their edit, in the head even at 320 px. Announce their changes
+  separately from the person's own. Explain whose edit Undo removes and what a reset or variant clears.
 - **One filled button.** Exactly one filled (accent) button is visible, chosen by state: "Check
   result" during the work (tinted before the first action and after a failed check until the board
   changes), "New variant" once the result has passed (placed in the Goal card under the verdict;
@@ -483,7 +527,20 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   and Reset in the header, Reset disabled until there is something to reset; numbered entries, the
   consequence in context, an evidence mark per action), **How this is checked** (evidence mark and
   statement, "Show in the real tool", rules behind a disclosure) and a quiet invitation card to
-  create an exercise (secondary button, never filled).
+  create an exercise (secondary button, never filled; not in a session of an app without Create,
+  §10.1).
+- **The real tool's picture** ("Show in the real tool") is the app's own picture, never recoloured:
+  it lies on the light picture ground in both themes (§7.2), inset in its rounded frame so the curve
+  never cuts the drawing. draw.io's PNG is its export at one px per unit, so it is shown at that size
+  (its 12-unit text at 12 px) in a labelled, unrounded region inside the rounded ground that scrolls
+  sideways, with a faded edge and a line when it is wider than the panel; Excalidraw's is a screenshot
+  of its canvas and takes the panel's width. While the picture is fetched the button stays focusable and busy (§11); when it arrives the
+  focus is still on the button, the picture is brought into view and announced, and the inspector
+  keeps its scroll position across redraws. In a draw.io session the interim notice (PADR-0049 9.2)
+  stands once, last, under "Rules and origins", off the working surface; that disclosure stays as the
+  reader left it across redraws. A world without rules says so there first ("This exercise's world has
+  no rules: an action changes only what it names, with no further consequence."), so the disclosure
+  never opens on the notice alone.
 - **Goal**: the world states a goal as one verdict; its sentences are shown as separate short lines
   under one status icon (the first in primary text, the rest secondary). Before a check the ring
   is empty and there is no verdict; after a check one short verdict banner ("All conditions met." /
@@ -497,9 +554,10 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   is reserved for "not met", a rejected action and loose ends; "not yet modelled" is the hatched
   unknown banner with a short title and one explanatory sentence.
 - **Model only.** A session without the real tool says so once, above the head and the inspector
-  (the stage's `status` row): a warning banner "Not yet checked against the real Excalidraw" with
-  one sentence on what gets the real engine (the command in the mono voice, the one download named
-  with its size; or why Chromium did not start; or that `--mirror off` was chosen). It stays for the
+  (the stage's `status` row): a warning banner "Not yet checked against the real Excalidraw" (the
+  session's app) with one sentence on what gets the real engine (the command in the mono voice,
+  wrapping only at its spaces, the one download named with its size; or why Chromium did not start;
+  or that `--mirror off` was chosen). It stays for the
   whole session. One wording family everywhere: the banner, the line under the board ("This is a
   practice model. In this session the real Excalidraw does not check it.") and "How this is checked"
   say the same thing in plain words, never "mirrored" or "evidence".
@@ -535,7 +593,12 @@ connection in accent; **picked up** = card lifts 4 units with a deep shadow and 
 **pending connection** = dashed accent line with flowing dashes; **bound start** = a small anchor
 dot on the card edge and an arrowhead that touches the target; **loose end** = hollow ring in
 danger (the negative counterpart of the anchor); **focus** = a wider ring in the focus colour.
-Selection is never a colour change alone.
+Selection is never a colour change alone. Without layout conditions the board draws one frame around every step, named with
+every frame's name; world/2 frames are not drawn one by one. A step's frame is therefore said in words:
+its chip and accessible name say "in „Name“" when the world has several frames, and "no frame" /
+"ohne Rahmen" for a step outside every frame (review D3-F2).
+
+**Judged geometry** (a task with layout conditions, PADR-0047): what the checker judges, in thin solid neutral lines (`text-secondary`, square-cornered; never the accent, which is a pending preview, and never dashed: it is certain, §7.4): each judged arrow as a straight segment between the centres of its steps, drawn over the cards but cut around the union of the label areas (a line through a label would read as struck through); a self-loop as a small ring at its step's centre, under its label, which keeps a halo in its card's own fill so the ring never runs through its letters; the box of every ellipse or diamond; each layout area as an outline with its corners as a quiet label under it, set like a frame's name (subhead, so it never sets the board's scale). Each lane (frame) is drawn as its own outline with its name, since the conditions are about lanes. A generated name starts at the top left. If a step, another label or a frame covers that spot, it moves down the left side first so it stays in view on a phone. It then tries the right side and the centre. When none has room, the name gets a free row below its frame. Only the name moves. It shows no verdict and no offending object, and one line under the board names each part it draws ("thin lines for the arrows, from step centre to step centre, a box around each ellipse and diamond, a ring at a step's centre for an arrow from the step to itself and the layout area"). In the Goal card the arrow rule two arrow conditions share word for word is shown under the first only. The Excalidraw workspace is never drawn over: the top of the Goal card names what is judged and the layout area and offers "Show on board" ("Auf Arbeitsfläche zeigen").
 
 ### 10.3 Excalidraw workspace
 
@@ -547,7 +610,15 @@ canvas.
 
 ### 10.4 Create
 
-A guided flow, not a form. Left: the **guide** (hero and a vertical stepper of six steps: Plan,
+The invitation in **Practice** describes the route the button opens. It follows the selected
+route when both are available. Tabs without author access have no invitation.
+
+The default **Create** view opens **Draw start and goal** directly. Two short notes above the
+drawing guide explain how to reuse steps via the **Practice** export and how to reopen saved
+repair projects. These are instructions, with no automatic recording or command execution.
+
+**Repair guide** (`--legacy-repair`, [PADR-0033](../adr/0033-product-direction-measurement-you-can-act-on.md)).
+Left: the **guide** (hero and a vertical stepper of six steps: Plan,
 Record, Review, Confirm, Goal, Finish). Right: the **engine** panel with the real editor, sticky.
 Each step is a card with a numbered marker that becomes a check when done and a ring when current;
 only the current step is open, completed steps collapse to a one-line summary and stay editable;
@@ -560,11 +631,11 @@ diagram** drawn from the recorded snapshots, with loose arrow ends visible, inst
 Rules show their evidence mark. Technical details (JSON, hashes, gesture indices) sit in
 disclosures titled "Technical details" and are not needed in the normal path.
 
-**Two ways, one place.** At the top of the guide two equal cards offer the ways to create:
+**With the compatibility switch**, two equal cards offer the ways to create:
 **Draw start and goal** and **Record a demonstration** (`aria-pressed` on the chosen card; a
-running recording keeps the record way; a new session opens on the record way, where saved projects
-live). The chosen way's guide follows below; neither way is a
-fallback hidden under the other.
+new compatibility session opens on the recording guide, where saved projects live).
+A running recording always keeps its Stop control and review path, including on reload when the
+host omits the switch metadata. The chosen guide follows below.
 
 **Drawing way (stepper).** The same `stepper()` with three steps: **Start**, **Goal**,
 **Exercise**. Start: "Start an empty drawing" (secondary) opens the real editor in author mode
@@ -596,15 +667,38 @@ The pages `report --html` and `compare --html` write: one static file each, toke
 report profile of `design:lint`, which reproduces the kit it needs (chip, banner, filled status marks,
 card radius and shadow, the disclosure chevron, Title 2 sections). The reader's next action: find the
 run that failed and see why. So the headline carries the fraction and the 95 % interval; verification,
-mirror, isolation and the self-reported model follow as chips. Failed runs and runs whose agent did not
+mirror, isolation and the source of model information follow as chips. Keep the chip short.
+Below it, name the source before the full, copyable model identifier. Place a requested model
+and a reported model in separate labelled rows in Settings or on each side of a comparison.
+Keep an identifier together when it fits a line. Allow a longer one to wrap within its card
+without adding hyphens, including in the reasons for a failed run at large text sizes.
+Failed runs and runs whose agent did not
 end normally come first and open (`<details>` with the kit's chevron), passed runs collapsed; each run
 shows its states by name (one item, one colon), the goal conditions with status marks and words, the
 board above an example target, the trajectory and call log; identifiers, codes and hashes fold under
 "Technical details". The board is the real engine's export or a schematic in the content tokens, always
 captioned with which one it is; the pair shares one viewBox (one scale), its text is never drawn below
-12 px (a wider board scrolls in its frame, with a faded edge and a line that says so), and in dark mode
-the export gets Excalidraw's own dark-mode filter so the pair shows one palette. Groups appear as a
+12 px (a wider board scrolls in its frame, with a faded edge and a line that says so; a pair with
+draw.io's own export, whose text is 12 units, is drawn at exactly one px per unit at any width), and in dark mode
+Excalidraw's export gets Excalidraw's own dark-mode filter so the pair shows one palette. draw.io's
+export is shown as draw.io drew it: its own font and colours on the light picture ground in both
+themes, no filter, the frame itself that ground with `space-2` around the centred picture; the note under the pair says how the target, Practonaut's schematic, differs from
+it (larger labels and lines, frames as named boxes, Practonaut's shades, the page's colours in dark
+mode). A page that names draw.io carries the interim notice once in its closing notes. Groups appear as a
 solid tinted outline and a legend; a missing target or bench folder is a banner, never a dashed box.
+A layout task's judged geometry is drawn on both pictures in thin solid neutral lines like the Player's,
+cut around every text the picture writes (step labels, an export's frame names), with the layout area's
+corners placed clear of texts, outlines and steps and a ringed step's label drawn again over its ring
+with a halo. The schematic places frame names as on the practice board (§10.2), reserving the same text areas for clipping and numbered marks. The native export keeps its own names and positions. On draw.io's light picture ground the judged lines and layout-area label use picture ink in both themes. The export's dark filter applies to the export's own content only, never to this overlay.
+Each reason an unmet layout clause names is a mark labelled by its condition and its place ("7.1", a
+filled `danger-solid` capsule with its label in `text-on-accent`), explained by one legend line in
+words with the measured numbers. Marks keep clear of the picture's text, other marks and arrowheads.
+On the schematic the protected area follows the tip of each drawn arrow. On the export it follows
+the small strokes of an Excalidraw arrowhead or the closed tip drawn by draw.io.
+Each caption names what its judged layer shows and where it comes
+from (the final board's judged state; for the target, what the checker would judge on the reference
+board); the pair note says once how the checker judges. A picture that scrolls opens at the end of its
+own first difference when a phone's window there shows a step, else at its other end.
 Rates are fractions (PADR-0039 B.2). Long words hyphenate in the page's language; identifiers never do.
 Below 40 rem tables stack into one block per row; the page never scrolls sideways.
 
@@ -764,6 +858,65 @@ used) were looked at on captures, light and dark, at 1280 and 390 px with German
 must-fix (with every change used, the refused "New variant" was still the primary button) was fixed
 and checked on new captures ([pull request #32](https://github.com/godarg/practonaut/pull/32)).
 
+The draw.io surfaces of 0.3.0 ([PADR-0049](../adr/0049-drawio-adapter.md): the Player in a draw.io
+session with its model-only notices and its constraint refusal, the draw.io bench report, the compare
+page across both apps) were reviewed by an independent reviewer on captures of every registered
+state, light and dark, EN and DE, at 1280 and 320 px. Round D1 (2026-10-20, commit 93e629e) failed:
+one blocker (the real tool's picture could not be read in dark mode), five majors (that picture drawn
+below one px per unit; focus and scroll lost after "Show in the real tool"; the interim trademark
+notice missing; draw.io's picture altered in the report; captures that ignored a state's anchor) and
+seven minors. All were fixed and checked on new captures. Round D2 (2026-10-20, commit 1cb8ff3) was
+conditional: no blocker, two majors (a refusal whose advice did not work in this Player; a hard white
+slab for a narrow draw.io picture in a dark report card) and seven minors. Both majors and five minors
+were fixed; two were consciously not done as proposed: the board still draws one frame around every
+step, so a step taken out of its frame still lies inside the drawn frame (D2-F5's geometry), and an
+unavailable workspace's reason is spoken when pressed, not shown (D2-F7). Round D3 (2026-10-20, commit
+4d36d07, 16 captures) passed: no blocker, no major, four minors (the report's faded edge dissolving the
+frame of draw.io's picture, a step outside the only frame not named in words, this record, rules and
+origins opening on the notice alone), all fixed and checked on new captures
+([pull request #70](https://github.com/godarg/practonaut/pull/70)).
+
+[Linux run 48976095304](https://github.com/godarg/practonaut/actions/runs/48976095304)
+caught a judged line showing through the text area of “Done” at 320 and 390 px.
+Changing glyph spacing reproduced the same intersection at (817, 331) on macOS.
+The board now expands the cutout around the measured SVG text as font metrics change.
+On 2026-12-12 an independent agent reviewed 32 views of `dc457ae`, including enlarged
+details of “Done”. Both languages and themes passed at 320, 390, 1280 and 1366 px with
+normal and wider lettering. No visual findings. The line clears the D, the arrowhead
+and ellipse remain visible. The phone views show the right end of the scrolled board.
+The starting diagram intentionally overlaps Check and Decide. The review did not
+test scrolling in motion or assistive technology.
+
+The layout review ([pull request #74](https://github.com/godarg/practonaut/pull/74)) found a major
+issue on `0031b23`: the Start ellipse covered the name of Lane B (L2-F1). On 2026-12-12 an independent
+reviewer checked the revised Player and schematic on `a16c2a2` in DE and EN, light and dark, at 320,
+390, 1280 and 1366 px. Both passed. The native export keeps its original geometry and names. One
+minor finding on that picture concerned mark 8.1 covering part of an arrowhead (L3-F1). The
+placement now reserves the arrowhead, with a browser test on the real export. Screen reader
+and 200% zoom checks remain open.
+
+On 2026-12-12 an independent reviewer inspected 96 captures of the Player and the layout
+reports on `8b230b2`, then another 48 captures of the schematic and the two native reports
+on `79eaa5c`. Both rounds covered DE and EN, light and dark, at 320, 390, 1280 and 1366 px.
+Lane B and the arrowhead by Pack remain visible. At 320 px the wider report body leaves
+room for the draw.io label “Detect alert”. The diagrams scroll inside the page on narrow
+screens. Overlapping shapes in the Excalidraw example belong to the faulty input.
+The visual review passed. It did not cover screen readers or browser zoom.
+
+An independent agent reviewed preset reports, comparisons and expanded run details on
+2026-12-12 in English and German, light and dark, at 320, 390, 1280 and 1366 px. Round 1
+on `61b43e5` (100 captures) was conditional with two major findings and no blockers or
+minors. A reason code overflowed at 320 px. A long identifier pushed the source of the
+model name out of view. Round 2 on `04c5c85` (144 captures) passed with no open findings.
+The code now has its own line at high magnification. Reports and comparisons show the
+source first and put the identifier in a separate row that wraps within the card.
+The enlarged run details used 200% root font size. Browser zoom and screen readers remain
+untested in this review.
+
+The integration author compared captures from `15083df` against two sets of originals.
+All 144 preset captures matched `04c5c85` byte for byte. All 48 layout reports matched
+`79eaa5c` byte for byte.
+
 Round R1 of the bench report v3 pages of 0.3.0 (the artifact-judged report, a report whose client
 values were not re-derived, the compare pages across worlds and the refusals of the regression gate
 and of runs judged in different ways) was reviewed on 2026-10-19 by an independent agent started from
@@ -835,3 +988,135 @@ derive rules. Round 2 on `5f64118` passed with zero blockers, zero majors and on
 The bar has its own row, the source label fits and empty takes explain how to retry. The global
 theme selector still shortens “Dunkel” at 320 px. Manual assistive technology and zoom checks
 were outside this review.
+
+### Practice, export and the way into Create
+
+On 2026-12-12 an independent Codex reviewer (@Brand) inspected 320 views on `b505255`.
+They covered creation, reconnecting, keyboard focus and the export guides for both apps,
+including the choice of original world. The review found no blockers, one major and no
+minors. Practice promised a repair demonstration even when Create opened two drawings.
+The invitation now describes the selected route. Practice-only tabs omit the invitation.
+The second review on `aa71678` passed with no findings across 176 views, including the
+invitation and destination before and after a manual switch from repair to drawing.
+A third review on `93805aa` passed with no findings across 32 views. When an editor font
+failed to load, the Create button was disabled. After a successful retry the button was
+active with its full focus ring visible. All rounds covered German and English, light and
+dark, at 320, 390, 1280 and 1366 px.
+These images do not establish timing, screen-reader behaviour or browser zoom support.
+
+### Narrow theme selector and board colours
+
+On 2026-12-12 an independent Claude Opus reviewer passed `ceac221` with no blockers or majors.
+The review covered 64 views of practice, failure, success and an outdated check in German and
+English, both themes, at 320, 390, 1280 and 1366 px. The 320 px selector now fits “Dunkel” and
+“System”. Two minor gaps concerned colour examples and touch targets. A second review passed
+four additional views of the red error step at 390 px and keyboard focus at 320 px. The touch
+test checks both languages and the theme selector at 44 px. Three minor observations concern
+the proximity of the selection ring to the outline, coverage of other controls and small labels
+in the drawing. The object list repeats the label and names both colours. These checks cover
+Chromium and leave manual zoom and screen reader checks open.
+
+### System font widths in the theme selector
+
+On 2026-12-12 the Linux job for #101 measured “System” at 55.22 px with only 41 px available
+on touch screens. The selector now takes the space its options need. The controls can wrap as
+a group. On `48501d7` an independent Codex reviewer inspected 16 normal views in German and
+English, both themes, at 320, 390, 1280 and 1366 px, plus eight mobile views with wider type.
+All 24 passed with no visible findings. The selector showed “System” with a closed focus ring
+and room for the chevron. Automated checks also measure the other two labels. The wider type
+simulates differences in font metrics. The Linux job remains a separate check.
+
+### README images
+
+On 2026-12-12 an independent Codex reviewer inspected all six English captures in light
+and dark. The files generated from `3627852` match the six reviewed image hashes on
+`ec05d15`. Five files changed. The light inspector stayed identical. Both runs of
+`node tools/readme-images.ts` produced the same bytes. In an 830 px column the board
+labels measure 13.1 px. Five scripted actions leave six of eight conditions met.
+The report shows a historical consistency check on six runs over three instances.
+The review found no blockers or majors. One minor finding on the report's text
+alternative was resolved by naming the verification level. Mobile GitHub rendering,
+browser zoom and screen readers were outside this check.
+
+The technical review then found that the report used single density and its smallest
+text shrank to 9.05 px in the 830 px column. On `79efab3` the real report viewport is
+830 px wide and its smallest visible type measures 12 CSS px. Both 1660 × 1826 images
+and the revised README match the hashes checked by a second independent reviewer.
+The two images passed at full size and at 830 px, with no findings. The report table
+is complete. The six runs cover three instances. The smallest sampled text contrasts
+were 5.42:1 in dark and 5.67:1 in light. This was a local column-width check.
+
+### Recording after retry
+
+On 2026-12-12 an independent Codex reviewer inspected 16 views on `cf71a5c` after a second
+recording started. Both languages and themes passed at 320, 390, 1280 and 1366 px with no
+blockers, majors or minors. The stop action fits and the recording bar leaves the instructions
+and canvas clear. At 320 px the status remains in the line below. Chromium measured no shift
+and kept focus on the stop button. The screenshots follow a click and do not show keyboard
+focus styling or motion.
+
+### Failed run details at large text sizes
+
+On 2026-12-12 an independent Codex reviewer compared the 320 px German view on `aff842e`
+with 32 Chromium views on `319bd02`. Both languages and themes covered 320, 390, 1280 and
+1366 px at 100% and 200% root text size. The earlier view broke “bestanden” into three parts
+and left a separator on its own line. Narrow cards now give each detail a line and leave room
+for the disclosure arrow. All 32 views passed with no findings. The two examples share a task,
+seed and repeat, with zero actions in the earlier run and one in the later run. The review
+covered the visible section after scrolling. Browser zoom and screen reader checks remain open.
+
+### Reuse from either library
+
+On 2026-12-12 an independent Codex reviewer inspected all 32 Chromium captures on
+`0c41505`. The two Create entry points were checked in English and German, in both
+themes, at 320, 390, 1280 and 1366 px. The default introduction names both libraries
+and directs readers to export their steps in Practice. At 320 px the English copy takes
+one more line (18 px). The guidance clears the header by 32 px at each width, with no
+clipping or horizontal overflow. The 16 repair views match `617f1ed` byte for byte.
+No visual findings. These static views do not test keyboard navigation.
+
+### Planned changes from a scripted colleague
+
+On 2026-12-12 an independent reviewer inspected 128 Chromium captures of the first version of the
+planned-changes states (PADR-0048): card, head, History, both dialogs, the historical and the
+refused entry, in English and German, both themes, at 320, 390, 1280 and 1366 px. No blocker, one
+major: each entry's description used the history wording, so a pending or refused entry and the
+spoken refusal read as if the colleague had already made the change. Attribution, focus, dialogs
+and wrapping had no further findings. The fix (`b10d9d9`) names the plan as an instruction and puts
+the outcome first. The author looked at 48 new captures of the pending, applied, historical and
+refused card in both languages and themes at 320, 390 and 1280 px, with no axe finding and no
+horizontal overflow. A fresh independent look at the fix, browser zoom and screen reader checks
+remain open.
+
+### Planned changes: refusal wording and outcome order
+
+On 2026-12-12 an independent reviewer looked again at the planned-changes fix on `b10d9d9`.
+The verdict was block, with one medium and five low findings. A refused entry showed the host's
+code in the card and spoke it aloud. Each outcome was smaller and lighter than its plan, so the
+four outcomes looked alike. Every entry restated the actor with a label that History and the head
+did not use. The strings sat outside the catalogue, and the German Undo title read stiffly. The
+captures covered four of the eight states. The fix (`0f6577b`, `0614102`) states a refusal in
+everyday words and keeps its code behind Technical details. Each entry now begins with a status
+shape and a semibold outcome. The card names the actor once with the History chip, and all strings
+moved into the catalogue. The author looked at 144 captures of all eight states on `0614102` in
+both languages and themes at 320, 390 and 1366 px. Six states also had 200 % text in the light
+theme. At 100 % text nothing overflowed, and no label left its card at either size. At 200 % text
+on 320 and 390 px the shell bar still overflows, as before, and narrow columns break “Technische
+Details” and the actor label inside words. A fresh independent reviewer passed this fix on
+`aba30cb` with three low findings: the announcement of an applied entry that has left History
+still says “Applied as action N”, the counted-changes line sits beside the actor chip, and the
+known shell-bar overflow at 200 % text. Browser zoom and screen reader checks remain open.
+
+### Failed run details in wide fonts
+
+On 2026-12-12 the Ubuntu job for #111 broke “bestanden” and “Wiederholung” inside the word at
+320 px and 200% text, and wrapped the code “unchanged-start” at its hyphen. Ubuntu sets the
+report in a wider system font than macOS. In a card narrower than 10 rem the result, task, seed
+and repeat now step down to Footnote with the small status icon and the details use regular
+weight; from 20 rem down the code in a reason uses regular weight. The end-to-end checks repeat the disclosure in a wide
+font (Verdana, else DejaVu Sans). The author rendered 64 Chromium views before and after (both
+languages and themes, system and wide font, 320 and 390 px at 200% text, 390 and 1280 px at
+100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. An
+independent reviewer passed the change with low findings: at 200 % text the result is now smaller
+than the reason below it, and above 200 % text or at 100 % text on narrow phones long words may
+still hyphenate, as §10.5 allows for prose.

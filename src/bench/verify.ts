@@ -35,15 +35,18 @@
  * agent's model, apiKeySource and client version (`bench_report_invalid`); a parser it does not ship
  * is named as not re-derived. A preset's name and command are checked against this Practonaut's when
  * the report's Practonaut version is its own. A task's action limit is counted from the agent's own
- * records. Artifact-level reports and co-actor runs are not re-verified here (their strands add it).
+ * records. Refuse artifact-level reports and public co-actor runs. Only the internal probe
+ * with a separately held witness can admit a scheduled session after independent replay.
  *
  * What this shows: the report's verdicts follow from the artifacts on disk. What it does not show:
  * that those artifacts came from the agent named in the report. Whoever can write the run directory
  * can replace them; there is no signature.
  */
+import { verifyProbe, type ScenarioProbe } from './scenario-bench.ts';
+import { presetSettings } from './presets/registry.ts';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { sha256Hex } from '../canonical/index.ts';
+import { canonicalJson, sha256Hex } from '../canonical/index.ts';
 import { cliText } from '../cli/messages.ts';
 import { safeText } from '../cli/output.ts';
 import { CHECKER_ATTEMPTS, checkInProcess, isCheckerTimeout, retryCheckerTimeout, RuntimeError, traceInProcess } from '../cli/runtime.ts';
@@ -100,8 +103,10 @@ async function rejudge(run: BenchRun | SessionRunV3, world: World, directory: st
   try { sessionRaw = await retryCheckerTimeout(() => checkInProcess(world, sessionText, settings)); }
   catch (error) { throw unjudged(error, run.id) ?? new BenchReportError(cliText('verifyCheckerSession', { run: run.id })); }
   if (nativeText !== null) {
-    if (!nativeMatchesState(world, nativeText, session.state)) throw new BenchReportError(cliText('verifyNativeState', { run: run.id }));
-    try { nativeRaw = await retryCheckerTimeout(() => checkInProcess(world, nativeText, settings)); }
+    // A bench's native file is its host's own export: re-judged as the run judged it, once it equals the
+    // session state the checker has just replayed (PADR-0049 6.8).
+    if (!nativeMatchesState(world, nativeText, session.state, 'own-export')) throw new BenchReportError(cliText('verifyNativeState', { run: run.id }));
+    try { nativeRaw = await retryCheckerTimeout(() => checkInProcess(world, nativeText, { ...settings, reading: 'own-export' })); }
     catch (error) { throw unjudged(error, run.id) ?? new BenchReportError(cliText('verifyCheckerNative', { run: run.id })); }
   }
   const stored = (() => { try { return parseJsonEntry(Buffer.from(checkerText), RUN_ARTIFACTS.checker, 64); } catch { return undefined; } })();
@@ -163,14 +168,14 @@ async function verifyClientModel(run: BenchRunV2, directory: string): Promise<vo
 
 /** The mutation log agrees with the run's counters, and the checker re-derives the stored trace from
  * the session and that log. */
-async function verifyEvidence(run: BenchRunV2 | SessionRunV3, world: World, sessionText: string | null, texts: { mutations: string | null; trace: string | null }, format: MutationLogFormat = 'v2'): Promise<void> {
+async function verifyEvidence(run: BenchRunV2 | SessionRunV3, world: World, sessionText: string | null, texts: { mutations: string | null; trace: string | null }, format: MutationLogFormat = 'v2', replayed = false): Promise<void> {
   // A trace is only ever accepted with the mutation log that re-derives it.
   if (texts.trace !== null && (texts.mutations === null || !run.logs)) throw new BenchReportError(cliText('verifyTrace', { run: run.id }));
   if (texts.mutations === null || !run.logs) return;
   let records;
   try { records = parseMutations(texts.mutations, format); } catch { throw new BenchReportError(cliText('verifyMutationsFormat', { run: run.id })); }
   // Co-actor records are matched to their schedule by the scenario strand's checks (PADR-0044 decision 7), not here.
-  if (records.some(record => record.actor === 'co-actor')) throw new BenchReportError(cliText('verifyCoActor', { run: run.id }));
+  if (!replayed && records.some(record => record.actor === 'co-actor')) throw new BenchReportError(cliText('verifyCoActor', { run: run.id }));
   const counted = mutationCounts(records, 'agent'), omitted = run.logs.mutations.omitted;
   if (records.length !== run.logs.mutations.entries || counted.accepted !== run.acceptedActions || counted.undos !== run.undos || counted.resets !== run.resets
     || counted.act + counted.undoCalls + counted.resetCalls + counted.checkCalls + omitted !== run.toolCalls.act + run.toolCalls.undo + run.toolCalls.reset + run.toolCalls.check
@@ -217,16 +222,27 @@ export function libraryAnchor(bound: { worldId: string; version: string; content
   return { status: 'same' };
 }
 
+/** Why stored library references are not the shipped library's reference solutions, or null. */
+export function libraryReferenceProblem(stored: ReadonlyArray<{ taskId: string; source: string; steps: unknown }>, entries: ReadonlyMap<string, LibraryEntry>): string | null {
+  for (const entry of stored) {
+    if (entry.source !== 'library') continue;
+    const shipped = entries.get(entry.taskId);
+    if (!shipped || canonicalJson(shipped.oracle.steps) !== canonicalJson(entry.steps)) return cliText('verifyReferenceLibrary', { task: safeText(entry.taskId) });
+  }
+  return null;
+}
+
 /** bench/2: the stored world, as the report binds it. */
-async function storedWorld(report: BenchReportV2 | BenchReportV3, directory: string): Promise<World> {
+async function storedWorld(report: BenchReportV2 | BenchReportV3, directory: string, probe?: ScenarioProbe): Promise<World> {
   const bound = report.environment.world, fail = (message: string): never => { throw new BenchReportError(message, 'bench_world_changed'); };
   const bytes = await readRegularFile(join(directory, BENCH_WORLD_FILE), LIMITS.maxArchiveBytes);
   if (bytes === null) return fail(cliText('verifyWorldMissing', { file: BENCH_WORLD_FILE }));
   if (sha256Hex(bytes) !== bound.package.sha256) return fail(cliText('verifyWorldHash', { file: BENCH_WORLD_FILE }));
+  const scenario = probe && 'instances' in report ? await verifyProbe(report, directory, probe, bytes) : undefined;
   let world: World;
-  try { world = await worldFromPackage(bytes); }
+  try { world = scenario?.world ?? await worldFromPackage(bytes); }
   catch (error) { return fail(cliText('verifyWorldPackage', { file: BENCH_WORLD_FILE, code: error instanceof PackageError ? error.code : String((error as { code?: unknown }).code ?? 'E_WORLD_INVALID') })); }
-  const hash = worldContentHash(world);
+  const hash = worldContentHash(scenario?.source ?? world);
   if (world.id !== bound.worldId || world.version !== bound.version || hash !== bound.contentHash)
     fail(cliText('verifyWorldIdentity', { world: safeText(world.id), version: safeText(world.version), hash: hash.slice(0, 12), expectedWorld: safeText(bound.worldId), expectedVersion: safeText(bound.version), expectedHash: bound.contentHash.slice(0, 12) }));
   for (const task of report.settings.tasks) if (!world.tasks.some(value => value.id === task)) fail(cliText('verifyWorldTask', { task }));
@@ -363,24 +379,31 @@ function verifyClientValues(report: BenchReportV3, run: SessionRunV3, read: Clie
  * reads from each stdout, the stored references against the stored world, then every judged run
  * re-judged against that world. Throws a named `BenchReportError` on the first difference.
  */
-export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string, shippedLibrary: () => Promise<{ world: World; contentHash: string }>): Promise<VerificationResultV3> {
+export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string, shippedLibrary: (adapterId: string) => Promise<{ world: World; contentHash: string; entries?: ReadonlyMap<string, LibraryEntry> }>, probe?: ScenarioProbe): Promise<VerificationResultV3> {
   if (report.verdictLevel !== 'session') throw new BenchReportError(cliText('verifyArtifactLevel'));
-  const world = await storedWorld(report, runsDirectory), changed = (message: string): never => { throw new BenchReportError(message, 'bench_world_changed'); };
+  // The internal witness is supplied out of band. Public paths refuse even a pending schedule.
+  if ((report.environment.world.scenarios !== undefined) !== !!probe) throw new BenchReportError(cliText('verifyCoActor', { run: report.environment.world.scenarios?.[0]?.taskId ?? '' }));
+  const world = await storedWorld(report, runsDirectory, probe), changed = (message: string): never => { throw new BenchReportError(message, 'bench_world_changed'); };
   if (report.environment.app.adapterId !== world.app.adapterId) changed(cliText('verifyWorldApp', { given: safeText(report.environment.app.adapterId), stored: safeText(world.app.adapterId) }));
-  if (report.environment.world.scenarios !== undefined) throw new BenchReportError(cliText('verifyCoActor', { run: report.environment.world.scenarios[0]?.taskId ?? '' }));
+  // The version a page shows ("exported by the real draw.io 32.4.1") is the stored world's pin (review m2c).
+  if (report.environment.app.version !== world.app.versionRange) changed(cliText('verifyWorldAppVersion', { given: safeText(String(report.environment.app.version)), stored: safeText(world.app.versionRange) }));
   const identityOf = identityCache(world);
-  for (const entry of report.instances) {
+  // verifyProbe already checked the materialised scenario identity, including its schedule.
+  if (!probe) for (const entry of report.instances) {
     let identity: string;
     try { identity = identityOf(entry.taskId, entry.seed); } catch { return changed(cliText('verifyIdentity', { task: safeText(entry.taskId), seed: entry.seed })); }
     if (identity !== entry.identity) changed(cliText('verifyIdentity', { task: safeText(entry.taskId), seed: entry.seed }));
   }
-  let library: LibraryAnchor | undefined;
+  let library: LibraryAnchor | undefined, shippedEntries: ReadonlyMap<string, LibraryEntry> | undefined;
   if (report.environment.world.source === 'library') {
-    // The bundled library is the Excalidraw adapter's; a library bench of another adapter has none here.
-    const shipped = await shippedLibrary();
+    // The library this Practonaut ships for the stored world's application (PADR-0049 decision 8.2).
+    const shipped = await shippedLibrary(report.environment.app.adapterId);
     library = report.environment.app.adapterId === shipped.world.app.adapterId ? libraryAnchor(report.environment.world, { id: shipped.world.id, version: shipped.world.version, contentHash: shipped.contentHash }) : { status: 'other', shipped: { id: shipped.world.id, version: shipped.world.version } };
+    shippedEntries = library.status === 'same' ? shipped.entries : undefined;
   }
   const stored = await storedReferences(report, runsDirectory);
+  // A bench of the shipped library binds its references to that library's oracle file.
+  if (shippedEntries) { const problem = libraryReferenceProblem(stored, shippedEntries); if (problem !== null) throw new BenchReportError(problem, 'bench_reference_invalid'); }
   const runs = report.runs as SessionRunV3[], nativeName = nativeFile(report.environment.app.adapterId);
   const spec = { kind: report.agent.kind, name: report.agent.name, command: report.agent.command } as AgentSpec;
   const tools = report.toolchain.kind === 'practonaut' ? report.toolchain.tools : [];
@@ -439,7 +462,7 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
     // else of the requested one), and the client program the preset starts (decision 5); a preset this
     // Practonaut does not know has no mapping here.
     const source = report.agent.kind === 'preset' ? 'client-attested' as const : 'command-output' as const;
-    if (version && !isDeepStrictEqual(report.agent.clientVersion, version.value === null ? { value: null, source: 'none' } : { value: version.value, source })) agentField('agent.clientVersion');
+    if (version && !(presetSettings(spec).length && report.agent.clientVersion.source === 'preset-requested') && !isDeepStrictEqual(report.agent.clientVersion, version.value === null ? { value: null, source: 'none' } : { value: version.value, source })) agentField('agent.clientVersion');
     // (When every run was read, as before: this Practonaut's mapping, also for a preset it does not know.)
     const knownPreset = !notShipped.size || report.agent.kind !== 'preset' || Object.hasOwn(PRESET_INFO, report.agent.name);
     if (model && knownPreset &&!isDeepStrictEqual(report.agent.vendor, vendorOf(spec, model.value, report.agent.requestedModel))) agentField('agent.vendor');
@@ -448,7 +471,7 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
     // whose every run was read here.
     if (!notShipped.size && report.environment.practonaut === PACKAGE_VERSION) {
       if (!isDeepStrictEqual(report.agent.billing, requestedBilling(spec, report.agent.keptEnv))) agentField('agent.billing');
-      if (report.agent.settings.length) agentField('agent.settings');
+      if (!isDeepStrictEqual(report.agent.settings, presetSettings(spec))) agentField('agent.settings');
     }
   }
   // A preset's name and command, against this Practonaut's own presets when the report is its own version.
@@ -457,7 +480,9 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
     if (report.environment.practonaut !== PACKAGE_VERSION) preset = 'not-checked';
     else {
       const shipped = Object.hasOwn(AGENT_PRESETS, report.agent.name) ? AGENT_PRESETS[report.agent.name]! : null;
-      if (shipped === null || !isDeepStrictEqual(displayCommand(shipped), report.agent.command)) throw new BenchReportError(cliText('verifyPreset', { name: safeText(report.agent.name) }));
+      const command = [...report.agent.command];
+      if (shipped && presetSettings(spec).length && command[0]?.split(/[\\/]/).at(-1)?.replace(/\.(?:exe|cmd|bat)$/i, '') === shipped[0]) command[0] = shipped[0]!;
+      if (shipped === null || !isDeepStrictEqual(displayCommand(shipped), command)) throw new BenchReportError(cliText('verifyPreset', { name: safeText(report.agent.name) }));
       preset = 'checked';
     }
   }
@@ -465,11 +490,11 @@ export async function verifyBenchV3(report: BenchReportV3, runsDirectory: string
   let reverified = 0, unjudged = 0;
   for (const run of runs) {
     verifyLimits(run, world, report.settings.checks, evidence.get(run.id)!.mutations, 'v3');
-    if (run.checker === null) { unjudged++; await verifyEvidence(run, world, null, evidence.get(run.id)!, 'v3'); continue; }
+    if (run.checker === null) { unjudged++; await verifyEvidence(run, world, null, evidence.get(run.id)!, 'v3', !!probe); continue; }
     const sessionText = await rejudge(run, world, runsDirectory, 'bench_artifact_changed', nativeName);
-    await verifyEvidence(run, world, sessionText, evidence.get(run.id)!, 'v3');
+    await verifyEvidence(run, world, sessionText, evidence.get(run.id)!, 'v3', !!probe);
     // agentActions: without a co-actor, every action of the final history is the agent's.
-    if (run.agentActions !== run.actions) throw new BenchReportError(cliText('verifyActions', { run: run.id, given: run.agentActions, actual: run.actions }));
+    if (!probe && run.agentActions !== run.actions) throw new BenchReportError(cliText('verifyActions', { run: run.id, given: run.agentActions, actual: run.actions }));
     reverified++;
   }
   return { reverified, unjudged, references, world: { id: world.id, version: world.version, contentHash: report.environment.world.contentHash }, ...(library ? { library } : {}), parsers: { rederived, notShipped: [...notShipped].sort(), runs: [...reads.keys()] }, preset };

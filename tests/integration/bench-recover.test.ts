@@ -49,6 +49,9 @@ test('a bench killed with kill -9 is recovered from its run folders once its age
     sleeper = Number(await readFile(join(state, 'sleeper.pid'), 'utf8'));
     const folder = join(home, 'bench', (await readdir(join(home, 'bench')))[0]!);
     assert.ok(existsSync(join(folder, 'connect-s1-r1', 'checker.json')), 'the first run was judged');
+    // The id of an agent whose end the bench saw leaves the folder; the running agent's stays for --recover.
+    assert.equal(existsSync(join(folder, 'connect-s1-r1', 'agent.pid')), false, 'the ended agent leaves no id behind');
+    assert.equal(existsSync(join(folder, 'decision-s1-r1', 'agent.pid')), true, 'the running agent is recorded');
     bench.kill('SIGKILL'); await once(bench, 'exit');
     assert.equal(existsSync(join(folder, 'report.json')), false, 'a killed bench writes no report');
     // Without a report, and outside a release ledger (a plain bench takes no entry), both model-run
@@ -78,6 +81,15 @@ test('a bench killed with kill -9 is recovered from its run folders once its age
     // Other arguments than the bench's own: a run folder outside their plan is refused.
     result = cli([...args(['connect']), '--recover', folder]);
     assert.notEqual(result.status, 0); assert.match(result.stderr, /run folder decision-s1-r1 is not in the plan of these arguments/);
+
+    // A copy recovered for a script reports only the run the checker could re-judge.
+    const machine = join(dir, 'machine'); await cp(folder, machine, { recursive: true });
+    const restore = cli([...args(TASKS), '--recover', machine, '--json']);
+    assert.equal(restore.status, 0, restore.stderr);
+    const receipt = JSON.parse(restore.stdout);
+    assert.deepEqual([receipt.verification.level, receipt.verification.reverified, receipt.verification.unjudged],
+      ['re-verified', 1, 1]);
+    assert.deepEqual(receipt.interrupted, { plannedRuns: 3 });
 
     result = cli([...args(TASKS), '--recover', folder]);
     assert.equal(result.status, 0, result.stderr);

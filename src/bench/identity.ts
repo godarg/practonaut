@@ -63,3 +63,14 @@ export function instanceIdentities(world: World, tasks: readonly string[], seeds
   for (const taskId of tasks) for (const seed of seeds) if (ran.has(`${taskId}\u0000${seed}`)) out.push({ taskId, seed, identity: identityOf(taskId, seed) });
   return out;
 }
+
+/** One scheduled instance. Include the materialised public action and target, never the host's
+ * private fallback ids. The template's hash is a different binding, shared by all seeds. */
+export function scenarioIdentity(world: World, scheduleFor: import('../world/schedule.ts').ScheduleFor, taskId: string, seed: number): string {
+  const instance = generateVariant(world, seed);
+  const task = instance.tasks.find(entry => entry.id === taskId);
+  const entries = scheduleFor(taskId, world.variants.cases[variantIndex(world, seed)]!);
+  if (!task || !entries.length) throw new Error('missing scheduled task');
+  task.schedule = entries.map(({ after, action }) => ({ after, action }));
+  return projectedIdentity(instance, taskId, world.id);
+}

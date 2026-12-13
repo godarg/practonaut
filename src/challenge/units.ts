@@ -20,8 +20,8 @@ export const PREREGISTERED_UNITS: readonly string[] = Object.freeze([
   'layout.practonaut', 'human-edit.practonaut',
   'repair.excalidraw-mcp-0.3.2', 'injection.excalidraw-mcp-0.3.2', 'long-horizon.excalidraw-mcp-0.3.2', 'layout.excalidraw-mcp-0.3.2',
 ]);
-/** Families named by the preregistration whose generators later strands add (P5b, the scenario strand). */
-export const PLANNED_FAMILIES: ReadonlySet<string> = new Set(['layout', 'human-edit']);
+/** Families named by the preregistration whose generators the scenario strand adds. */
+export const PLANNED_FAMILIES: ReadonlySet<string> = new Set(['human-edit']);
 
 /** A refusal about a unit, with the code the tool prints. */
 export class UnitError extends Error {
@@ -58,6 +58,6 @@ export function checkUnit(id: string, maintainerApproved: boolean): Unit & { fam
     throw new UnitError('toolchain_unknown', `${unit.toolchain} is no toolchain this Practonaut knows (practonaut, or a preregistered foreign server)`);
   }
   if (!(FAMILIES as readonly string[]).includes(unit.family))
-    throw new UnitError('family_unavailable', PLANNED_FAMILIES.has(unit.family) ? `${unit.family} has no generator in this Practonaut yet; the change that adds it makes ${id} gateable` : `${unit.family} is no family this Practonaut knows (${FAMILIES.join(', ')})`);
+    throw new UnitError('family_unavailable', PLANNED_FAMILIES.has(unit.family) ? `${unit.family} is not gateable yet: its internal generator and the public gate are not integrated; the change that integrates them makes ${id} gateable` : `${unit.family} is no family this Practonaut knows (${FAMILIES.join(', ')})`);
   return { ...unit, family: unit.family as Family };
 }

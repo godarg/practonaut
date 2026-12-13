@@ -1,5 +1,6 @@
 /** Phase-2 shared wire contract. Host owns validation and the sole committed Session. */
-import type { Action, ActionDefinition, Effect, Failure, Localized, LogEntry, Rule, State, World } from "../world/types.ts";
+import type { StructuralConstraint } from "../world/constraints.ts";
+import type { Action, ActionDefinition, Anchor, Axis, Effect, Failure, Localized, LogEntry, Rule, ScheduleEntry, State, World } from "../world/types.ts";
 
 export const HOST_ROUTES = {
   bootstrap: "/api/bootstrap", resume: "/api/resume", observe: "/api/observe", act: "/api/act",
@@ -22,7 +23,20 @@ export interface PublicCondition {
   id: string; text: Localized;
   /** Complete formal diagnosis, when the exact predicate has a readable narration. */
   formalText?: Localized;
+  /** A layout clause's operator and parameters (PADR-0047 decision 7): what the Player and the
+   * report draw as the judged geometry. A projection of the goal clause alone, never of a board. */
+  layout?: LayoutOverlay;
 }
+/** A layout selection's scope, tagged so a frame named "all" is never every object. */
+export type LayoutWhere = { kind: "all" } | { kind: "outside" } | { kind: "frame"; name: string };
+export interface LayoutScope { type: "step" | "arrow"; scope: LayoutWhere; count: number }
+export type LayoutOverlay =
+  | { op: "noOverlap"; steps: LayoutScope; gap: number }
+  | { op: "aligned"; steps: LayoutScope; axis: Axis; anchor: Anchor; tolerance: number }
+  | { op: "evenlySpaced"; steps: LayoutScope; axis: Axis; tolerance: number }
+  | { op: "within"; steps: LayoutScope; canvas: { x: number; y: number; width: number; height: number } }
+  | { op: "arrowsNoCrossing"; arrows: LayoutScope }
+  | { op: "arrowsClearOfSteps"; arrows: LayoutScope; steps: LayoutScope };
 export interface ConditionResult extends PublicCondition { met: boolean }
 export interface PublicCheck {
   scope: "end-state-only"; hash: string; revision: number; passed: boolean;
@@ -44,17 +58,29 @@ export interface PracticeLimits { actions?: LimitCount; checks?: LimitCount }
 export type Actor = { kind: 'human' } | { kind: 'agent'; client: string } | { kind: 'demonstration' };
 /** Client names shown in the history: letters, digits and a few separators, at most 64 characters. */
 export const ACTOR_CLIENT = /^[\p{L}\p{N}][\p{L}\p{N} ._+\-/@()]{0,63}$/u;
+/** Host-only evidence. The wire exposes the status but never the resolved action of a refusal. */
+export type CoActorStage = 'admission' | 'core' | 'view' | 'replay' | 'mirror' | 'deadline' | 'defect';
+export type CoActorOutcome = {
+  entry: number; action: Action; step: number; revision: number;
+} & ({ accepted: true; changed: boolean }
+  | { accepted: false; stage: CoActorStage; code: HostErrorCode; infrastructure: boolean });
+export type EntryStatus = { status: 'pending' } | { status: 'done'; step: number } | { status: 'refused'; code: HostErrorCode };
+export interface PublicSchedule {
+  changes: number;
+  entries: Array<ScheduleEntry & { description: Localized } & EntryStatus>;
+}
 export interface HistoryItem {
   /** Text captured at the action's historical state; never recomputed from today's board. */
   description: Localized;
-  actor: Actor;
+  actor: Actor | { kind: 'co-actor'; entry: number };
   step: number; action: Action; hash: string; effects: Effect[];
   consequences: Array<{ id: string; explanation: Localized }>;
   ruleIds: string[]; mirrorConfirmed: boolean; latencyMs: number;
 }
 export interface HostView {
   schema: "practonaut.host/1"; sessionId: string; revision: number;
-  world: { id: string; version: string }; seed: number; variantId: string;
+  /** `adapterId` is the world's `app.adapterId`: clients name the running app by its fixed display name (PADR-0049 decision 1.5). */
+  world: { id: string; version: string; adapterId: string }; seed: number; variantId: string;
   task: { id: string; title: Localized; prompt: Localized; conditions: PublicCondition[]; hintCount: number };
   /** The world's tasks for the task list; `level` (1-3) and `referenceActions` only for library tasks. */
   tasks: Array<{ id: string; title: Localized; level?: 1 | 2 | 3; referenceActions?: number }>;
@@ -68,6 +94,7 @@ export interface HostView {
   errors: Array<{ id: string; explanation: Localized }>;
   /** Present when the attempt has a task or session limit (PADR-0040). */
   limits?: PracticeLimits;
+  schedule?: PublicSchedule;
 }
 export interface RevisionRequest { expectedRevision: number }
 /** Internal monotonic deadline, set at HTTP admission and never taken from wire input. */
@@ -92,10 +119,12 @@ export interface MutationDelta {
   /** The attempt's limits after this change, when it has any. */
   limits?: PracticeLimits;
 }
-export interface MutationReply { view: HostView; delta: MutationDelta; mirrorConfirmed: boolean; latencyMs: number }
+/** Symbols are never transported by JSON. Only the in-process recorder can read this list. */
+export const CO_ACTOR_OUTCOMES = Symbol('host co-actor outcomes');
+export interface MutationReply { [CO_ACTOR_OUTCOMES]?: readonly CoActorOutcome[]; view: HostView; delta: MutationDelta; mirrorConfirmed: boolean; latencyMs: number }
 /** The HTTP reply to a mutation that asked for `reply: "delta"` (the MCP bridge does): the same
  * reply without the view. The Player omits `reply` and keeps receiving the view. */
-export type MutationDeltaReply = Omit<MutationReply, 'view'>;
+export type MutationDeltaReply = Omit<MutationReply, 'view' | typeof CO_ACTOR_OUTCOMES>;
 export interface BootstrapRequest { code: string }
 /** Why a Player session runs on the model only, and what gets the real engine: set by the CLI that
  * started the session (`missing`: no Chromium, `start`: Chromium did not start, `off`: `--mirror off`).
@@ -117,12 +146,17 @@ export interface DemonstrationStatus {
 export interface DemonstrationRequest extends RevisionRequest { confirmed: true }
 /** Present in a session that offers the demonstration: the tasks that have one and its status. */
 export interface DemonstrationInfo { tasks: string[]; status: DemonstrationStatus | null }
-export interface BootstrapReply { token: string; authorToken?: string; view: HostView; engineOrigin?:string; authorEnabled?:boolean; modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo }
+export interface BootstrapReply extends ResumeReply { token: string; authorToken?: string }
 /** Same-session reload metadata, authenticated by the existing header credential. */
-export interface ResumeReply { view: HostView; engineOrigin?: string; authorEnabled?: boolean; modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo }
+export interface ResumeReply {
+  view: HostView; engineOrigin?: string; authorEnabled?: boolean; legacyRepair?: boolean;
+  modelOnly?: ModelOnlyNotice; demonstration?: DemonstrationInfo;
+  /** Player hint for a compatible source. Never expose a local source path or grant access to it. */
+  sourceActionLimit?: number;
+}
 export type HostEvent =
   | { type: "ready" | "changed"; view: HostView }
-  | { type: "rejected"; revision: number; hash: string; error: { code: HostErrorCode; message: string } }
+  | { type: "rejected"; revision: number; hash: string; error: { code: HostErrorCode; message: string; details?: { constraint: StructuralConstraint } } }
   | { type: "heartbeat"; revision: number }
   | { type: "demonstration"; status: DemonstrationStatus | null };
 

@@ -34,6 +34,19 @@ on stderr (most clients show it in their MCP log); `--open` opens it in your def
 through a private launcher file. The link carries a code that works once within 5 minutes; keep
 it private. stdout is JSON-RPC only, so an interactive terminal shows no prompt.
 
+**If Chromium works in your terminal but the MCP server cannot find it**, check the server's
+environment. Some clients filter environment variables when they start a stdio server. If you
+used a custom browser cache for setup, set `PLAYWRIGHT_BROWSERS_PATH` to that absolute path in
+the server's `env`. Also pass `PRACTONAUT_HOME` if you use a private data directory and
+`PRACTONAUT_CHROMIUM_SANDBOX=require` if you require the sandbox. Never copy your entire shell
+environment into the client configuration.
+
+With a missing browser, `--mirror auto` can start in model-only mode. Check `observe` for
+`practiceEvidence: true` when you need the real engine. With `--mirror required` the server
+instead exits before the handshake, which may look like a protocol negotiation failure.
+Run `npx practonaut doctor` with the server's environment and run `npx practonaut setup`
+there if Chromium is missing.
+
 **Attach to a session a person is using.** Start it with `practonaut play <task>` (or `serve`),
 which prints **Host origin** and **Token file**, then connect the agent with
 `practonaut mcp --host <origin> --token-file <path>` (or the environment variables
@@ -109,7 +122,12 @@ its model. Extra input fields are rejected.
 | `check_result` | `expectedRevision`; optional `lang` | Public practice-goal verdict with every condition's sentence and formal form; with `lang: "both"` identical to the Player's check |
 
 The goal conditions — the sentence and the formal form of each — are in every `observe` and every
-`check_result`, in the chosen language, exactly as the Player shows them. The server also offers the
+`check_result`, in the chosen language, exactly as the Player shows them. A layout condition
+([PADR-0047](adr/0047-bounded-spatial-predicates.md)) also carries `layout`: its operator and
+parameters with each selection as `{ type, scope, count }` (`scope` is `{ "kind": "all" }`,
+`{ "kind": "outside" }` or `{ "kind": "frame", "name" }`) and, for `within`, the layout area (field `canvas`) — the same field
+the Player draws its judged geometry from. Layout conditions judge each step by its box and each arrow
+as the straight line between the centres of its two steps, however it is drawn. The server also offers the
 current task as the resource `practonaut://task` (title, prompt and conditions in English and
 German) and one task-neutral prompt, `practise`. Tool annotations mark `observe`, `list_actions`,
 `explain_result` and `check_result` read-only and `undo` and `reset` destructive; no tool reaches
@@ -137,6 +155,15 @@ values at most 4096 characters. Steps and revisions are nonnegative safe integer
 says which path is wrong and what it expects (for example
 `params.x: move_step: Invalid input: expected number, received string`); it never repeats the
 input's own text.
+
+**Scripted colleague (internal scenarios only).** The public CLI does not start scheduled
+tasks yet. On an internal scenario host, both forms of `observe` include the schedule's owner
+change count and entries with their action, trigger, description and status. The description
+names the planned action as an instruction (for example "Rename step “Ship” to “Sent”."), in the
+same words the Player shows; only the status says whether it was applied or refused. A colleague may
+have committed just after your own edit. After `stale_base`, call `observe` again. Undo would
+take back the latest change, including the colleague's. Reset discards those edits without
+repeating them. You cannot claim the colleague's role or request an entry.
 
 Always start with `observe`. For `act`, copy the returned `step` into `baseStep` and `revision`
 into `expectedRevision`. After a successful mutation use the `step` and `revision` of its reply;
@@ -195,7 +222,10 @@ as the Player's Check button.
 **Bench.** `practonaut bench` scores an agent on the task library or a world of your own (`--world`): every run in a fresh session,
 the agent through MCP only, the verdict from a separate checker process after the agent stops.
 Built-in `oracle` and `random` baselines need no model; `--agent claude-code` uses the Claude Code
-CLI limited to the Practonaut tools; any other agent runs from a command template with
+CLI limited to the Practonaut tools. [Codex and opencode](benchmarks/README.md#codex-and-opencode)
+have experimental parsers. Use `--agent codex` with your own login, or `--agent codex-oss` or
+`--agent opencode-local` with `--model` and a numeric loopback `--endpoint`. Check where the server
+sends requests and how it bills them before starting. Other agents run from a command template with
 `{mcp_config}`. Options, metrics (pass@1, pass^k), isolation limits and the report format:
 [benchmarks/README.md](benchmarks/README.md). The agent runs as your OS user, so an agent with
 file or shell tools could read the task library on disk; a bench score is not a sealed result.

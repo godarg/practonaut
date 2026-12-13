@@ -6,8 +6,9 @@ Decision records: [PADR-0030](../adr/0030-bench-replaces-unsealed-eval.md) (benc
 `compare`), [PADR-0040](../adr/0040-challenge-tier-generated-families-and-gate.md) (task limits,
 minimal length, challenge tier and its gate, §10).
 
-`practonaut bench` lets any MCP agent practise the bundled Excalidraw task library, or a world of
-your own, and scores it independently: every run gets a fresh session, the agent works only through
+`practonaut bench` lets any MCP agent practise a bundled task library — Excalidraw's, or the same tasks
+on draw.io (`--tasks drawio/all`, after `practonaut setup --app drawio`; [adapter page](../adapters/drawio.md)) —
+or a world of your own, and scores it independently: every run gets a fresh session, the agent works only through
 the Practonaut MCP tools, and after it stops a separate checker process judges what is on the board.
 The agent's own words are never read for scoring.
 
@@ -43,11 +44,13 @@ The real Excalidraw mirror runs when Chromium is installed (`npx practonaut setu
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--agent <a>` | required | `oracle`, `random`, `claude-code`, or a command template (§2) |
+| `--agent <a>` | required | `oracle`, `random`, `claude-code`, `codex`, `codex-oss`, `opencode-local`, or a command template (§2) |
+| `--model <id>` | client default for `codex` | required for both local presets. Claude Code uses `ANTHROPIC_MODEL` |
+| `--endpoint <url>` | none | required for both local presets, refused for all other agents |
 | `--pack <name>` | none | [Local task pack](../authoring-guide.md#share-a-local-task-pack) with a world and complete reference set. Use without `--world` or `--oracle` |
 | `--packs-dir <dir>` | `./packs` | Parent directory of the named pack. Requires `--pack` |
 | `--world <dir\|.pnworld>` | the task library | your own world: a world folder (packed like `practonaut pack`; anything but `world.json` and allowed assets is refused) or a world package |
-| `--tasks all\|<ids>` | `all` | tasks, comma-separated: library tasks (`connect` or `excalidraw/connect`, list with `practonaut tasks list`), or with `--world` or `--pack` that world's task ids |
+| `--tasks all\|<ids>` | `all` | tasks, comma-separated: library tasks (`connect` or `excalidraw/connect`, list with `practonaut tasks list`; `drawio/connect` or `drawio/all` for the draw.io library, list with `practonaut tasks list drawio/all`; one bench takes one library, so the prefixes never mix), or with `--world` or `--pack` that world's task ids |
 | `--oracle <files>` | none | with `--world`: comma-separated reference solutions, one `practonaut.task-oracle/1` file per task (the `oracle.json` that `tasks from-scenes` writes beside the world) (§3) |
 | `--seeds <n>` | 1 | seeds 1…n; the seed picks the task's variant (labels). Seeds that pick the same variant bench the same board and are named on stderr (`seeds_share_variant`); a world with one variant needs one seed and `--repeats` |
 | `--seed-list <seeds>` | none | instead of `--seeds`: the seeds themselves, distinct, 0 to 999 999 999, e.g. `2,5` |
@@ -56,9 +59,102 @@ The real Excalidraw mirror runs when Chromium is installed (`npx practonaut setu
 | `--max-actions <n>` | 50 | mutation budget per run (act, undo, reset); further ones are refused by the host with `action_budget_exhausted` |
 | `--checks <n>` | none | checks allowed per run (0–1000); further `check_result` calls are refused with `check_budget_exhausted`. A task's own limits (`limits` in the world) always apply; `--checks` can only lower its check limit |
 | `--mirror auto\|required\|off` | `auto` | real Excalidraw mirror (`auto` uses it when Chromium is installed) |
+| `--json` | text table | print one JSON summary on stdout after the report and requested exports have been written, including partial reports. Progress and diagnostics stay on stderr |
+| `--html <file>` | none | recheck the run artifacts and write a static HTML report to a new file in an existing folder |
+| `--verdict <file>` | none | recheck artifacts and write a new [self-reported file for deterministic graders](#deterministic-grader-files) |
 | `--out <file>` | `~/.practonaut/bench/<id>/report.json` | report path; run logs stay in `~/.practonaut/bench/<id>/` |
-| `--keep-env <names>` | none | comma-separated variables a preset agent gets although it withholds them (§2); refused for other agents |
+| `--keep-env <names>` | none | pass named variables to Claude Code. Codex refuses credentials and provider overrides. Local presets refuse this option |
 | `--label <text>` | none | 1–128 characters stored in the report and shown with it (escaped like all report text) |
+
+For a first result in the development build, run
+
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --html result.html
+```
+
+Open `result.html` locally. The command keeps the JSON report and uses the same independent
+artifact check and static page as `report --verify --html`. This extra check costs time for each
+judged run. It makes no additional agent calls and launches no browser. With `--verdict` the two
+exports share the check. A recheck leaves the mirror setting unchanged. A partial plan stays
+partial, and a run without a checker result still counts as unjudged.
+
+Choose separate paths for `--out`, `--html`, `--junit` and `--verdict`. The bench refuses an
+existing HTML destination. Check the exit code before using any output. A late export error
+can leave earlier files on disk. If the report was saved and a recheck or export then fails,
+stdout stays empty. The diagnostic on stderr names the report and run directory. With `--json`,
+the error object after the progress lines keeps `ok: false`, `error.code` and `error.message`.
+Its additional `recovery` object contains `report`, `runsDirectory` and the same `resume` fields
+described below. This information locates evidence and makes no verification claim. The export
+error determines the nonzero exit code even if a signal interrupted the last run.
+
+Recheck the saved files without starting the agent again. Substitute the two paths from the
+diagnostic and choose a new HTML filename so you keep any existing file.
+
+```bash
+npx practonaut report "my report.json" --verify --runs "my run directory" --html new-result.html
+```
+
+If writing the report itself failed, the CLI provides no `recovery` object. When a killed bench
+left a run folder without a report, use `bench --recover` with the original bench arguments
+and omit `--html` and `--verdict`. Then use `report <report.json> --verify --html result.html`.
+
+In the development build, `bench --json` replaces the table on stdout. Earlier builds used
+`--json` for error output only. The saved report keeps its full schema. For example, with the
+development package installed locally, run
+
+```bash
+npx practonaut bench --agent oracle --tasks excalidraw/connect --mirror off --json > summary.json
+```
+
+Check the process exit code first. A summary can also accompany a nonzero exit, including
+75 for a stop on an infrastructure error. Check `interrupted` (null for a complete grid),
+`summary.infraErrors`, `summary.judged` and `agentFailures` before using `summary.passed`.
+A run without a verdict is missing evidence. On stderr, `not judged` with `[infra_error]`
+and the reason marks such a run. `FAIL` marks a judged failure. The table uses `?` and `✗`
+respectively. Both count as not passed. The `mirror` field describes the engine used.
+`verification.level` starts at `consistency-checked`. Recovery, `--html` and `--verdict` recheck the available evidence.
+With `--html`, the same JSON summary also contains the page path in `html`.
+Keep the directory named by `runsDirectory` together with the file named by `report`.
+Pass the file to `report --verify`, adding `--runs` with that directory if you used
+`--out` to store the report elsewhere. You can paste a quoted path starting with `~/`
+into either input of `compare`, the report input or `--runs`. Use `./~/` for a literal
+directory named `~`. Output flags keep their usual path semantics. Scripts reading the
+files directly must expand the home prefix themselves. Keep HTML outputs separate from
+both input reports, including when a comparison produces a page explaining a refusal.
+
+### Review unfinished work
+
+Use the `resume` object on a `bench --json` receipt, including after `--recover`, an
+infrastructure stop or an interrupt. For example, suppose a two-seed draw.io bench lost
+its second run of `connect` and never started `decision`. The receipt includes this field.
+
+```json
+{
+  "resume": {
+    "source": "library",
+    "adapterId": "drawio",
+    "remaining": ["drawio/connect", "drawio/decision"],
+    "partiallyJudged": ["drawio/connect"]
+  }
+}
+```
+
+- `remaining` lists tasks in plan order with at least one missing verdict. A failed goal
+  counts as judged. A missing run or an infrastructure error does not. When every planned
+  run has a verdict both arrays are empty. Even with `interrupted: null`, the last run
+  can lack a verdict. If no report was written, there is no receipt.
+- `partiallyJudged` is the subset that already has at least one verdict. **Never send
+  the whole list straight back to an agent.** Inspect the saved report's `settings.seeds`,
+  `settings.repeats` and `runs` by task, seed and repeat. Repeating an entire task can
+  duplicate costs or invalidate a comparison. Check the original run conditions and any
+  ledger or budget restrictions first. These fields describe missing judgments, not
+  permission to run or a command to execute.
+- `source` tells you how to interpret the list. For `library`, each task includes
+  `excalidraw/` or `drawio/`. A bare `connect` would select Excalidraw by default.
+  For `pack` and `world`, keep the original `--pack` and `--packs-dir` or `--world`
+  and any `--oracle` arguments. The IDs are local to that source. `adapterId` identifies
+  the application. Neither the saved report nor the existing `interrupted.stopped.remaining`
+  field gains prefixes. Use the latter only in the context of its original world.
 
 Refused before any run starts, by name: `--oracle` without `--world`; an oracle file that is not
 one, belongs to another world or to a task that is not benched, or two for one task; an oracle the
@@ -67,6 +163,15 @@ reference; two task ids that differ only in case; `--seeds` with `--seed-list`; 
 stored form would be larger than the 64 MiB `report --verify` reads (`bench_references_too_large`).
 
 ## 2. Agents
+
+**Before running an external agent**, restrict it to Practonaut’s MCP tools or keep its file
+access separate from your task packs, library and previous bench folders. All three can contain
+reference solutions. Changing the agent’s working directory does not change its OS
+permissions. See [isolation and its limits](#4-isolation-and-its-limits).
+
+For presets and command templates, `bench` prints the `bench_unsealed` warning once before the
+start message, on stderr even with `--json`. It warns about possible access. It does not mean
+the agent read a file. Built-in agents and `--recover` do not start an external agent.
 
 **Built-ins (no language model).** `oracle` plays the task's reference solution (the library's,
 or the one given with `--oracle`) with the run's variant labels; `random` picks a random action with random values that fit each parameter
@@ -127,28 +232,67 @@ wiring (it is handed the reference on purpose: its score says nothing about a mo
 the replies. `tests/integration/bench-example-agent.test.ts` runs it as a template.
 
 ```bash
-npm install @modelcontextprotocol/client@2.3.1     # in the folder you copied minimal-agent.mjs to
+npm install @modelcontextprotocol/client@2.5.0     # in the folder you copied minimal-agent.mjs to
 npx practonaut bench --agent "node '$PWD/minimal-agent.mjs' {mcp_config} '$PWD/my-task/oracle.json'" \
   --world my-task/world --oracle my-task/oracle.json --label "minimal agent"
 ```
 
-**Codex.** There is no `codex` preset. Codex reads MCP servers from its own TOML configuration
-(not from a JSON file path), and we found no switch that limits it to MCP tools: its built-in
-shell and file tools stay available, so a Codex score is not comparable to an MCP-only score.
-A wrapper script that turns `{mcp_config}` into Codex's `-c mcp_servers.…` overrides can be run as
-a command template; Practonaut has not run or verified such a setup.
+### Codex and opencode
+
+Install your chosen client on `PATH`. First try one task. The following commands start a client
+and may incur charges. The examples describe the interface tested with stand-ins. They require
+your own working client and, for local presets, a running server with a tool-capable model.
+Replace `demo` and the base URL with your server's settings.
+
+```bash
+npx practonaut bench --agent codex-oss --model demo --endpoint http://127.0.0.1:8080/v1 --tasks connect
+npx practonaut bench --agent opencode-local --model demo --endpoint http://127.0.0.1:8080/v1 --tasks connect
+npx practonaut bench --agent codex --tasks connect
+```
+
+- **`codex-oss`** expects a streaming Responses API at `<endpoint>/responses`.
+  **`opencode-local`** expects streaming Chat Completions at `<endpoint>/chat/completions`.
+  Use HTTP or HTTPS with a numeric address in `127.0.0.0/8` or `[::1]`. Leave out credentials,
+  queries and fragments. DNS names including `localhost` are refused. Each process gets a fresh
+  home and an allowlist of environment variables. A shim that needs your usual home can fail.
+  Put the executable itself on `PATH`. opencode may fail to start if it needs to install plugins
+  into the read-only settings directory.
+- **Check the server first.** A loopback server can forward requests to a paid provider.
+  Practonaut checks the configured URL only. Billing remains unknown. Clients may make their
+  own connections or load managed settings. A local preset stops on the first infrastructure
+  error. A session record naming a different provider stops the bench with
+  `bench_local_provider_mismatch` (exit 75). Inspect the server and client settings before
+  retrying. A missing record proves nothing. Unlike the login preset, `codex-oss` allows the
+  client to write a rollout under the run's private home for this check. Local records can
+  contain task content. Review files individually before sharing them.
+- **`codex`** uses your own ChatGPT account. Follow the login command printed on first use to
+  log in with the dedicated `CODEX_HOME` under the Practonaut data directory. Protect that
+  directory like a password. Keep `auth.json` private (0600 on POSIX), with no links, project
+  instructions, environment files or custom configuration. Practonaut checks file metadata,
+  leaves the contents to the client and requests a ChatGPT login. It removes provider credentials
+  and overrides from the environment. Subscription use may consume paid credits. Add
+  `--model <id>` to request a particular model. Installing a client with API access does not
+  establish that it will honour the login setting.
+- **Before a session**, Practonaut probes the executable version. For Codex it also checks
+  feature defaults, recognition of configuration keys and the MCP configuration that Codex
+  reads back. A failed probe stops the bench before the first prompt. Check the named option
+  and your client version. Never bypass a failed billing check by copying credentials.
+- **Reading results.** These three presets use experimental parsers. The requested model
+  remains unconfirmed. Scores are unrestricted because the client stream does not list every
+  tool available. Keep reference data and other runs outside the agent's reach. No score from
+  these presets qualifies for the 0.3.0 challenge ladder. See [PADR-0046](../adr/0046-vendor-neutral-presets.md).
 
 The prompt every external agent receives is fixed and task-neutral (the task itself comes from
 `observe`); it is stored in the report under `settings.prompt`.
 
-**Isolation level.** Every report says how far Practonaut restricted the agent's tools
-(`agent.isolation`); it follows from the kind of agent:
+**Isolation level.** The saved report records tool restrictions in `agent.isolation`. In bench/3, a
+preset’s level depends on evidence from its runs. It does not certify filesystem isolation.
 
 | Value | Shown as | Means |
 |---|---|---|
 | `builtin-baseline` | built-in baseline | `oracle` or `random`: no language model, acts only through MCP |
-| `tool-restricted-preset` | tool-restricted preset | a shipped preset that limits the client to Practonaut's MCP tools (`claude-code`) |
-| `template-unrestricted` | template: tools not restricted by Practonaut | your command template: whatever tools it has, Practonaut does not restrict them |
+| `tool-restricted-preset` | tool-restricted preset | the preset client reported only Practonaut’s MCP tools, as detailed in §4 |
+| `template-unrestricted` | template: tools not restricted by Practonaut, or “Tool isolation unverified” with an experimental parser | command templates and presets without sufficient evidence of tool restrictions, including Codex and opencode |
 
 **Model and key source.** When an external agent's output starts with a stream-json `system/init`
 line (Claude Code writes one), the report keeps its `model` and `apiKeySource`: `modelSource` is
@@ -193,6 +337,9 @@ checker (never by the agent):
   counts as one, so this is an agent that never started its MCP server, or a command that could not
   start). An `error_max_turns` result, a context overflow ("prompt is too long", status 400), any
   other 4xx error and every other error of the agent's own stay `agent_failed` and are judged.
+  If a checker process times out during scoring, the run's `note` shows `checker_timeout: [session]`
+  for the recorded session or `checker_timeout: [native]` for the application's exported file.
+  Each check has one attempt. Either timeout leaves the entire run unjudged (`infra_error`).
   The client's model and Claude Code's version from its init event are recorded per run, and
   `report --verify` checks the model against the agent's own `agent.stdout`.
 
@@ -258,22 +405,22 @@ verified and never part of a score.
   the last agent has ended. Tested with an agent that searches the whole bench folder and every MCP
   reply for the reference solution.
 - The agent runs as the same OS user, and a bench is not sealed. An agent with file or shell tools
-  could read your own `--world` folder and `oracle.json`, the task library on disk with its
+  could read the source pack (including `oracles/`), your `--world` folder and `oracle.json`,
+  the task library on disk with its
   reference solutions, or the folders of finished benches; one that escapes its process group (for
   example with `setsid`) and outlives its run could read this bench's folder afterwards. Practonaut
-  cannot prevent that without a sealed runner. The `claude-code` preset disables every tool except
-  Practonaut's, so it cannot read files; for other agents this is the agent author's responsibility,
-  and the report says so (`template-unrestricted`). A model name in the report is what the client
-  said about itself.
+  cannot prevent that without a sealed runner. The `claude-code` preset requests only Practonaut’s
+  MCP tools. The client process still runs under your account. A model name in the report is
+  what the client said about itself.
 - A preset earns "tool-restricted" from its runs' own evidence, not from its kind
   ([PADR-0044](../adr/0044-bench-report-v3.md) decision 6): Claude Code's `system/init` event lists
   the tools and MCP servers it offers the model, and a run carries the evidence `tools-within-servers`
   only when every listed tool is one Practonaut's bridge advertised (as `mcp__practonaut__<tool>`) and
   the only listed server is `practonaut`. The report is "tool-restricted" when at least one run, and
   every judged run, has that evidence and no run shows a tool outside (a shell or file tool, a name
-  that does not fit, more than 256 names); otherwise it reads "template: not restricted" with the
-  reason (`no-evidence` or `tool-outside-servers`). Built-ins and command templates keep their kind's
-  level.
+  that does not fit, more than 256 names). Otherwise the preset gets `template-unrestricted`.
+  Check each run’s `isolation.evidence` for `no-evidence` or `tool-outside-servers`. Built-ins and
+  command templates keep their kind’s level.
 - Runs are sequential. Results depend on the agent's provider and model at run time; a bench
   report describes those runs, not the model in general.
 
@@ -313,6 +460,10 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
   provider key is kept by name, `unknown` for a template). `model` and `apiKeySource` keep their
   meaning; each now comes from the first run that reports it, and `apiKeySource` is one of Claude
   Code's values (`none`, `ANTHROPIC_API_KEY`, `apiKeyHelper`, `/login managed key`) or `other`.
+  In the development schema, `requestedModel.value` also accepts an ASCII letter or digit followed
+  by up to 127 letters, digits or characters from `._:/@+-`, for example `vendor/model+q4`.
+  Earlier identifiers such as `legacy[1m]` remain valid. A request never proves which model ran.
+  The client output still follows its own validation rules.
 - Per external run: `stdout` (the SHA-256 and size of the whole `agent.stdout`; null when it could
   not be read, and then nothing is derived from it), `client.parser` (the versioned parser that read
   it, `claude-code-stream/1`), `client.tools` (the tools the client offered), `client.billing` (the
@@ -325,6 +476,116 @@ What /3 adds ([PADR-0044](../adr/0044-bench-report-v3.md)):
   before or after the failure). The note keeps its words.
 - `agentActions`, the agent's own actions in the final history (all of them, until a co-actor can
   edit); mean actions and efficiency count it. The mutation log names each record's `actor`.
+
+**Scheduled edits in the development schema.** A session report can describe a failed edit by
+a scripted colleague. `failure.reason: "co_actor_fault"` requires a scheduled task, a rejected
+edit in `coActor` and a mutation log with room for the triggering changes and their outcomes.
+This is an unjudged infrastructure error. It counts as not passed. The reason grants no budget exemption. Its
+`parser`, `code` and `beforeModelWork` are null. A missing or incomplete log calls for
+`evidence_incomplete` instead.
+
+In a /3 mutation log, the rejected co-actor action can carry a `stage` alongside its code.
+For example, `core` with `constraint_refused` records a structural constraint of the app.
+A failure during `replay`, `mirror` or `deadline` points to infrastructure. The board and view
+can also refuse an edit on their own rules. A `defect` is diagnostic only. Older records
+without a stage remain readable. The [format decision](../adr/0044-bench-report-v3.md) explains
+the distinction. The schema alone checks consistency. This version does not run, recover or
+re-verify scheduled benchmarks.
+
+**A scripted colleague edits mid-run.** The internal [human-edit generator](../../src/challenge/human-edit.ts)
+builds one scheduled instance at a time for development. It is absent from the public generator
+list. The three difficulties schedule one creation and zero, one or two renames. The new step
+needs an arrow. A blind plan that keeps this step cannot connect it without its id. This control
+excludes recomputing deterministic ids. It cannot prove the agent read the board.
+
+The trusted generator keeps two plans in memory. P0 solves the task without the colleague and
+has a proven minimal length. The private `practonaut.task-oracle/2` sidecar holds the interleaved
+reference R and its near misses. R's owner action count is a **reference length**. The plans stay
+out of the world package and the agent's environment. As elsewhere, local files and processes
+under the same account do not provide isolation against a client with arbitrary system access.
+
+For example, the [seed 41 test](../../tests/integration/human-edit.test.ts) at difficulty 3 in generator 1.1.0 needs eight
+actions without the script. Its reference uses five owner actions and three scripted edits after
+owner changes 1, 3 and 5. The first creation always follows the first change so the owner
+cannot cache its id by creating and undoing the same step before the trigger. The owner has a budget of 53 calls (50 plus three for stale replies).
+The independent checker replays every test route with the schedule before judging the final board.
+A deleted step can be replaced with equal content and pass. Deletion leaves its creation in
+history, whereas undo removes that turn. **Kept** counts surviving turns. It says nothing about
+the continued existence of an object or who supplied its final content.
+
+The internal arithmetic flags machinery faults above 1% of ladder runs, listing stage and code.
+The separate 5% infrastructure rule includes missing, unattested and unrecorded runs. Both count
+over the declared ladder, every declared model on every held-out instance: a slot without a run,
+whether its report is absent or was refused because a judged completion lost its evidence, counts
+as missing, and a run outside the declaration is refused. A single fault in 78 runs exceeds 1%
+and by itself stays below 5%. These are diagnostic examples. No
+held-out result or model quality follows from these probes.
+
+An internal [scenario capture](../../src/bench/scenario.ts) exercises the recording contract
+on one task and seed. It validates every scheduled variant before the first change. It binds
+the original package, the world with its schedules, the unexpanded schedule and the task
+after variant substitution separately. Only the engine receives a world with the schedules
+removed. The driver's calls count against its budget. A colleague's change never does.
+
+The triggering record and the colleague's full action stay adjacent. A concurrent refusal
+that finishes before this pair is recorded uses the previous complete position. Undo and
+reset can remove a change from the final history while its record remains in the log.
+For example, the [two-app test](../../tests/support/co-actor.ts) fires three entries. One is
+undone, the board refuses another and the third survives a reset that triggered it. The
+final history contains one change, with zero agent actions. The files serve as inputs for
+independent replay. Capture alone produces no score or checker verdict.
+
+**Internal verification.** The recorder writes a private completion marker last. Its SHA-256
+must be retained outside the capture directory. The [replay reader](../../src/bench/scenario-replay.ts)
+requires that digest, checks the package, task, settings, log and session bindings, then sends
+the original world and complete records to the separate checker process. The checker resolves
+the targets independently and compares every surviving action and step hash with the session.
+An optional trace cannot replace that comparison. A second route to the same final board
+does not suffice.
+
+A missing file stops verification. During internal recovery it leaves the run unjudged with
+`evidence_incomplete`. Changed files or contradictory evidence are invalid in either mode.
+The marker guards against a partial write or a changed file while the retained digest is trusted.
+It cannot authenticate the writer, independently confirm a browser failure, or protect against
+someone replacing both the capture and the external digest. The public benchmark, recovery
+command and release gate still refuse scheduled runs.
+
+The [internal bench test](../../tests/integration/bench-scheduled.test.ts) connects a local
+scripted agent over MCP for one task, seed and repeat in a supplied world. It uses
+`mirror: off`. Its verdict checks a session only and says nothing about either real application.
+The test holds a witness outside the folder and passes it to the report verifier, recovery
+and gate reader. The schedule checker determines which final actions belong to each actor.
+The session checker independently tests the goal. The runner's exit record preserves a
+process failure even when the board meets that goal. The test covers a missing mutation log,
+a changed schedule, a forged role count and a hand-built deadline fault. This path has no CLI
+option, preset, release ledger or native export.
+
+If the retained witness records a judgement, losing its log cannot earn another attempt.
+Recovery still reports `evidence_incomplete` for diagnosis, excludes the task from the retry
+list and the gate refuses the report. Restore the original evidence to recheck the original
+result. An interrupted capture that never received a judgement remains eligible for retry.
+
+The runner stores the world beside the run and hands the caller its witness as soon as the
+capture is sealed, before replay, judgement, the remaining file writes and progress output. A
+later failure in any of those steps leaves a witnessed completion that recovery rechecks or
+refuses, never a fresh attempt. The witness of a co-actor fault also keeps the failure class
+with the stage and code of the refused edit. Recovery and the gate require the replayed log to
+name the same fault. If that evidence is lost, both refuse: the fault is neither reported as
+`evidence_incomplete` nor offered for another attempt.
+
+A separate [internal mirror test](../../tests/support/bench-scheduled-native.ts) runs the same
+two edits in Excalidraw and draw.io. The owner ends admission and closes once. It records
+the actual revision and binds the exact application bytes, session and checker output to
+the capture marker and the externally retained witness. The marker covers the original
+world package, scheduled task and complete mutation log. The host checks a matching
+snapshot before and after the export. Separate checker processes replay the schedule and
+judge the session and the native file using the application's own-export reading. A change
+as small as a trailing newline invalidates the binding even if someone updates the report's
+file hash. No picture or second export is requested after the host closes.
+
+This is a local test fixture, with no public entry point and no model measurement. The test
+keeps the witness outside the run directory until recovery and gate checks finish. It makes
+no claim about restoring trust after losing the witness itself.
 
 **From /2 to /3.** Nothing is converted, and nothing needs to be: `report`, `report --verify`,
 `compare`, `--junit`, `--card` and `--badge` read `/1`, `/2` and `/3`, each validated and re-verified by
@@ -342,7 +603,7 @@ outside it is referenced, so it can be moved, archived or handed over:
 
 | Entry | Written | Content |
 |---|---|---|
-| `<task>-s<seed>-r<repeat>/` | per run | `agent/` (the agent's home), `agent.stdout`/`agent.stderr`, `agent.pid` (the agent's process id, for `--recover`), the judged artifacts `session.json`, `native.excalidraw` (with the mirror), `checker.json`, and the run evidence `calls.bridge.jsonl`, `calls.jsonl`, `mutations.jsonl`, `trace.json`, `board.svg` (§3) |
+| `<task>-s<seed>-r<repeat>/` | per run | `agent/` (the agent's home), `agent.stdout`/`agent.stderr`, `agent.pid` (for `--recover`: the agent's process id and when the bench started it, as JSON; removed once the bench has seen the agent's process group end, on Windows once it has seen the agent's own process exit, and on a forced stop once that stop has proven the agent's end), the judged artifacts `session.json`, `native.excalidraw` (with the mirror), `checker.json`, and the run evidence `calls.bridge.jsonl`, `calls.jsonl`, `mutations.jsonl`, `trace.json`, `board.svg` (§3) |
 | `world.pnworld` | after the last agent has ended; the runs' hosts loaded the world from the same bytes, hashed before the first run | the public world |
 | `references.json` | after the last agent has ended | `practonaut.bench-references/1`: task, source, world and action sequence of each referenced task |
 | `report.json` | at the end (unless `--out` names another place) | the report |
@@ -352,24 +613,66 @@ outside it is referenced, so it can be moved, archived or handed over:
 hash, every run with a reference length). A bench stopped with Ctrl+C, SIGTERM or SIGHUP ends the running agent
 with its whole process group (on Windows its process tree), closes the session and writes the runs
 that finished as a partial report (`interrupted.plannedRuns`, exit 130); the run in progress is
-listed as an `infra_error` with the note `interrupted` and not judged, and the output names the tasks
-to bench again (`--tasks …`). That can take a few seconds (an agent that ignores SIGTERM gets a 3-second grace
-period); a second Ctrl+C stops at once: the running agent's process group is killed and no report
-is written (exit 130). With `--stop-on-infra` the bench stops itself after the first `infra_error`
+listed as an `infra_error` with the note `interrupted` and left unjudged. The output names tasks
+with [unfinished work](#review-unfinished-work). That can take a few seconds (an agent that ignores SIGTERM gets a 3-second grace
+period); a second Ctrl+C does not wait for that: the running agent's process group (on Windows its
+process tree) is killed, the bench waits up to 5 s for that end to be proven (and then removes the
+run's `agent.pid`, or says that the end is not proven) and exits without a report (exit 130); a third
+interrupt exits at once. With `--stop-on-infra` the bench stops itself after the first `infra_error`
 run — a usage limit hits every later run too — and writes the partial report with
 `interrupted.stopped` (that run and the remaining tasks; exit 75): wait until the client's limit
-window is over, then bench the remaining tasks (`--tasks …`).
+window is over, then check which seeds and repeats still need a verdict.
 
 A bench killed before it wrote its report (kill -9, power loss, out of memory, a second Ctrl+C)
 leaves its run folders. `bench <the bench's own arguments> --recover <bench folder>` rebuilds the
 partial report from them into that folder (`recovered: true`): in plan order, every run whose folder
 holds the checker's output is listed as judged and re-verified exactly as `report --verify` does (a
 folder whose artifacts or evidence were changed is refused, naming the run), every other run as an
-`infra_error` (`interrupted`, or the limit its client reported), and the output names the tasks to
-bench again. It refuses while the killed bench's agent still runs (`agent.pid` in the run folder:
-end its process group first, on Windows its process tree with `taskkill /T /F /PID <pid>`), a folder that already holds a report, and run folders outside the
-plan of the given arguments. The world and the references enter the folder only then, as with any
+`infra_error` (`interrupted`, or the limit its client reported), and the output identifies tasks
+that still lack verdicts. It refuses while the killed bench's agent still runs (`agent.pid` in the run folder:
+end its process group first with `kill -9 -<pid>`, on Windows its process tree with `taskkill /F /T /PID <pid>`;
+the refusal names the command for its platform), a folder that already holds a report, and run folders outside the
+plan of the given arguments. On Windows a process id is given to the next process once its holder has
+ended, so recovery checks the agent's identity: a process with the recorded id is the agent only if
+Windows created it when the bench started the agent (within a second of the recorded start; the
+creation time is read once, as UTC, through Windows PowerShell from the system root). A process
+created at another time is not the agent, and the run is recovered. The check fails closed: the
+agent counts as ended only when the system's process list was read and holds no process with the id,
+or when the process with the id was created at another time. When the query fails in any way (access
+denied, an error of the system, a timeout, unexpected output), or `agent.pid` holds a bare process id
+from an earlier Practonaut, recovery refuses without naming a command that ends the process: check in
+Task Manager whether that process is the agent, end it if it is, delete `agent.pid` from the run
+folder if it is another program, and recover again.
+
+`agent.pid` is one line of JSON: `{"pid":<process id>,"spawnedAt":<ms since the epoch>,"spawnMs":<ms>}`,
+the agent's process id (on POSIX also its process group's), the bench's clock just before it started
+the agent, and how long the start took. A file holding only a number is read as a bare process id.
+
+What the bench cannot end on Windows: the agent runs in libuv's job object, which ends it with the
+bench, but a process the agent starts may break away from that job (libuv allows it silently), for
+example the real client behind a `.cmd` shim or its MCP servers. Once the agent's own process has
+exited, such a process has no living parent; `taskkill /T` does not find it, and the bench does not
+signal the exited agent's process id, which Windows may already have given to another program.
+Neither the run nor `--recover` proves that such a process has ended; check Task Manager after a
+bench whose agent starts helpers. On POSIX the agent's whole process group is ended and its end
+probed; a group whose end is not proven within 5 s is said in the progress line, keeps `agent.pid`,
+and the bench still writes its report. The world and the references enter the folder only then, as with any
 report.
+
+Keep the private `preset-exit` file in every judged run folder, including built-in
+and command runs. Recovery uses the process outcome the runner observed. A command
+that solved the task and then crashed keeps its solved board and its failed process
+status. Printing a success message cannot turn that crash into a successful CI verdict.
+The digest detects accidental changes. A writer with access to the whole folder can
+replace it, so the status remains a claim. The requested model and probed client
+version remain unknown on recovery.
+
+Use the same agent and arguments. If the record is missing or inconsistent, restore
+the original folder. For an interrupted folder from an earlier build without this file,
+use the build that created it and check the process status separately before trusting
+its CI outcome. Existing saved reports still open and recheck as before. You can use
+`--fail-on-agent-error` and write `--junit` outside the folder during recovery. For HTML
+or a verdict file, use `report --verify` on the rebuilt report.
 
 Two levels of checking, and the output always says which one ran:
 
@@ -422,7 +725,7 @@ Two levels of checking, and the output always says which one ran:
   Practonaut's presets when the report was made with this version, and the output says when they were
   not. The 0.2.0 challenge gate takes a `/3` report only when every value was re-derived and the
   preset checked, and exempts a `/3` run from the budget only for a usage limit or a login or billing
-  error before model work that the shipped parser re-derives from the run's own bound stdout. A task's action limit is counted from the agent's own records. An artifact-level
+  error before model work that `claude-code-stream/1` re-derives from the run's own bound stdout. A task's action limit is counted from the agent's own records. An artifact-level
   report and a co-actor run are not re-verified by this version (they are refused by name).
 
   What the stored world is anchored to, `--verify` says: a library bench of this Practonaut's library
@@ -482,7 +785,15 @@ normally, come first and open, each with:
   seed, with its own object list — or "no example target" when the task has none. The two pictures
   share one viewBox, so they are drawn at one scale; text in them is never smaller than 12 px (a wider
   board scrolls sideways in its frame, and the page says so); in dark mode both use Excalidraw's own
-  dark-mode colours;
+  dark-mode colours. For a task with layout conditions ([PADR-0047](../adr/0047-bounded-spatial-predicates.md))
+  both pictures carry the judged geometry in thin solid lines, drawn like the group outline from the
+  final board's judged state and, on the target, from the reference board: each layout area with its
+  corners, the box of every ellipse or diamond, the arrows as straight lines between step centres (the
+  checker judges those, not the arrows as drawn; the pair note says so once) and a self-loop as a ring
+  at its step's centre, its label drawn again over it; judged lines never cross the picture's text. For
+  each unmet layout clause the final board carries marks labelled by condition ("7.1") on up to five
+  offending objects, each explained by one legend line in words with its numbers ("the y-centres of
+  “Ship” and “Pack” differ by 100 px (at most 4)", "“Done” lies outside the layout area");
 - the **trajectory**: every act, undo, reset and check in order, "accepted (revision n)" or rejected with the
   reason in words, with the conditions met afterwards and which ones changed;
 - the **call log** (calls by tool, result bytes, bridge and client medians) and the client's own
@@ -545,7 +856,9 @@ for the verdict level and comparisons across worlds, in [PADR-0044](../adr/0044-
   refusal says to compare without the flag only when nothing else refuses the pair; with another
   difference (the budget, the mirror, `--checks`) it says to bench the baseline again. Titles,
   prompts, hints, actions and behaviour rules are not compared, and the identities are the reports'
-  claims unless `--verify` re-derived them. Two worlds that name one task set
+  claims unless `--verify` re-derived them. The draw.io library is such a world: the Excalidraw
+  library's task set at its version, so the two libraries benched on the same seeds pair all 48
+  instances (the committed comparison: [draw.io evidence](drawio/README.md)). Two worlds that name one task set
   ([world format](../world-format.md) §2a) select the same variants for the same seeds, so benched
   with the same seed list and repeats every identity pairs at equal counts.
 - **Instance regression**: at least three judged repeats on each side, every judged baseline repeat
@@ -555,6 +868,14 @@ for the verdict level and comparisons across worlds, in [PADR-0044](../adr/0044-
   verdict could hide a regression. With fewer than three repeats a flip is listed as "single runs — not
   a regression signal"; with three or more, an outcome that changed but not in every judged repeat is
   listed as "outcome changed, not in every repeat — not a regression signal".
+- **Reading the CI result.** With `--fail-on-regression --json`, inspect the exit code
+  and the `gate` field. A computed comparison keeps its pairs on stdout even on rejection.
+  `instance_regression` and `compare_incomplete` set `ok` to false and exit 2.
+  `insufficient_repeats` keeps exit 0 for compatibility. Collect at least three judged
+  repeats per instance on both sides before drawing a conclusion. Only `clear` indicates
+  enough repeats for the instance rule and no detected regression. Check the verification
+  level separately. Older releases returned `ok: true` for a completed calculation even
+  when the gate failed. Without the gate, `ok` still describes the calculation alone.
 - **Rate verdict**: the exact two-sided McNemar test on the instances the two disagree on (b passed only
   on the baseline, c only on the candidate): "improvement" or "decline" at p < 0.05, always with b, c and
   p; otherwise "rate difference not distinguishable at this n".
@@ -642,7 +963,78 @@ however the agents ended (130 when it was stopped, 2 for a refused world or orac
 that starts under `--mirror required`). A timed-out run is a result, not an agent failure: it does not
 trip the flag.
 
-**JUnit XML.** `bench --junit <file>` also writes JUnit XML to `<file>`; `report <report.json> --junit
+### Deterministic grader files
+
+Use a **fresh workspace** and an installed development build. This smoke test needs no model
+or browser. It exercises the built-in reference on one model-only task.
+
+```bash
+practonaut bench --agent oracle --tasks excalidraw/connect --seed-list 1 --mirror off \
+  --verdict practonaut-verdict.json --junit runs.xml --json > receipt.json
+```
+
+Check the exit status first. For an existing bench, including one restored with `bench --recover`,
+use `practonaut report <report.json> --verify --verdict checked.json`. Add `--runs <folder>` if
+the report moved away from its evidence. Both commands recheck the judged runs from the bench
+folder before exporting. A verification error prevents export. Keep the report and evidence
+for diagnosis. The verdict cannot be rechecked by itself.
+
+For a trusted plugin test, have the command under test produce this file in the eval workspace
+during the run. Place the following deterministic grader in
+`evals/<name>/graders/practonaut.md` following the
+[Claude Code eval guide](https://code.claude.com/docs/en/plugin-evals).
+It matches the entire file for the smoke test above, including the grid digest. The grader
+needs no language model. Running a Claude Code eval can still use a model and incur costs.
+
+```yaml
+---
+type: regex
+target: { source: file, path: practonaut-verdict.json }
+pattern: '^\{"schema":"practonaut\.verdict/1","trust":"self-reported","outcome":"pass","verification":"re-verified","verdictLevel":"session","isolation":"builtin-baseline","mirror":"off","planned":1,"runs":1,"passed":1,"unjudged":0,"grid":"44f2294a0c6168856b27e71fd0f1360186d816d20417830564ac5813b5bdc699"\}\n?$'
+---
+```
+
+**Trust boundary.** This checks the integration with the grader. An agent with write access
+could fabricate the same file. Keep `trust` set to `self-reported` even after a successful
+recheck. Never use a workspace file alone to approve a deployment. For instance regressions
+run `compare --verify --fail-on-regression` under separate control with a protected baseline.
+Keep private references outside the agent's reach. Use isolated execution if it can access
+files or a shell. Never reuse an earlier verdict or rely on file existence. Existing files are
+refused and left untouched. Treat missing, incomplete and malformed files as errors.
+
+**File contract** ([PADR-0053](../adr/0053-deterministic-grader-verdicts.md)). One compact UTF-8
+JSON object and a newline, in the order shown above. The grammar is language independent.
+`verification` refers to rechecking the judged artifacts. It does not authenticate the agent
+or prove its exit status. `verdictLevel`, `isolation` and `mirror` describe the bench, with
+`not-recorded` for missing isolation and `not-applicable` for a missing mirror. `planned` counts
+the full task × seed × repeat grid, `runs` the recorded attempts, `passed` the passing checker
+verdicts and `unjudged` the attempts without a verdict. Read `outcome` in this priority order.
+
+| Outcome | Meaning |
+|---|---|
+| `incomplete` | Only part of the plan ran. An interruption before the first result yields no file. |
+| `unjudged` | At least one run lacks a checked verdict. Inspect the infrastructure error. |
+| `agent_failed` | An agent failed, even if the board it left passed. Check the client and login. |
+| `timeout` | At least one run timed out. Inspect the run log. |
+| `fail` | All runs finished normally and at least one missed its goal. |
+| `pass` | Every planned run completed normally and passed. |
+
+`grid` is the lowercase SHA-256 of UTF-8 `JSON.stringify` on an array of the world content hash,
+adapter ID, toolchain ID, ordered task ID array, ordered seed array, repeats, maximum actions,
+check limit (null if absent) and timeout in seconds. Pin the expected digest from a controlled
+run of your chosen grid and review any changes before updating the grader. The digest excludes
+agent identity, application version and mirror mode. Check those separately when they matter.
+Use JUnit for per-run results and the full report for the conditions and execution context.
+
+Use a separate path for the report and every export. For example, give `--out run.json`
+and `--junit run.xml` different filenames. Allow for all four light and dark SVG and PNG
+filenames generated by `--card`. On macOS and Windows the check also rejects paths that differ
+only in case. Keep each run in a directory you control. The check cannot prevent concurrent
+changes to these paths.
+
+### JUnit XML
+
+`bench --junit <file>` also writes JUnit XML to `<file>`; `report <report.json> --junit
 <file>` writes it for any report (with `--verify`, from the re-verified one). The format is the Apache
 Ant JUnit schema as Windy Road publishes it (`JUnit.xsd`, the version of commit `332b8f3f`), which CI test
 views read:
@@ -735,6 +1127,21 @@ In a README, the two themes as one picture:
 
 ## 9. Example
 
+### Preset coverage for 0.3.0
+
+| Preset | Billing requested | Isolation evidence | Parser | Project examples |
+|---|---|---|---|---|
+| `claude-code` | Login or API key | Per-run tool list | stream/1 | New API-key example pending a guarded project run |
+| `codex` | Subscription | No tool list | Experimental | No project runs through a ChatGPT subscription in 0.3.0. Tested with stand-ins |
+| `codex-oss` | Unknown | No tool list | Experimental | Stand-in only. A guarded example requires a local Responses server |
+| `opencode-local` | Unknown | No tool list | Experimental | Stand-in only. A guarded example requires a local Chat Completions server |
+| `gemini-cli` | — | — | — | Deferred to 0.4.0 because the CLI no longer serves personal Google accounts |
+
+Client versions and real model results remain unmeasured for these examples. The stand-ins exercise
+Practonaut's handoff, the MCP bridge and report verification without using provider credentials.
+
+### Historical example
+
 [`example-report.json`](example-report.json) and [`example-report.html`](example-report.html) are a
 real `practonaut.bench/1` run on 2026-10-13 with Practonaut 0.1.0 (library 1.1.0): `--agent claude-code --tasks excalidraw/connect,excalidraw/insert-between,excalidraw/decision --repeats 2`,
 real mirror, Claude Code 2.1.296 on its subscription; the client reported `claude-opus-5-5`. All
@@ -795,12 +1202,20 @@ ANTHROPIC_MODEL=claude-opus-5-5 node tools/challenge.ts bench --purpose developm
 ```
 
 `generate` writes `world/world.json`, one oracle sidecar per instance in `oracles/` (outside the world
-folder, never seen by an agent) and `instances.json` with every instance's facts and the bench
+folder, withheld from the agent protocol but readable by clients with filesystem access) and `instances.json` with every instance's facts and the bench
 arguments (`bench.args`: `--world`, `--oracle`, `--seed-list 1 --repeats 1`, the family's
 recommended `--max-actions` and `--timeout`). Seeds: development 1–999 (default 1…8), throwaway
 self-checks 10 000–19 999 (default 10 001…10 024), held-out ≥ 1 000 000. `--difficulty 1|2|3|mixed`
 (default `mixed`: 1, 2, 3, 1, …). Long-horizon runs need `--max-actions 90` (recommended in
 `instances.json`).
+
+`verify` needs a matching oracle sidecar with at least one near miss per task. It checks the
+sidecars on disk. Preflight and the gate also compare the round with the regenerated set. A near
+miss counts as failing only when the core can play it and the independent checker rejects the
+resulting state. A refused action stops verification with the task, seed, step and reason.
+If the checker times out during replay, verification retries the same submission in a fresh
+checker process, up to three attempts with the same limit. A third timeout stops verification.
+Agent runs are never retried by this check.
 
 **Model-free checks** (measured 2026-10-15 after the audit fixes, generators 1.0.0 and `injection`
 1.1.0, no language model). Development sets (seeds 1…8, difficulty `mixed`) and one throwaway set
@@ -834,6 +1249,58 @@ process took 2–3 s on a machine with a load average around 26, and exceeded it
 (`checker_timeout`, an `infra_error` in a bench run) at a load average around 50. Run gate rounds,
 especially long-horizon ones, on a machine that is not otherwise busy.
 
+### Spatial layout
+
+**The spatial-layout family `layout`** (0.3.0, generator `challenge-layout` 1.0.0,
+[PADR-0047](../adr/0047-bounded-spatial-predicates.md); unit `layout.practonaut` under PADR-0042). The
+task is to tidy a process diagram by moving steps until every layout condition holds; labels, frames,
+arrows and sizes stay as they are. The reference has one or two framed lanes laid out as rows (lane B
+under lane A from right to left), 6–9 / 9–12 / 12–16 steps of one size, a chain through the lanes
+and, by seed, a decision branch, a fork and merge or a loop back whose second target is in the other
+lane. The goal is from-scenes' multiset (no position pins), a size pin ("every step keeps its size:
+W × H px (± 4 px)") and layout clauses with their counts: always `noOverlap` (gap 20 / 30 / 40 px), and
+where the start violates them and a near miss violates them alone among the stated clauses, `within`
+the layout area (the reference's bounding box plus 120 / 60 / 20 px), `arrowsNoCrossing`, `arrowsClearOfSteps`, and per lane
+`aligned` (y, centre, ± 4 px) and `evenlySpaced` (x, ± 4 px) selected by the lane's frame name. The
+start displaces 3 / 5 / 7 steps (difficulty 3 also lays both lanes out as one long row, so the layout
+area does not fit the start's arrangement); the reference is one `move_step` per displaced step. Every
+layout clause has a near miss of kind `layout-<operator>` that violates it and no other goal clause.
+No task limits; the recommended `--max-actions` is 60, which is also the family's artifact-level object
+allowance (PADR-0047 decision 5). The fuel check judges, besides the five stress boards (stress steps
+on a free grid, arrows between neighbours), the adversarial boards of decision 5.4: 60 arrows on one
+pair of goal steps, 60 look-alike steps, half of each, and 30 frames named like a lane holding 30
+look-alike steps, each with ids before and after the goal's, and a search over what 60 actions can
+add: one look-alike of every step in every frame (and outside frames) and one arrow on every ordered
+pair of steps are costed, then the two costliest of each are combined in splits of 0, 5, … 60. The
+recorded fuel is the most expensive of all these boards; with a 5 % margin for compositions the search
+does not try it must stay within half the checker's budget. The distribution self-check draws
+instances exactly as a set would, at each declarable difficulty, and fails when a planned topology
+part (plain chain, branch, fork, loop), a lane count, a stated clause per lane or a planned
+combination (branch, fork or loop with `arrowsClearOfSteps` or `arrowsNoCrossing`, one lane with
+`arrowsClearOfSteps`) is under 10 % of the instances it applies to:
+
+```bash
+node tools/challenge-self-check.ts                 # 100 development seeds per difficulty (1, 2, 3, mixed), built and checked
+node tools/challenge.ts generate layout --set dev --count 26 --out .local/challenge/dev/layout
+```
+
+For a quick development check, use `--count 3 --difficulty mixed` to cover the three difficulties.
+Choose `--app excalidraw` (default) or `--app drawio` for `dev` and `check`. The two applications get
+distinct worlds with the same task identities. Each world's references and single-fault examples
+are checked in that world. A probe or held-out set refuses an application override.
+
+Measured 2026-10-20 (no language model): the self-check over seeds 1–100, built, passed at difficulty
+1, 2, 3 and mixed with 100 instances each and no rejection. Mixed: parts plain chain 32, branch 35,
+fork 33, loop 22, one lane 17; stated clauses noOverlap 100, within 74, arrowsNoCrossing 40,
+arrowsClearOfSteps 38, lane 1 aligned 67 and evenlySpaced 93, lane 2 aligned 71 and evenlySpaced 76;
+`arrowsClearOfSteps` with a branch 8/35, a fork 12/33, a loop 5/22 and one lane 3/17 (PADR-0047 lists
+every difficulty). A development set of 26 (seeds 1–26, mixed): `verify` passed 26/26 references and
+failed 246/246 near misses in separate checker processes; with the real Excalidraw mirror
+(`--mirror required`) `oracle` passed 26/26 and `random` 0/26 (both reports re-verified). The
+recorded fuel peaks at 286,321 steps in the set (28.6 % of the budget, 30.1 % with the search margin)
+and at 333,941 over the 100 self-check instances (33.4 %, 35.1 %). The pre-probe of `layout.practonaut` is a
+later step with a model agent.
+
 ### The 0.3.0 gate
 
 0.3.0 gates **units**: a family on a toolchain, written `<family>.<toolchain>` (`layout.practonaut`,
@@ -845,8 +1312,8 @@ its server is pinned); another unit needs `--maintainer-approved-unit <unit>` na
 the plan and the declaration record (an approval of another unit is refused). `limited-checks`,
 `tight-budget` and `human-edit` are refused on a foreign toolchain (`unit_family_toolchain`). This
 Practonaut gates session-level units only: a unit on a foreign toolchain is refused until artifact
-mode ships its toolchain definitions (`toolchain_unavailable`), and `layout` and `human-edit` until
-their generators exist (`family_unavailable`).
+mode ships its toolchain definitions (`toolchain_unavailable`), and `human-edit` until
+the internal generator and the public gate are integrated (`family_unavailable`).
 
 **Shape B only.** No agent but Claude through `claude-code` is gate-eligible in 0.3.0
 ([PADR-0046](../adr/0046-vendor-neutral-presets.md) decision 7), so every round is shape B: **Opus
@@ -877,8 +1344,10 @@ catches the overlap only then. A `PRACTONAUT_HOME` that is not named fully (a re
 `\pn` on Windows), another folder from each directory or drive, is refused. A start that would pass
 800 is refused before the client starts (`release_budget_exhausted`). Every start counts until its
 run-end record releases it — a run of a local model attested `local`, or a run the client refused
-before any model work (a usage limit or a login error, classified by a shipped parser from the run's
-own output, with no host call and no tokens); none of the latter is decided from a note's words.
+before any model work. Only `claude-code-stream/1` can establish this refusal from the run's
+own output for a usage limit or an authentication or billing error. It requires no host call
+beyond the bridge's startup read and no reported token use. Experimental parsers cannot
+grant this exemption, even if a stored record claims `beforeModelWork: true`.
 Built-in agents start no client and take no entry. `probe` and `declare` register what they decided
 (an admission or refusal, a declaration with its held-out world, each with the task identities of
 its instances) in the ledger, so funding and earlier declarations are read from the one shared

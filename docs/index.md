@@ -5,8 +5,11 @@
 | Document | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | install, first task in the browser, the real-engine mirror, first agent, first bench |
+| [Turn a practice run into a reusable task](first-task.md) | try a pack, save your route, validate it and recheck the result in a development build |
 | [Agent guide](agent-guide.md) | connecting MCP agents, the seven tools, practice vs. bench |
 | [Benchmarks](benchmarks/README.md) | `practonaut bench` and `report`: options, agents, scoring, isolation, report format |
+| [GitHub Action](benchmarks/ci-action.md) | recheck two existing bench folders and fail CI on a regression or missing evidence |
+| [Historical draw.io measurements](benchmarks/drawio/README.md) | three conformance runs and a comparison of both libraries with real mirrors on commit `43e7416` |
 | [Challenge tier, round 1](benchmarks/challenge/README.md) | the ladder gate of the five candidate families: [repair](benchmarks/challenge/repair-round1.md), [injection](benchmarks/challenge/injection-round1.md), [long-horizon](benchmarks/challenge/long-horizon-round1.md), [limited-checks](benchmarks/challenge/limited-checks-round1.md), [tight-budget](benchmarks/challenge/tight-budget-round1.md); none passes |
 | [When the agent solves every task](benchmarks/challenge/findings.md) | What the 0.2.0 gate measured, how to check the arithmetic and which comparisons remain open |
 | [Authoring guide](authoring-guide.md) | making tasks from two drawings or from a demonstration |
@@ -21,6 +24,7 @@
 | [Session host](session-host.md) | local HTTP/SSE protocol, authentication, budgets, authoring routes, exports |
 | [Threat model](security/threat-model.md) | assets, boundaries, controls, limits, what is not promised |
 | [Excalidraw engine assets](adapters/excalidraw-assets.md) | engine build, patches, fonts and licenses |
+| [draw.io adapter](adapters/drawio.md) | `setup --app drawio`, the runtime check, serving, protocol, mapping, constraints, the `.drawio` reader, licence, platform status |
 
 ## Contribute
 
@@ -55,11 +59,15 @@
 · [0043](adr/0043-artifact-judged-verdict-level.md) Artifact mode: an "artifact-judged" verdict level for results made with foreign tools (proposed).
 · [0044](adr/0044-bench-report-v3.md) Bench report v3: verdict level, application and toolchain, evidenced agent identity, co-actor attribution and an application-independent task identity (accepted).
 · [0045](adr/0045-adapter-registry-and-browser-shell.md) Adapter registry, named refusal of unknown applications, and a shared browser shell (proposed).
-· [0046](adr/0046-vendor-neutral-presets.md) Vendor-neutral presets: one registry, Codex and two loopback presets, client configuration that fails closed, and isolation only from each run's own stream (proposed).
-· [0047](adr/0047-bounded-spatial-predicates.md) Bounded spatial predicates: six layout operators over the judged geometry (proposed).
-· [0048](adr/0048-co-actor-scenario.md) Co-actor scenario: a scripted colleague edits the board mid-run (proposed).
+· [0046](adr/0046-vendor-neutral-presets.md) Vendor-neutral presets: one registry, Codex and two loopback presets, client configuration that fails closed, and isolation only from each run's own stream (accepted).
+· [0047](adr/0047-bounded-spatial-predicates.md) Bounded spatial predicates: six layout operators over the judged geometry (accepted).
+· [0048](adr/0048-co-actor-scenario.md) Co-actor scenario: a scripted colleague edits the board mid-run (accepted).
+· [0049](adr/0049-drawio-adapter.md) draw.io as application #2: a verified download behind the shared shell, the embed protocol only, declared structural constraints, and an independent `.drawio` reader (proposed).
 · [0050](adr/0050-browser-close-is-a-bounded-request.md) A browser close is a bounded request on top of Playwright's own forced end (accepted).
 · [0051](adr/0051-local-task-packs.md) Named local task packs (proposed).
+· [0052](adr/0052-session-to-task.md) Turn an exported practice session into a task (proposed).
+· [0053](adr/0053-deterministic-grader-verdicts.md) Verdict files for deterministic graders (proposed).
+· [0054](adr/0054-native-practice.md) Reuse a draw.io practice export in its original application (proposed).
 
 [Archive](adr/archive/README.md): [0009](adr/archive/0009-release-and-publication.md) · [0021](adr/archive/0021-supported-unsealed-evaluation.md) · [0027](adr/archive/0027-private-player-bootstrap-handoff.md).
 

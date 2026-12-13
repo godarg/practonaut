@@ -92,7 +92,9 @@ kbd {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    /* A nonzero universal duration would start transitions even on inherited colours,
+       leaving nested text on the previous theme for one frame per ancestor. */
+    transition: none !important;
   }
 }
 

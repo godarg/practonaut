@@ -133,9 +133,11 @@ export const BENCH_REFERENCES_FILE = 'references.json';
 /** Isolation levels: what Practonaut itself restricts about an agent's tools. Follows from the kind. */
 export const ISOLATION_OF = Object.freeze({ builtin: 'builtin-baseline', preset: 'tool-restricted-preset', command: 'template-unrestricted' } as const);
 export type IsolationLevel = typeof ISOLATION_OF[keyof typeof ISOLATION_OF];
-/** `apiKeySource` as a client reports it in its stream-json init event. */
-/** A model id as a client reports it: plain text, optionally with a bracketed suffix such as
- * Claude Code's context-window marker (`claude-opus-5-5[1m]`). */
+/** Preset requests allow long provider-qualified names. The report also keeps the
+ * historical syntax, including the bracketed context suffix. */
+export const PRESET_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+export const RequestedModelId = z.string().regex(/^(?:[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}|[\w.:@/-]{1,112}(?:\[[\w.-]{1,14}\])?)$/);
+/** A client-reported model follows its original syntax, independent of the request. */
 export const MODEL_ID = /^[\w.:@/-]{1,112}(?:\[[\w.-]{1,14}\])?$/;
 /** A client version as Claude Code reports it (`claude_code_version`). */
 export const CLIENT_VERSION = /^[\w.+-]{1,32}$/;
@@ -282,7 +284,7 @@ export type EvidenceSource = typeof EVIDENCE_SOURCES[number];
 export const ISOLATION_EVIDENCE = ['by-kind', 'tools-within-servers', 'tool-outside-servers', 'no-evidence'] as const;
 export type IsolationEvidence = typeof ISOLATION_EVIDENCE[number];
 /** Why a run was not judged (decision 9); only `usage_limit` and `auth` can ever be budget-exempt. */
-export const FAILURE_REASONS = ['usage_limit', 'auth', 'api_error', 'server_error', 'no_tool_call', 'evidence_incomplete', 'interrupted', 'runner'] as const;
+export const FAILURE_REASONS = ['usage_limit', 'auth', 'api_error', 'server_error', 'no_tool_call', 'evidence_incomplete', 'interrupted', 'runner', 'co_actor_fault'] as const;
 export type FailureReason = typeof FAILURE_REASONS[number];
 /** The reasons a client's parser classifies; every other reason is the runner's own (parser null). */
 export const PARSER_REASONS: ReadonlySet<FailureReason> = new Set(['usage_limit', 'auth', 'api_error']);
@@ -344,6 +346,8 @@ export type SessionRunV3 = z.infer<typeof SessionRunSchemaV3>;
 export const ArtifactRunSchemaV3 = z.strictObject({
   verdictLevel: z.literal('artifact'),
   ...runBaseV3,
+  // Scheduled changes are session-only, including in the generated JSON Schema.
+  failure: RunFailureSchema.extend({ reason: RunFailureSchema.shape.reason.exclude(['co_actor_fault']) }).optional(),
   /** The separate checker's verdict on the judged file and what was judged (decision 1). */
   checker: z.strictObject({ artifact: VerdictSchema, result: z.enum(['read', 'absent', 'unreadable']) }).nullable(),
   /** From a complete proxy log: `initialize` requests, forwarded `tools/call`, refusals. */
@@ -390,7 +394,7 @@ const AgentSchemaV3 = z.strictObject({
   /** The first run's client version that reports one. */
   clientVersion: evidenced(z.string().regex(CLIENT_VERSION)),
   /** The value of the preset's model switch or variable as the client got it. */
-  requestedModel: evidenced(z.string().regex(MODEL_ID)),
+  requestedModel: evidenced(RequestedModelId),
   /** Behaviour-changing client settings as the preset requested them. */
   settings: z.array(z.strictObject({ name: identifier, value: identifier })).max(64),
   /** The billing class the preset was set up for, before the start. */
@@ -522,6 +526,12 @@ function schemaIssue(error: z.ZodError, schema: string): BenchReportError {
 }
 
 /** The rules /1 and /2 share: the plan, every run's verdicts and counters, and the summary. */
+// Older recovered sessions can lack the process exit. A known nonzero exit
+// contradicts normal completion regardless of what the independent checker saw.
+function inconsistentExit(run: Pick<BenchRunV1, 'status' | 'agentExitCode'>): boolean {
+  return run.status === 'completed' && run.agentExitCode !== null && run.agentExitCode !== 0;
+}
+
 function checkRuns(report: BenchReportV1 | BenchReportV2): void {
   const mirror = report.environment.mirror;
   // The plan is checked arithmetically and never expanded: settings may name up to 1000 tasks ×
@@ -538,6 +548,7 @@ function checkRuns(report: BenchReportV1 | BenchReportV2): void {
   if (tasks.size !== report.settings.tasks.length || seeds.size !== report.settings.seeds.length) throw new BenchReportError('settings name a task or seed twice');
   const seen = new Set<string>(), ids = new Set<string>(), reference = new Map<string, number | null>();
   for (const run of report.runs as readonly BenchRun[]) {
+    if (inconsistentExit(run)) throw new BenchReportError(cliText('benchReportRunRule', { id: run.id, rule: 'agentExitCode' }));
     if ((reference.has(run.taskId) ? reference.get(run.taskId) : run.referenceActions) !== run.referenceActions) throw new BenchReportError(`run ${run.id} names another reference length for ${run.taskId}`);
     reference.set(run.taskId, run.referenceActions);
     const key = `${run.taskId}\u0000${run.seed}\u0000${run.repeat}`;
@@ -673,6 +684,7 @@ function checkAgentV3(report: BenchReportV3, fail: (message: string) => never): 
  * block, and the failure (decisions 5, 6 and 9). */
 function checkRunBaseV3(report: BenchReportV3, run: BenchRunV3, fail: (message: string) => never): void {
   const kind = report.agent.kind, external = kind !== 'builtin', why = (rule: string): never => fail(cliText('benchReportRunRule', { id: run.id, rule }));
+  if (inconsistentExit(run)) why('agentExitCode');
   if (run.verdictLevel !== report.verdictLevel) fail(cliText('benchReportRunLevel', { id: run.id, given: run.verdictLevel, expected: report.verdictLevel }));
   // Isolation: by kind for built-ins and templates; a preset's from its own evidence.
   const { level, evidence } = run.isolation;
@@ -716,6 +728,15 @@ function checkSessionRunV3(report: BenchReportV3, run: SessionRunV3, scheduled: 
     if (run.coActor.fired !== run.coActor.accepted + run.coActor.rejected || run.coActor.fired > run.coActor.planned) why('coActor');
   } else if (scheduled.has(run.taskId)) why('coActor');
   if (run.failure?.reason === 'server_error') why('failure.reason');
+  // PADR-0044 D7, D9: an infrastructure fault requires a scheduled rejection and a log
+  // capable of holding every triggering change and every outcome. Only replay proves the cause.
+  if (run.failure?.reason === 'co_actor_fault') {
+    const changes = run.acceptedActions + run.undos + run.resets;
+    if (!run.coActor?.rejected || run.coActor.planned > 16 || changes < run.coActor.fired
+      || run.undos > run.toolCalls.undo || run.resets > run.toolCalls.reset || changes > report.settings.maxActions
+      || !run.logs || run.logs.mutations.entries < changes + run.coActor.fired
+      || run.failure.code !== null || run.failure.beforeModelWork !== null) why('failure.reason');
+  }
   if (run.failure?.reason === 'evidence_incomplete' && !run.coActor) why('failure.reason');
   if (run.failure?.reason === 'no_tool_call' && run.toolCalls.total !== 0) why('failure.reason');
   const artifacts = run.artifacts, kind = report.agent.kind;

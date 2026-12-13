@@ -19,9 +19,11 @@ import { asView, type ArtifactReportView, type BenchReportView, type ReportInput
 import { readableText } from '../cli/output.ts';
 import { aggregateInstance } from './stats.ts';
 import { intervalPercent, number, rateText, type Language } from './rates.ts';
-import { fill, sentence, TEXT, type Words } from './report-text.ts';
-import { explanationKey, type ConditionDetail, type ReportDetails, type RunDetail, type TrajectoryRow } from './details.ts';
-import type { BoardObject } from './schematic.ts';
+import { appNotice, appText, fill, sentence, TEXT, type Words } from './report-text.ts';
+import { appDisplayName } from '../world/apps.ts';
+import { explanationKey, type ConditionDetail, type LayoutMark, type ReportDetails, type RunDetail, type TrajectoryRow } from './details.ts';
+import { ARROW_RULE } from '../host/layout-text.ts';
+import type { BoardObject, JudgedParts } from './schematic.ts';
 import { styleNames } from '../world/style-names.ts';
 
 export type Verification = 'consistency-checked' | 're-verified';
@@ -60,8 +62,12 @@ export const escapeHtml = (value: string): string => joined(readableText(value))
 const FORMAL_OPERAND = String.raw`(?:"(?:[^"\\]|\\.)*"|nicht angebunden|unattached)[)\]]*|\S+`;
 const FORMAL_COMPARISON = new RegExp(String.raw`(\S+) ([=≈<>≤≥]) (${FORMAL_OPERAND})`, 'u');
 const FORMAL_PAIR = new RegExp(String.raw`(?<=^|\s)([=≈<>≤≥]) (${FORMAL_OPERAND})`, 'u');
-const escapeFormal = (value: string): string => {
-  const text = (part: string): string => part.replace(/[&<>"']/g, char => ENTITIES[char]!);
+export const escapeFormal = (value: string): string => {
+  // A layout area's corners "(40, 40)–(760, 440)" break at their spaces, never at the dash, and a quoted
+  // string that fits a line (a frame's name in a selection: in frame "Lane A") never breaks inside,
+  // like a comparison's right operand (PADR-0047 formal text).
+  const whole = (part: string): string => part.replace(/"(?:[^"\\]|\\.)*"/gu, quoted => quoted.length <= ID_MAX ? quoted.replace(/ /gu, '\u00a0') : quoted);
+  const text = (part: string): string => whole(part).replace(/\u2013(?=\()/gu, '\u2013\u2060').replace(/[&<>"']/g, char => ENTITIES[char]!);
   const operand = (part: string): string => text(part.length <= ID_MAX ? part.replace(/ /gu, '\u00a0') : part);
   // An operator whose left operand closed the comparison before it ("… = nicht angebunden) = 1") still
   // travels with its right operand.
@@ -80,8 +86,8 @@ const esc = escapeHtml;
  * in mono like every command; a flag stays on one line, so a reader who copies it gets it whole. */
 const COMMAND = String.raw`(?:practonaut )?(?:report|compare|bench)(?= --)|practonaut (?:report|compare|bench|challenge)\b|--[a-z][a-z-]*`;
 /** Proper names the page's hyphenation must not split ("Prac-tonaut", "McNe-mar", "Wil-son"). */
-export const PROPER_NAMES: readonly string[] = ['Practonaut', 'McNemar', 'Excalidraw', 'Wilson'];
-const NAMES = String.raw`(?<![\p{L}\p{N}])(?:${PROPER_NAMES.join('|')})(?![\p{L}\p{N}])`;
+export const PROPER_NAMES: readonly string[] = ['Practonaut', 'McNemar', 'Excalidraw', 'draw.io', 'Wilson'];
+const NAMES = String.raw`(?<![\p{L}\p{N}])(?:${PROPER_NAMES.map(name => name.replaceAll('.', '\\.')).join('|')})(?![\p{L}\p{N}])`;
 /** The longest word kept on one line: an identifier up to this length never breaks, not even at its own
  * hyphens (design-language \u00a710.5, design review R2); a longer one, such as a hash, may wrap. */
 export const ID_MAX = 32;
@@ -97,6 +103,8 @@ export function dataWords(value: string, tag: 'data' | 'code' = 'data'): string 
 /** Escaped prose whose quoted parts (labels, names) and the given ids are data, and whose commands and
  * flags are code: never hyphenated; ids, commands and flags each word on one line. `code`: the ids are set as code (mono), as
  * a table or a compare list names a task. Proper names are never hyphenated either. */
+/** The interim notice once in a page's closing notes, when the page names an app that needs it. */
+export function noticeHtml(t: { noticeDrawio: string }, adapterIds: readonly string[]): string { const notice = appNotice(t, adapterIds); return notice ? `<p class="note">${prose(notice)}</p>` : ''; }
 export function prose(value: string, ids: readonly string[] = [], idTag: 'data' | 'code' = 'data'): string {
   const names = [...new Set(ids)].filter(Boolean).sort((a, b) => b.length - a.length).map(id => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   // An id is matched as a whole word, never inside another (a task "T" is not the T of "The").
@@ -111,9 +119,9 @@ export function prose(value: string, ids: readonly string[] = [], idTag: 'data' 
 }
 
 /** Words for the details loader (picture labels and legends) in the page's language. */
-export function detailWords(language: Language): { group: string; loose: string; finalBoard: string; target: string } {
+export function detailWords(language: Language): { group: string; loose: string; finalBoard: string; target: string; canvas: string } {
   const t = TEXT[language];
-  return { group: t.group, loose: t.loose, finalBoard: t.finalBoard, target: t.target };
+  return { group: t.group, loose: t.loose, finalBoard: t.finalBoard, target: t.target, canvas: t.canvas };
 }
 
 // The kit's status shapes and info mark (src/player/ui/icons.ts), drawn inline: shape first, colour second.
@@ -169,6 +177,7 @@ export function instanceOutcome(runs: ReadonlyArray<{ taskId: string; seed: numb
 
 function isolationText(report: BenchReportView, t: Words): string {
   if (report.agent.isolation === null) return t.isolationUnrecorded;
+  if (report.agent.isolation === 'template-unrestricted' && experimentalParser(report)) return t.isolationUnknown;
   return { 'builtin-baseline': t.isolationBuiltin, 'tool-restricted-preset': t.isolationPreset, 'template-unrestricted': t.isolationTemplate }[report.agent.isolation];
 }
 /** A /1 report named the bundled library without storing a world (no package): id and version only. */
@@ -181,9 +190,8 @@ function worldText(report: BenchReportView, t: Words): string {
  * reports. The short form is a chip or a value in a sentence; the long one explains it in the settings. */
 export const levelText = (level: VerdictLevel, language: Language): string => level === 'session' ? TEXT[language].levelSession : TEXT[language].levelArtifact;
 export const levelShort = (level: VerdictLevel, language: Language): string => level === 'session' ? TEXT[language].levelSession : TEXT[language].levelArtifactShort;
-/** Applications by adapter id, as their own names spell them; another adapter shows its id. */
-const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({ excalidraw: 'Excalidraw', drawio: 'draw.io' });
-export const appName = (adapterId: string): string => APP_NAMES[adapterId] ?? adapterId;
+/** Applications by adapter id, by their fixed display names from the world table; another adapter shows its id. */
+export const appName = (adapterId: string): string => appDisplayName(adapterId);
 /** A foreign MCP server's code runs as the same OS user, without a sandbox (PADR-0043 decision 8): every
  * surface says so — the report page in a warning banner, a compare side as a chip. */
 export const noSandbox = (report: Pick<BenchReportView, 'toolchain'>, language: Language): string[] => report.toolchain.kind === 'foreign-mcp' ? [TEXT[language].chipNoSandbox] : [];
@@ -200,14 +208,14 @@ const toolchainIds = (report: BenchReportView): string[] => report.toolchain.kin
 export const agentIds = (report: Pick<BenchReportView, 'agent'>): string[] => [report.agent.name, ...(report.agent.model === null ? [] : [report.agent.model])];
 
 /** The result half of the header line: fractions and the interval (PADR-0039 B.1). */
-export function headlineResult(report: BenchReportView, language: Language): string[] {
+export function headlineResult(report: BenchReportView, language: Language, html = false): string[] {
   const t = TEXT[language], s = report.summary, instances = instanceOutcome(report.runs);
   const parts = instances.repeated
     ? [fill(language, t.headlineRuns, { fraction: rateText(s.passed, s.runs, language) }), fill(language, t.headlineInstances, { fraction: rateText(instances.passed, instances.instances, language) })]
     : [fill(language, t.headlinePassed, { fraction: rateText(s.passed, s.runs, language) })];
   if (instances.instances) {
     const interval = intervalPercent(instances.passed, instances.instances);
-    parts.push(fill(language, t.interval, { low: interval.low, high: interval.high, instances: fill(language, t.instanceCount, { n: instances.instances }) }));
+    parts.push(fill(language, html ? t.intervalHtml : t.interval, { low: interval.low, high: interval.high, instances: fill(language, t.instanceCount, { n: instances.instances }) }));
   } else parts.push(t.intervalNone);
   return parts;
 }
@@ -215,25 +223,54 @@ export function headlineResult(report: BenchReportView, language: Language): str
  * self-reported model. When the client's own values were not re-derived, the verification says so,
  * once; the isolation and the model keep their words (the card marks them with the open mark). A
  * foreign server's missing sandbox is the page's warning banner and its own terminal line. */
-export function provenance(report: BenchReportView, language: Language, verification: VerificationInput): string[] {
+export function provenance(report: BenchReportView, language: Language, verification: VerificationInput, format: 'text' | 'chips' = 'text'): string[] {
   const t = TEXT[language], v = verificationFacts(verification);
-  const mirror = report.verdictLevel === 'session' ? [report.environment.mirror === 'required' ? t.mirrorOn : t.mirrorOff] : [];
-  const parts = [levelShort(report.verdictLevel, language), v.level === 're-verified' ? (v.claims ? t.reverifiedClaimsShort : t.reverifiedShort) : t.consistencyShort, ...mirror, isolationText(report, t)];
-  if (report.agent.kind !== 'builtin') parts.push(modelHeadline(report, language));
+  const experimental = experimentalParser(report);
+  const mirror = report.verdictLevel === 'session' ? [report.environment.mirror === 'required' ? appText(t.mirrorOn, report.environment.app.adapterId) : experimental ? t.appUnchecked : t.mirrorOff] : [];
+  const level = levelShort(report.verdictLevel, language);
+  const parts = [experimental && format === 'chips' ? level[0]!.toLocaleUpperCase(language) + level.slice(1) : level, v.level === 're-verified' ? (v.claims ? t.reverifiedClaimsShort : t.reverifiedShort) : experimental ? t.consistencyOnly : t.consistencyShort, ...mirror, isolationText(report, t)];
+  if (experimental) parts.push(t.experimentalParser);
+  if (report.agent.kind !== 'builtin') parts.push(format === 'chips' ? modelStatus(report, t) : modelHeadline(report, language));
   return parts;
 }
 /** The whole header line (terminal): result, interval, verification, mirror, isolation, model. */
 export function headline(report: BenchReportView, language: Language, verification: VerificationInput): string[] {
   return [...headlineResult(report, language), ...provenance(report, language, verification)];
 }
+export function experimentalParser(report: BenchReportView): boolean {
+  return report.runs.some(run => 'client' in run && run.client?.parser?.endsWith('/0'));
+}
 /** The reported model with where it came from (never verified): the preset client's own init event,
  * or an init line in a command template's output. */
 export function modelHeadline(report: Pick<BenchReportView, 'agent'>, language: Language): string {
   const t = TEXT[language], model = report.agent.model;
+  if (model === null && report.agent.requestedModel.value !== null)
+    return fill(language, t.requestedOnly, { status: t.requestedStatus, model: report.agent.requestedModel.value });
   if (model === null) return t.modelNone;
   if (report.agent.modelSource === 'client-attested') return fill(language, t.modelSelfClient, { model });
   if (report.agent.modelSource === 'command-output') return fill(language, t.modelSelfCommand, { model });
   return fill(language, t.modelSelf, { model });
+}
+
+/** In HTML the chip carries only the status. The source precedes the complete, copyable ID. */
+export function modelStatus({ agent }: BenchReportView, t: Words): string {
+  return agent.model !== null ? t.reportedStatus : agent.requestedModel.value !== null ? t.requestedStatus : t.modelNone;
+}
+function modelRow(label: string, value: string | null): string {
+  return value === null ? '' : `<dt>${esc(label)}</dt><dd class="model-value">${dataWords(value, 'code')}</dd>\n`;
+}
+function modelRows({ agent }: BenchReportView, t: Words, includeRequest: boolean): string {
+  const origin = agent.modelSource === 'client-attested' ? t.reportedClient
+    : agent.modelSource === 'command-output' ? t.reportedCommand : t.reportedStatus;
+  return (includeRequest ? modelRow(t.requestedStatus, agent.requestedModel.value) : '') + modelRow(origin, agent.model);
+}
+export function modelDetails(report: BenchReportView, t: Words, surface: 'header' | 'compare'): string {
+  // A report keeps requests in Settings. A comparison has no such section.
+  const rows = modelRows(report, t, surface === 'compare');
+  return rows ? `<dl class="model-details">${rows}</dl>` : '';
+}
+function requestedSetting(report: BenchReportView, t: Words): string {
+  return report.agent.requestedModel.value === null ? '' : modelRows(report, t, true);
 }
 
 /** The command as one line, the home folder shown as `~` (a shared report need not name it). */
@@ -331,7 +368,7 @@ const historyText = (history: ConditionDetail['history'], language: Language): s
     case 'unknown': return t.historyUnknown;
   }
 };
-const codeText = (code: string, t: Words): string => (t as unknown as Record<string, string>)[`code_${code}`] ?? '';
+const codeText = (code: string, t: Words, adapterId: string): string => appText((t as unknown as Record<string, string>)[`code_${code}`] ?? '', adapterId);
 export const errorClassesOf = (run: ViewRun): string[] => run.verdictLevel === 'artifact' ? [...(run.checker?.artifact.errorClasses ?? [])] : [...new Set([...(run.checker?.session.errorClasses ?? []), ...(run.checker?.native?.errorClasses ?? [])])];
 /** An error class's explanation: the run's stored checker output, else the bundled library's. */
 function explanationOf(run: Pick<ViewRun, 'taskId' | 'seed'>, id: string, detail: RunDetail | undefined, details: ReportDetails | undefined, language: Language): string | null {
@@ -348,7 +385,7 @@ export function runStates(run: ViewSessionRun, detail: RunDetail | undefined, de
   if (run.status === 'agent_failed') states.push({ name: t.stateAgentFailed, why: run.agentExitCode === null ? t.stateAgentNoStart : fill(language, t.stateAgentFailedWhy, { code: run.agentExitCode }) });
   if (run.status === 'infra_error') states.push({ name: t.stateUnjudged, why: t.stateUnjudgedWhy });
   if (run.status !== 'infra_error' && run.acceptedActions === 0) states.push({ name: t.stateEmpty, why: t.stateEmptyWhy });
-  if (run.rejectedActions > 0) states.push({ name: t.stateRejected, why: fill(language, t.stateRejectedWhy, { n: run.rejectedActions, m: run.toolCalls.act }), list: (detail?.rejected ?? []).map(([code, count]) => fill(language, t.rejectedItem, { reason: codeText(code, t) || t.rejectedOther, n: count })) });
+  if (run.rejectedActions > 0) states.push({ name: t.stateRejected, why: fill(language, t.stateRejectedWhy, { n: run.rejectedActions, m: run.toolCalls.act }), list: (detail?.rejected ?? []).map(([code, count]) => fill(language, t.rejectedItem, { reason: codeText(code, t, report.environment.app.adapterId) || t.rejectedOther, n: count })) });
   if (detail && detail.clients.length > 1) states.push({ name: t.stateClients, why: fill(language, t.stateClientsWhy, { n: detail.clients.length, names: detail.clients.join(', ') }) });
   const actionText = (number: number): string => detail?.trajectory?.find(row => row.number === number)?.text ?? '';
   let unmet = 0;
@@ -424,8 +461,14 @@ export function reportStylesheet(): string {
 }
 
 /** One static page: the hashed style is the only thing the CSP allows. */
-export function page(language: Language, title: string, tokensCss: string, body: string): string {
-  const style = tokensCss + reportStylesheet(), hash = createHash('sha256').update(style).digest('base64');
+/** The rules for boards drawn at an exact width: below that frame width (a container query on the
+ * board's figure) the line shows and the edge fades; at or above it the board fits and neither shows. */
+export function fitRules(widths: Iterable<number>): string {
+  const fade = (side: string): string => `mask-image:linear-gradient(to ${side},var(--pn-color-text) calc(100% - var(--pn-space-6)),transparent)`;
+  return [...new Set(widths)].sort((a, b) => a - b).map(width => `@container (max-width:${width - 0.5}px){.scroll-hint.fit-${width}{display:block}.board-scroll.fit-${width}{${fade('right')}}.board-scroll.fit-${width}.from-end{${fade('left')}}}`).join('\n');
+}
+export function page(language: Language, title: string, tokensCss: string, body: string, extraCss = ''): string {
+  const style = tokensCss + reportStylesheet() + extraCss, hash = createHash('sha256').update(style).digest('base64');
   return `<!doctype html>
 <html lang="${language}">
 <head>
@@ -461,10 +504,14 @@ function conditionsHtml(detail: RunDetail, language: Language): string {
   const t = TEXT[language];
   const missing = (reason: RunDetail['conditionsMissing']): string => reason === 'changed' ? t.missingChanged : reason === 'unreadable' ? t.missingUnreadable : reason === 'not-judged' ? t.missingNotJudged : t.missingNotRecorded;
   if (!detail.conditions) return `<p class="note">${esc(fill(language, t.conditionsMissing, { reason: missing(detail.conditionsMissing) }))}</p>`;
+  // The arrow rule two layout conditions state word for word is shown under the first only (L1-F14).
+  let ruleSaid = false;
   const items = detail.conditions.map((condition, index) => {
     const kind = condition.met === null ? 'unknown' : condition.met ? 'pass' : 'fail';
     const word = condition.met === null ? t.conditionUnknown : condition.met ? t.conditionMet : t.conditionUnmet;
-    return `<li class="condition"><span class="condition-number">${index + 1}</span>${statusIcon(kind)}<div><span class="condition-status ${kind}">${esc(word)}:</span> ${prose(condition.text[language])} <span class="history">(${esc(historyText(condition.history, language))})</span>${condition.formal ? `<span class="formal">${esc(t.formal)}: ${escapeFormal(condition.formal[language])}</span>` : ''}</div></li>`;
+    let text = condition.text[language];
+    if (text.endsWith(` ${ARROW_RULE[language]}`)) { if (ruleSaid) text = text.slice(0, -ARROW_RULE[language].length - 1); ruleSaid = true; }
+    return `<li class="condition"><span class="condition-number">${index + 1}</span>${statusIcon(kind)}<div><span class="condition-status ${kind}">${esc(word)}:</span> ${prose(text)} <span class="history">(${esc(historyText(condition.history, language))})</span>${condition.formal ? `<span class="formal">${esc(t.formal)}: ${escapeFormal(condition.formal[language])}</span>` : ''}</div></li>`;
   }).join('');
   const note = detail.traceError ? `<p class="note">${esc(t.traceMissing)}</p>` : detail.conditionsMissing ? `<p class="note">${esc(fill(language, t.conditionsMissing, { reason: missing(detail.conditionsMissing) }))}</p>` : '';
   return `<ol class="conditions">${items}</ol>${note}`;
@@ -483,29 +530,93 @@ export function objectLines(objects: readonly BoardObject[], language: Language)
   });
 }
 
+/** One legend line of an unmet layout clause (PADR-0047 decision 7): what the labelled mark names, in
+ * words and with its measured numbers, never by colour alone. */
+export function layoutMarkText(mark: LayoutMark, language: Language): string {
+  const t = TEXT[language], quoted = (value: string): string => language === 'de' ? `„${value}“` : `“${value}”`;
+  // Centres may lie on half pixels: 20.5 px, „20,5 px“.
+  const px = (value: number): string => { const text = String(Math.round(value * 10) / 10); return language === 'de' ? text.replace('.', ',') : text; };
+  const name = (id: string): string => {
+    const value = mark.names[id];
+    if (!value) return quoted(id);
+    if ('step' in value) return quoted(value.step);
+    const end = (label: string | null): string => label === null ? t.layoutLooseEnd : quoted(label);
+    return `${end(value.from)} → ${end(value.to)}`;
+  };
+  const r = mark.reason, clause = mark.clause, measured = mark.measured;
+  const value = measured && 'value' in measured ? measured.value : 0;
+  const tolerance = 'tolerance' in clause ? clause.tolerance : 0;
+  const anchor = clause.op === 'aligned' ? ({ y: { start: t.anchorYStart, center: t.anchorYCenter, end: t.anchorYEnd }, x: { start: t.anchorXStart, center: t.anchorXCenter, end: t.anchorXEnd } } as const)[clause.axis][clause.anchor] : '';
+  const text = r.kind === 'count' ? (() => {
+    const scope = (r.selection === 1 && clause.op === 'arrowsClearOfSteps' ? clause.steps : 'arrows' in clause ? clause.arrows : clause.steps).scope;
+    const where = scope.kind === 'frame' ? fill(language, t.layoutScopeFrame, { name: quoted(scope.name) }) : scope.kind === 'outside' ? t.layoutScopeOutside : '';
+    return fill(language, r.type === 'step' ? t.layoutCountSteps : t.layoutCountArrows, { n: r.expected, scope: where, found: r.found });
+  })()
+    : r.kind === 'loose' ? fill(language, t.layoutLoose, { arrow: name(r.arrow) })
+    : r.kind === 'overlap' ? (clause.op === 'noOverlap' && clause.gap > 0
+      ? fill(language, value < 0 ? t.layoutOverlapGapInside : t.layoutOverlapGap, { a: name(r.steps[0]), b: name(r.steps[1]), gap: clause.gap, d: px(value) })
+      : fill(language, t.layoutOverlap, { a: name(r.steps[0]), b: name(r.steps[1]) }))
+    : r.kind === 'spread' ? fill(language, t.layoutSpread, { anchor, a: name(r.steps[0]), b: name(r.steps[1]), d: px(value), tolerance })
+    : r.kind === 'projection' ? fill(language, t.layoutProjection, { a: name(r.steps[0]), b: name(r.steps[1]), d: px(value), axis: 'axis' in clause ? clause.axis : 'x' })
+    : r.kind === 'gaps' ? fill(language, t.layoutGaps, { axis: 'axis' in clause ? clause.axis : 'x', a: name(r.smallest[0]), b: name(r.smallest[1]), c: name(r.largest[0]), d: name(r.largest[1]), tolerance,
+      s: px(measured && 'smallest' in measured ? measured.smallest : 0), l: px(measured && 'largest' in measured ? measured.largest : 0) })
+    : r.kind === 'outside' ? fill(language, t.layoutOutside, { a: name(r.step) })
+    : r.kind === 'crossing' ? fill(language, t.layoutCrossing, { a: name(r.arrows[0]), b: name(r.arrows[1]) })
+    : fill(language, t.layoutTouch, { a: name(r.arrow), b: name(r.step) });
+  return fill(language, t.markLine, { n: mark.label, c: mark.condition, text });
+}
+/** What a picture's judged layer shows, in words: "thin lines …, a box … and the layout area". */
+export function judgedPartsText(parts: JudgedParts, language: Language): string {
+  const t = TEXT[language];
+  const items = [...(parts.lines ? [t.judgedLines] : []), ...(parts.boxes ? [t.judgedBoxes] : []), ...(parts.rings ? [t.judgedRings] : []), ...(parts.area ? [t.judgedArea] : [])];
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} ${t.judgedAnd} ${items.at(-1)}` : items[0] ?? '';
+}
+
 function boardHtml(detail: RunDetail, report: SessionReportView, language: Language): string {
   const t = TEXT[language], picture = detail.picture;
   const quoted = (value: string): string => language === 'de' ? `„${value}“` : `“${value}”`;
-  const reason = picture?.kind === 'schematic' ? { 'model-only': t.reasonModelOnly, 'no-picture': t.reasonNoPicture, 'picture-unreadable': t.reasonPictureUnreadable, 'picture-changed': t.reasonPictureChanged }[picture.reason] : '';
-  const caption = picture?.kind === 'engine' ? `${fill(language, t.finalEngine, { version: report.environment.app.version })}${detail.groupOverlay ? ` ${t.groupOverlay}` : ''}` : `${t.finalSchematic} ${reason}`;
+  const app = report.environment.app.adapterId;
+  const reason = picture?.kind === 'schematic' ? appText({ 'model-only': t.reasonModelOnly, 'no-picture': t.reasonNoPicture, 'picture-unreadable': t.reasonPictureUnreadable, 'picture-changed': t.reasonPictureChanged }[picture.reason], app) : '';
+  // Each picture names what its judged layer shows and where it comes from: the final board's judged
+  // state, the reference board for the target (design review L1-F7); the rule is said once, in the pair note.
+  const drawn = detail.layout?.drawn ? detail.layout.parts : null;
+  const judgedFinal = drawn && judgedPartsText(drawn.final, language) ? ` ${fill(language, t.judgedFinal, { parts: judgedPartsText(drawn.final, language) })}` : '';
+  const judgedTarget = drawn?.target && judgedPartsText(drawn.target, language) ? ` ${fill(language, t.judgedTarget, { parts: judgedPartsText(drawn.target, language) })}` : '';
+  const caption = (picture?.kind === 'engine' ? `${fill(language, appText(t.finalEngine, app), { version: report.environment.app.version })}${detail.groupOverlay ? ` ${t.groupOverlay}` : ''}` : `${appText(t.finalSchematic, app)} ${reason}`) + judgedFinal;
   const list = (title: string, items: string[]): string => `<p class="legend-title">${esc(title)}</p><ul class="legend">${items.map(item => `<li>${prose(item)}</li>`).join('')}</ul>`;
-  // A picture wider than the column scrolls inside its frame; a faded edge and a line say so. When the
-  // first difference from the target lies in the right half, both frames open at that end (F3).
+  // A picture wider than the column scrolls inside its frame; a faded edge and a line say so. Each
+  // frame opens at the end of its own first difference when a phone's window there shows a step (L1-F6).
   const overflow = { none: 'fits', narrow: 'overflows-phone', wide: 'overflows-desktop' }[detail.overflow];
-  const end = detail.overflow !== 'none' && detail.fromEnd ? ' from-end' : '';
-  const frame = (markup: string, label: string): string => `<div class="board-scroll ${overflow}${end}" role="region" tabindex="0" aria-label="${esc(label)}">${markup}</div>${detail.overflow === 'none' ? '' : `<p class="scroll-hint ${overflow}">${esc(t.scrollHint)}</p>`}`;
+  // A pair at its exact width (draw.io) says so only where its frame is narrower: a container query per
+  // width (fitRules); draw.io's own picture lies on the light picture ground, padded, in its frame.
+  // draw.io's own picture: the frame is its padded light ground and does not scroll; an inner, bare
+  // scroller carries the faded edge, so the ground's corners and hairline stay whole (review D3-F1).
+  const frame = (markup: string, label: string, side: 'start' | 'end', fit?: number, own = false): string => {
+    const end = detail.overflow !== 'none' && side === 'end' ? ' from-end' : '';
+    const sizing = fit !== undefined ? `fit-${fit}` : overflow;
+    const scroller = `<div class="board-scroll ${sizing}${own ? ' board-scroll--bare' : ''}${end}" role="region" tabindex="0" aria-label="${esc(label)}">${markup}</div>`;
+    return `${own ? `<div class="board-picture">${scroller}</div>` : scroller}${fit === undefined && detail.overflow === 'none' ? '' : `<p class="scroll-hint ${sizing}">${esc(t.scrollHint)}</p>`}`;
+  };
   const legend: string[] = [];
+  // The labelled marks of the unmet layout clauses first: what the reader looks for in the picture.
+  if (detail.layout?.marks.length) legend.push(list(t.marksTitle, detail.layout.marks.map(mark => layoutMarkText(mark, language))));
   if (detail.objects.length) legend.push(list(t.objectsTitle, objectLines(detail.objects, language)));
   legend.push(detail.groups.length ? list(t.groups, detail.groups.map(group => `${group.name}: ${group.members.map(quoted).join(', ')}`)) : `<p class="legend-title">${esc(t.groups)}</p><p class="meta">${esc(t.noGroups)}</p>`);
   if (detail.frames.length) legend.push(list(t.frames, detail.frames.map(item => item.members.length ? fill(language, t.frameMembers, { name: quoted(item.name), members: item.members.map(quoted).join(', ') }) : fill(language, t.emptyFrame, { name: quoted(item.name) }))));
-  const final = picture ? `<figure class="board-figure"><figcaption><span class="figure-title">${esc(t.finalBoard)}</span>${prose(caption)}</figcaption>${frame(picture.markup, t.finalBoard)}${legend.join('')}</figure>` : '';
+  const final = picture ? `<figure class="board-figure"><figcaption><span class="figure-title">${esc(t.finalBoard)}</span>${prose(caption)}</figcaption>${frame(picture.markup, t.finalBoard, detail.opening.final, detail.fit?.final, picture.kind === 'engine' && detail.fit !== undefined)}${legend.join('')}</figure>` : '';
   const target = detail.target
-    ? `<figure class="board-figure"><figcaption><span class="figure-title">${esc(t.target)}</span>${esc(t.targetCaption)}</figcaption>${frame(detail.target, t.target)}${detail.targetObjects.length ? list(t.objectsTitle, objectLines(detail.targetObjects, language)) : ''}</figure>`
+    ? `<figure class="board-figure"><figcaption><span class="figure-title">${esc(t.target)}</span>${esc(t.targetCaption + judgedTarget)}</figcaption>${frame(detail.target, t.target, detail.opening.target, detail.fit?.target)}${detail.targetObjects.length ? list(t.objectsTitle, objectLines(detail.targetObjects, language)) : ''}</figure>`
     : banner('neutral', t.noTargetTitle, `<p>${esc(detail.targetMissing === 'unreadable' ? t.targetUnreadable : t.noTarget)}</p>`);
-  return `<div class="boards">${final}${target}</div>${picture && detail.target ? `<p class="note">${esc(t.pairNote)}</p>` : ''}`;
+  // The target is drawn in Practonaut's colours, which are Excalidraw's; for another app the note says they can differ.
+  return `<div class="boards">${final}${target}</div>${picture && detail.target ? `<p class="note">${esc((app === 'excalidraw' ? t.pairNote : appText(t.pairNoteOther, app)) + (drawn ? ` ${t.judgedRule}` : ''))}</p>` : ''}`;
 }
 
-function trajectoryHtml(detail: RunDetail, language: Language): string {
+/** Keep a coordinate or size with its label and trailing punctuation. Wrap the escaped text
+ * instead of inserting no-break spaces so a copied action keeps its ordinary spaces. The longest
+ * world/2 coordinate has six digits. Longer input stays breakable in a narrow cell. */
+const actionHtml = (value: string): string => esc(value).replace(/(?<=\(|, )(?:x|y|width|height): -?\d{1,6}[,)]/gu, '<span class="id">$&</span>');
+
+function trajectoryHtml(detail: RunDetail, language: Language, adapterId: string): string {
   const t = TEXT[language];
   if (!detail.trajectory) {
     const reason = detail.trajectoryMissing === 'changed' ? t.missingChanged : detail.trajectoryMissing === 'unreadable' ? t.missingUnreadable : t.missingNotRecorded;
@@ -517,9 +628,9 @@ function trajectoryHtml(detail: RunDetail, language: Language): string {
   const conditionList = (template: string, items: readonly number[]): string => { const text = fill(language, template, { list: items.join(', ') }); return items.length === 1 ? text.replace(': ', ':\u00a0') : text; };
   const row = (entry: TrajectoryRow): string[] => {
     // The result takes a full stacked row (R4), so its counted phrase stays whole ("(revision 1)", R5).
-    const outcome = entry.outcome === 'accepted' ? esc(fill(language, t.accepted, { revision: entry.revision })) : `${statusIcon('fail')}${esc(fill(language, t.rejectedAs, { reason: codeText(entry.code ?? '', t) || t.rejectedOther }))}`;
+    const outcome = entry.outcome === 'accepted' ? esc(fill(language, t.accepted, { revision: entry.revision })) : `${statusIcon('fail')}${esc(fill(language, t.rejectedAs, { reason: codeText(entry.code ?? '', t, adapterId) || t.rejectedOther }))}`;
     const met = entry.met === null ? t.none : [fill(language, t.metAfter, { met: entry.met, total }), ...(entry.gained.length ? [conditionList(t.gained, entry.gained)] : []), ...(entry.lost.length ? [conditionList(t.lost, entry.lost)] : [])].join(' · ');
-    return [String(entry.number), ...(byClient ? [entry.client ? dataWords(entry.client) : esc(t.none)] : []), `<code>${esc(entry.text)}</code>`, `<span class="outcome">${outcome}</span>`, esc(met)];
+    return [String(entry.number), ...(byClient ? [entry.client ? dataWords(entry.client) : esc(t.none)] : []), `<code>${actionHtml(entry.text)}</code>`, `<span class="outcome">${outcome}</span>`, esc(met)];
   };
   const head = [{ text: t.trajectoryHead, numeric: true }, ...(byClient ? [{ text: t.trajectoryBy, wide: true }] : []), { text: t.trajectoryAction, wide: true }, { text: t.trajectoryResult, wide: true }, { text: t.trajectoryMet, wide: true }];
   return stackedTable(t.trajectory, null, head, detail.trajectory.map(row));
@@ -552,17 +663,27 @@ function clientHtml(run: ViewRun, language: Language): string {
 /** A run card is open when the run failed or its agent did not complete normally (F15). */
 const opensByDefault = (run: Pick<ViewRun, 'pass' | 'status'>): boolean => !run.pass || run.status !== 'completed';
 
+/** At large text sizes each part gets a line of its own. Split the trusted template
+ * before substitution so task identifiers always remain one data field. */
+function runHeading(run: ViewRun, language: Language, mark: string, count: string): string {
+  const values = { task: run.taskId, seed: run.seed, repeat: run.repeat };
+  const labels = TEXT[language].runTitle.split(' · ').map(part => prose(fill(language, part, values), [run.taskId]));
+  // Whitespace belongs to the words. Keep it when the accessibility tree omits the decorative dot.
+  const parts = (items: string[]) => items.map(item => `<span>${item}</span>`).join(' <span class="run-sep" aria-hidden="true">·</span> ');
+  return `<span class="run-title">${mark}<span class="run-instance">${parts(labels)}</span></span><span class="run-meta">${parts([esc(count), esc(statusWords(run, TEXT[language]))])}</span>`;
+}
+
 function runHtml(run: ViewSessionRun, report: SessionReportView, details: ReportDetails | undefined, language: Language): string {
   const t = TEXT[language], detail = details?.runs.get(run.id);
   const states = runStates(run, detail, details, report, language);
-  const summary = `<span class="run-title">${runResult(run, t)}<span>${prose(fill(language, t.runTitle, { task: run.taskId, seed: run.seed, repeat: run.repeat }), [run.taskId])}</span></span><span class="run-meta">${esc([fill(language, t.actionCount, { n: run.actions }), statusWords(run, t)].join(' · '))}</span>`;
+  const summary = runHeading(run, language, runResult(run, t), fill(language, t.actionCount, { n: run.actions }));
   const parts: string[] = [];
   const heading = run.checker === null ? t.whyNoVerdict : run.pass ? t.whatHappened : t.why;
   if (states.length) parts.push(`<h3>${esc(heading)}</h3><ul class="reasons">${states.map(state => `<li><span class="state">${prose(state.name, errorClassesOf(run))}${state.why ? ':' : ''}</span>${state.why ? ` ${prose(state.why, detail?.clients ?? [])}` : ''}${state.code ? `<code>${esc(state.code)}</code>` : ''}${state.tail ? esc(state.tail) : ''}${state.list?.length ? `<ul class="sublist">${state.list.map(item => `<li>${prose(item)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`);
   if (detail) {
     parts.push(`<h3>${esc(t.conditions)}</h3>${conditionsHtml(detail, language)}`);
     if (detail.picture || detail.target || detail.targetMissing) parts.push(`<h3>${esc(t.board)}</h3>${boardHtml(detail, report, language)}`);
-    parts.push(`<h3>${esc(t.trajectory)}</h3>${trajectoryHtml(detail, language)}`, `<h3>${esc(t.toolCalls)}</h3>${callsHtml(detail, language)}`);
+    parts.push(`<h3>${esc(t.trajectory)}</h3>${trajectoryHtml(detail, language, report.environment.app.adapterId)}`, `<h3>${esc(t.toolCalls)}</h3>${callsHtml(detail, language)}`);
   } else parts.push(`<p class="note">${esc(t.cardNoFolder)}</p>`);
   parts.push(clientHtml(run, language));
   // Identifiers and codes: under Technical details, never in the normal path.
@@ -601,33 +722,34 @@ export function renderHtml(input: ReportInput, tokensCss: string, language: Lang
   // The command breaks between its words, never inside a flag.
   const command = esc(t.partialCommand).replace(/--[a-z][a-z-]*/gu, flag => `<span class="flag">${flag}</span>`);
   const partial = folderReason ? banner('unknown', t.partialTitle, `<p>${esc(folderReason)} ${esc(t.partialShown)}</p><p>${esc(t.partialFix)} <code>${command}</code></p>`) : '';
-  const facts = [...provenance(report, language, verification), report.createdAt.slice(0, 10)];
+  const facts = [...provenance(report, language, verification, 'chips'), report.createdAt.slice(0, 10)];
   // Failed runs, linked from the top: on a phone the first "why" is otherwise screens away.
   const failed = ordered.filter(run => !run.pass), shownFailed = failed.slice(0, 12);
-  const jump = failed.length ? `<nav class="jump" aria-label="${esc(t.jumpFailed)}"><span class="jump-title">${esc(t.jumpFailed)}:</span> ${shownFailed.map(run => `<a href="#run-${esc(run.id)}">${prose(fill(language, t.runTitle, { task: run.taskId, seed: run.seed, repeat: run.repeat }), [run.taskId])}</a>`).join('<span aria-hidden="true"> · </span>')}${failed.length > shownFailed.length ? ` ${esc(fill(language, t.jumpMore, { n: failed.length - shownFailed.length }))}` : ''}</nav>\n` : '';
+  const jump = failed.length ? `<nav class="jump" aria-label="${esc(t.jumpFailed)}"><span class="jump-title">${esc(t.jumpFailed)}:</span> ${shownFailed.map(run => `<a href="#run-${esc(run.id)}">${prose(fill(language, t.jumpTitle, { task: run.taskId, seed: run.seed, repeat: run.repeat }), [run.taskId])}</a>`).join('<span aria-hidden="true"> · </span>')}${failed.length > shownFailed.length ? ` ${esc(fill(language, t.jumpMore, { n: failed.length - shownFailed.length }))}` : ''}</nav>\n` : '';
   const kind = { builtin: t.kindBuiltin, preset: t.kindPreset, command: t.kindCommand }[report.agent.kind];
   const body = `<header>
 <p class="eyebrow">${esc(t.title)}</p>
 <h1>${esc(report.agent.name)}</h1>
-<p class="headline">${esc(headlineResult(report, language).join(' · '))}</p>
+<p class="headline">${esc(headlineResult(report, language, true).join(' · '))}</p>
 ${chips(t.provenance, facts, agentIds(report))}
+${modelDetails(report, t, 'header')}
 ${report.label !== undefined ? `<p class="meta">${esc(`${t.label}: ${report.label}`)}</p>\n` : ''}${report.interrupted ? `<p class="meta">${esc(fill(language, t.interrupted, { runs: report.runs.length, planned: report.interrupted.plannedRuns }))}</p>\n` : ''}<p class="meta">${esc(sampleLine(report, language))}</p>
-${ended.length ? `<p class="meta">${esc(fill(language, t.endedNote, { n: ended.length, list: endedList.join(', ') }))} <a href="#run-${esc(ended[0]!.id)}">${esc(fill(language, t.endedLink, { n: ended.length }))}</a></p>\n` : ''}${jump}</header>
+${ended.length ? `<p class="meta">${esc(fill(language, t.endedNote, { n: ended.length, list: endedList.join(', ') }))} <a href="#run-${esc(ended[0]!.id)}">${esc(fill(language, t.endedLink, { n: ended.length }))}</a></p>\n` : ''}${jump}${experimentalParser(report) ? `<p class="note">${prose(t.parserNote)}</p>` : ''}</header>
 ${partial}<section aria-labelledby="summary"><h2 id="summary">${esc(t.summary)}</h2><dl class="figures ${cards.length === 5 ? 'n5' : 'n4'}">${cards.join('')}</dl>${totals ? `<p class="note">${esc(totals)}</p>` : ''}</section>
 <section aria-labelledby="by-task"><h2 id="by-task">${esc(t.byTask)}</h2>${stackedTable(t.byTask, 'by-task', [{ text: t.task }, { text: t.runs, numeric: true }, { text: t.passed, numeric: true }, { text: t.actions, numeric: true }, { text: t.reference, numeric: true }, { text: efficiency.label, numeric: true }], taskRows)}</section>
 <section aria-labelledby="runs"><h2 id="runs">${esc(t.runsHeading)}</h2>${stackedTable(t.runsHeading, 'runs', [{ text: t.result }, { text: t.task }, { text: t.seed, numeric: true }, { text: t.repeat, numeric: true }, { text: t.status }, { text: t.actions, numeric: true }, { text: t.rejected, numeric: true }, { text: t.undo, numeric: true }, { text: t.reset, numeric: true }, { text: t.calls, numeric: true }, { text: t.time, numeric: true }, { text: t.errors, wide: true, capped: true }], runRows, true)}</section>
 <section aria-labelledby="details"><h2 id="details">${esc(t.details)}</h2>${ordered.map(run => runHtml(run, report, details, language)).join('')}</section>
 <section aria-labelledby="settings"><h2 id="settings">${esc(t.settings)}</h2><dl class="settings">
 <dt>${esc(t.agent)}</dt><dd>${prose(`${report.agent.name} (${kind})`, [report.agent.name])}</dd>
-<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
+${requestedSetting(report, t)}<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
 <dt>${esc(t.verification)}</dt><dd>${prose(verificationFacts(verification).claims ? t.reverifiedClaims : verificationFacts(verification).level === 're-verified' ? (e.world.package !== null ? t.reverifiedWorld : t.reverified) : t.consistency)}</dd>
 <dt>${esc(t.levelLabel)}</dt><dd>${esc(levelText(report.verdictLevel, language))}</dd>
 <dt>${esc(t.isolation)}</dt><dd>${esc(isolationText(report, t))}</dd>
 <dt>${esc(t.toolchain)}</dt><dd>${prose(toolchainText(report, language), toolchainIds(report))}</dd>
 <dt>${esc(t.world)}</dt><dd>${prose(worldText(report, t), [report.environment.world.worldId])}</dd>
 ${limitFacts(report, t, language).map(([label, value]) => `<dt>${prose(label)}</dt><dd>${prose(value, (report.environment.world.limits ?? []).map(entry => entry.taskId))}</dd>\n`).join('')}<dt>${esc(t.environment)}</dt><dd>${esc(environmentLine(report))}</dd>
-</dl>${technical(t, technicalFacts(report, t))}<p class="note">${prose(t.note)}</p><p class="note">${prose(report.readFrom === BENCH_SCHEMA_V3 && !verificationFacts(verification).claims ? t.selfReportedV3 : t.selfReported)}</p></section>`;
-  return page(language, `${t.title}: ${report.agent.name}`, tokensCss, body);
+</dl>${technical(t, technicalFacts(report, t))}<p class="note">${prose(appText(t.note, e.app.adapterId))}</p><p class="note">${prose(report.readFrom === BENCH_SCHEMA_V3 && !verificationFacts(verification).claims ? t.selfReportedV3 : t.selfReported)}</p>${noticeHtml(t, [e.app.adapterId])}</section>`;
+  return page(language, `${t.title}: ${report.agent.name}`, tokensCss, body, fitRules([...(details?.runs.values() ?? [])].flatMap(detail => detail.fit ? [detail.fit.final, detail.fit.target] : [])));
 }
 
 /** A run's failure as identifiers (Technical details): reason, the parser and the client's own code. */
@@ -713,8 +835,8 @@ function renderArtifactHtml(report: ArtifactReportView, tokensCss: string, langu
     if (run.note) facts.push([t.runNote, run.note]);
     if (run.failure && run.failure !== 'not-recorded') facts.push([t.failureReason, failureText(run.failure)]);
     for (const id of classes) { const explanation = explanationOf(run, id, undefined, details, language); if (explanation && explanation !== firstSentence(explanation)) facts.push([fill(language, t.fullExplanation, { id }), explanation]); }
-    const meta = [fill(language, t.proxyCallCount, { n: run.proxy.calls }), statusWords(run, t)].join(' · ');
-    return `<details class="run" id="run-${esc(run.id)}"${opensByDefault(run) ? ' open' : ''}><summary><span class="run-title">${resultOf(run)}<span>${runTitle(run)}</span></span><span class="run-meta">${esc(meta)}</span></summary><div class="run-body">${reasons}${clientHtml(run, language)}${technical(t, facts)}</div></details>`;
+    const summary = runHeading(run, language, resultOf(run), fill(language, t.proxyCallCount, { n: run.proxy.calls }));
+    return `<details class="run" id="run-${esc(run.id)}"${opensByDefault(run) ? ' open' : ''}><summary>${summary}</summary><div class="run-body">${reasons}${clientHtml(run, language)}${technical(t, facts)}</div></details>`;
   });
   // Runs not passed, linked from the top as on the session page.
   const failed = ordered.filter(run => !run.pass), shownFailed = failed.slice(0, 12);
@@ -724,8 +846,9 @@ function renderArtifactHtml(report: ArtifactReportView, tokensCss: string, langu
   const body = `<header>
 <p class="eyebrow">${esc(t.title)}</p>
 <h1>${esc(report.agent.name)}</h1>
-<p class="headline">${esc(headlineResult(report, language).join(' · '))}</p>
-${chips(t.provenance, [...provenance(report, language, verification), report.createdAt.slice(0, 10)], agentIds(report))}
+<p class="headline">${esc(headlineResult(report, language, true).join(' · '))}</p>
+${chips(t.provenance, [...provenance(report, language, verification, 'chips'), report.createdAt.slice(0, 10)], agentIds(report))}
+${modelDetails(report, t, 'header')}
 ${report.label !== undefined ? `<p class="meta">${esc(`${t.label}: ${report.label}`)}</p>\n` : ''}${report.interrupted ? `<p class="meta">${esc(fill(language, t.interrupted, { runs: report.runs.length, planned: report.interrupted.plannedRuns }))}</p>\n` : ''}<p class="meta">${esc(sampleLine(report, language))}</p>
 ${jump}</header>
 ${banner('warning', t.cardNoSandbox, `<p>${prose(t.noSandbox)}</p>`)}
@@ -735,14 +858,14 @@ ${banner('warning', t.cardNoSandbox, `<p>${prose(t.noSandbox)}</p>`)}
 <section aria-labelledby="details"><h2 id="details">${esc(t.details)}</h2><p class="note">${esc(t.artifactBoardNote)}</p>${runCards.join('')}</section>
 <section aria-labelledby="settings"><h2 id="settings">${esc(t.settings)}</h2><dl class="settings">
 <dt>${esc(t.agent)}</dt><dd>${prose(`${report.agent.name} (${kind})`, [report.agent.name])}</dd>
-<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
+${requestedSetting(report, t)}<dt>${esc(t.runsLabel)}</dt><dd>${esc(planLine(report, language))}</dd>
 <dt>${esc(t.verification)}</dt><dd>${prose(v.claims ? t.reverifiedClaims : v.level === 're-verified' ? t.reverifiedWorld : t.consistency)}</dd>
 <dt>${esc(t.levelLabel)}</dt><dd>${esc(levelText(report.verdictLevel, language))}</dd>
 <dt>${esc(t.isolation)}</dt><dd>${esc(isolationText(report, t))}</dd>
 <dt>${esc(t.toolchain)}</dt><dd>${prose(toolchainText(report, language), toolchainIds(report))}</dd>
 <dt>${esc(t.world)}</dt><dd>${prose(worldText(report, t), [report.environment.world.worldId])}</dd>
 <dt>${esc(t.environment)}</dt><dd>${esc(environmentLine(report))}</dd>
-</dl>${technical(t, technicalFacts(report, t))}<p class="note">${prose(t.noteArtifact)}</p><p class="note">${prose(t.selfReportedArtifact)}</p></section>`;
+</dl>${technical(t, technicalFacts(report, t))}<p class="note">${prose(t.noteArtifact)}</p><p class="note">${prose(t.selfReportedArtifact)}</p>${noticeHtml(t, [report.environment.app.adapterId])}</section>`;
   return page(language, `${t.title}: ${report.agent.name}`, tokensCss, body);
 }
 

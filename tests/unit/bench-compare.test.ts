@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { BENCH_SCHEMA_V2, summarize, validateBenchReport, validateBenchReportV2, type BenchReportV2, type BenchRunV2 } from '../../src/bench/report.ts';
 import { compareReports, CompareError, isolationOf } from '../../src/bench/compare.ts';
 import { renderCompareHtml, renderCompareTable } from '../../src/bench/render-compare.ts';
+import { inOrder } from '../../src/cli/bench.ts';
 
 const CLI = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
 const hash = (c: string): string => c.repeat(64);
@@ -99,6 +100,8 @@ test('rate verdicts: exact McNemar on the discordant instances at α = 0.05', ()
   assert.match(text, /^Candidate: generic · .* · model only \(no mirror\) · template: tools not restricted by Practonaut · consistency-checked, not re-verified · /m);
   const page = renderCompareHtml({ report: report(instances(times(10, [true]))), verification: 're-verified' }, { report: report(instances(times(10, [true]))), verification: 'consistency-checked' }, close, ':root{}', 'de');
   assert.equal((page.match(/<li class="chip"><span>nur Modell \(keine Spiegelung\)<\/span><\/li><li class="chip"><span>Vorlage: Werkzeuge nicht von <span class="name">Practonaut<\/span> eingeschränkt<\/span><\/li>/g) ?? []).length, 2);
+  assert.equal(page.split('<li class="chip"><span>Modell laut Selbstauskunft</span></li>').length - 1, 2);
+  assert.equal(page.split('<dt>Modell laut Befehlsausgabe</dt><dd class="model-value"><code class="id">model-a</code></dd>').length - 1, 2);
   assert.match(text, /Baseline: 5\/10 instances passed · 95 % interval 23–77 % over the 10 instances on both sides/);
 });
 
@@ -197,10 +200,39 @@ test('CLI: the verdicts by exit code; incomparable and --fail-on-regression exit
     const incomplete = cli(baseline, hidden, '--fail-on-regression');
     assert.equal(incomplete.status, 2, incomplete.stdout); assert.match(incomplete.stderr, /the candidate is incomplete: 1 instance is missing, cut short or holds a run that was not judged \(T seed 1\).*\[compare_incomplete\]/);
     assert.equal(cli(baseline, hidden).status, 0, 'without the gate it is a report, not a failure');
+    const short = write('single.json', report(instances([[true]])));
+    for (const [left, right, status, gate] of [
+      [baseline, candidate, 2, 'instance_regression'], [baseline, hidden, 2, 'compare_incomplete'],
+      [baseline, baseline, 0, 'clear'], [short, short, 0, 'insufficient_repeats'],
+    ] as const) {
+      const result = cli(left, right, '--fail-on-regression', '--json');
+      assert.equal(result.status, status, result.stderr);
+      const receipt = JSON.parse(result.stdout);
+      assert.equal(receipt.ok, status === 0);
+      assert.equal(receipt.gate, gate);
+      assert.ok(receipt.comparison.pairs.length);
+      if (status === 2) assert.equal(JSON.parse(result.stderr).error.code, gate);
+    }
+    const partial = write('partial.json', report(instances([[true, true, true], [true, true, true]]), value => {
+      value.runs = value.runs.slice(0, 3);
+      value.interrupted = { plannedRuns: 6 };
+    }));
+    const missingBaseline = cli(partial, baseline, '--fail-on-regression', '--json');
+    assert.equal(missingBaseline.status, 0, missingBaseline.stderr);
+    const limited = JSON.parse(missingBaseline.stdout);
+    assert.equal(limited.comparison.notCompared.length, 1);
+    assert.equal(limited.gate, 'insufficient_repeats');
+    const descriptive = JSON.parse(cli(baseline, candidate, '--json').stdout);
+    assert.equal(descriptive.ok, true);
+    assert.equal(Object.hasOwn(descriptive, 'gate'), false);
+    assert.equal(descriptive.comparison.regressions.length, 1);
     // The page names each side by its label or file name.
     const named = readFileSync(join(dir, 'c.html'), 'utf8');
     assert.match(named, /<h1>&lt;b&gt;baseline&lt;\/b&gt;\\u\{202e\} \(baseline\) → b \(candidate\)<\/h1>/);
     const other = write('d.json', report(instances([[true, true, true], [true, true, true]]), value => { value.settings.maxActions = 10; value.environment.mirror = 'off'; }));
+    const original = readFileSync(other);
+    assert.equal(cli(baseline, other, '--html', other).status, 1);
+    assert.deepEqual(readFileSync(other), original);
     const refused = cli(baseline, other, '--html', join(dir, 'refused.html'));
     assert.equal(refused.status, 2); assert.match(refused.stderr, /the action budget differs \(50 on the baseline, 10 on the candidate\).*\[compare_incomparable\]/);
     // With --html the refusal is a page that names every difference.
@@ -226,4 +258,15 @@ test('CLI: the verdicts by exit code; incomparable and --fail-on-regression exit
     assert.equal(/<script|style="|data:/i.test(html), false);
     assert.equal(cli(baseline).status, 1, 'two reports are needed');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// compare --verify re-verifies its two sides at once (each re-judges every run in the checker's own
+// processes; the committed draw.io evidence took twice one side's time). A refusal still names the
+// baseline's failure before the candidate's, whichever of them failed first.
+test('compare --verify: both sides at once, a failure named in their order, never by which failed first', async () => {
+  const after = <T>(ms: number, outcome: () => T): Promise<T> => new Promise((resolve, reject) => { setTimeout(() => { try { resolve(outcome()); } catch (error) { reject(error); } }, ms); });
+  const refused = (side: string) => (): never => { throw new Error(`${side} refused`); };
+  assert.deepEqual(await inOrder([after(30, () => 'baseline'), after(0, () => 'candidate')]), ['baseline', 'candidate'], 'the values in their order');
+  await assert.rejects(inOrder([after(30, refused('baseline')), after(0, refused('candidate'))]), { message: 'baseline refused' }, 'the candidate failed first');
+  await assert.rejects(inOrder([after(0, () => 'baseline'), after(30, refused('candidate'))]), { message: 'candidate refused' }, 'only the candidate failed');
 });

@@ -11,21 +11,18 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os == 'ubuntu-latest' && 'ubuntu-core' || matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # The Linux job carries the browser layers and was measured at 44 to 58 minutes (October 2026);
-    # 60 cancelled it twice after a Chromium cache miss. They stay in this required job
-    # (tests/unit/ci-workflows.test.ts).
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           package-manager-cache: false
@@ -74,8 +71,6 @@ jobs:
         run: npm run test:adapter
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: npm run test:e2e
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: npm run test:a11y
       # Evidence the browser layers write under .local/ (screenshots, measured rows) for a failed run.
       - name: Upload browser-layer evidence on failure
         if: ${{ failure() && runner.os == 'Linux' }}
@@ -95,9 +90,51 @@ jobs:
           path: .local/native-transfer/
           if-no-files-found: ignore
           retention-days: 7
-      # Every step above runs under the runner's default AppArmor restriction of unprivileged user
-      # namespaces, so Linux exercises the start without the sandbox (PADR-0032 amendment). This
-      # step lifts the restriction and proves the sandboxed start with the fallback forbidden.
+
+  accessibility:
+    name: Player and report accessibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Cache Playwright Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: npm run test:a11y
+
+  drawio:
+    name: Sandboxed draw.io conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Cache Playwright Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - run: npm run engine:build && npm run player:build
+      # Keep the sandbox proof and draw.io setup on one runner. The platform matrix and
+      # accessibility job retain the default Linux restrictions.
       - name: Chromium sandbox on Linux (restriction lifted, fallback forbidden)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         env:
@@ -105,6 +142,55 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           node --import ./tests/support/test-home.ts --test --test-reporter=spec tests/integration/browser-start.test.ts
+      # draw.io (PADR-0049 decisions 2.8 and 7.3), in its own steps after the restriction is lifted and
+      # with PRACTONAUT_CHROMIUM_SANDBOX set at no level, so only draw.io's own policy requires the
+      # sandbox. One home: setup downloads the pinned release into it, the layer reads it, the last step
+      # deletes it. The release is never cached or uploaded (tools/check-workflows.ts checks this file).
+      - name: draw.io runtime (setup --app drawio)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          PRACTONAUT_HOME: ${{ runner.temp }}/practonaut-drawio-home
+        run: node src/cli/main.ts setup --app drawio
+      - name: draw.io conformance layer
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          PN_DRAWIO_HOME: ${{ runner.temp }}/practonaut-drawio-home
+          PN_DRAWIO_REQUIRED: '1'
+        run: |
+          npm run test:drawio
+          node tools/require-drawio-summary.ts .local/drawio-conformance/summary.json
+      # The summary holds counts and hashes, no part of the archive (decision 8.6).
+      - name: Upload the draw.io conformance summary
+        if: ${{ always() && runner.os == 'Linux' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drawio-conformance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .local/drawio-conformance/summary.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Delete the draw.io runtime
+        if: ${{ always() && runner.os == 'Linux' }}
+        env:
+          PN_DRAWIO_HOME: ${{ runner.temp }}/practonaut-drawio-home
+        run: rm -rf "$PN_DRAWIO_HOME"
+
+  # The ruleset requires this exact name. A skipped job could be treated as successful,
+  # so evaluate the three dependencies even on failure. No checkout or credentials.
+  linux:
+    name: test (ubuntu-latest)
+    needs: [test, accessibility, drawio]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all three results
+        shell: bash
+        env:
+          PLATFORM: ${{ needs.test.result }}
+          ACCESSIBILITY: ${{ needs.accessibility.result }}
+          DRAWIO: ${{ needs.drawio.result }}
+        run: |
+          [[ "$PLATFORM" == success && "$ACCESSIBILITY" == success && "$DRAWIO" == success ]]
 
   # Newer Node lines, outside the required checks: their names stay `test (<os>)` and `secret scan`
   # (the ruleset is a maintainer setting). Node 22 remains the supported minimum.
@@ -120,7 +206,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
@@ -171,14 +257,14 @@ jobs:
   preview:
     name: Development package
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, node, secrets]
+    needs: [test, linux, node, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           package-manager-cache: false

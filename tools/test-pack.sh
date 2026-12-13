@@ -54,10 +54,16 @@ if(types.length!==names.length||types.some(line=>!['-','d'].includes(line[0])))t
 const entries=names.filter(p=>!p.endsWith('/'));
 if(entries.some(p=>!p.startsWith('package/')||p.includes('..'))||new Set(entries).size!==entries.length)throw Error('Unexpected or duplicate tarball member');
 const files=entries.map(p=>p.slice('package/'.length)).sort();
-const allowed = (p) => p === "package.json" || p.startsWith("dist/") || p.startsWith("schemas/") || p.startsWith("examples/worlds/flow-diagram/") || p.startsWith("tasks/excalidraw/") || ["README.md", "LICENSE", "NOTICE", "CHANGELOG.md"].includes(p);
+const allowed = (p) => p === "package.json" || p.startsWith("dist/") || p.startsWith("schemas/") || p.startsWith("examples/worlds/flow-diagram/") || p.startsWith("tasks/excalidraw/") || p.startsWith("tasks/drawio/") || ["README.md", "LICENSE", "NOTICE", "CHANGELOG.md"].includes(p);
 const extra = files.filter((p) => !allowed(p));
-const required = ["README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "dist/cli/main.js", "dist/index.js", "schemas/world-package-manifest.v1.schema.json", "schemas/checker-bundle-manifest.v1.schema.json", "schemas/world.v1.schema.json", "schemas/world.v2.schema.json", "schemas/bench.v1.json", "schemas/bench.v2.json", "schemas/bench.v3.json", "tasks/excalidraw/world/world.json", "tasks/excalidraw/library.json", "dist/adapters/excalidraw/engine/engine.js", "dist/adapters/excalidraw/engine/fonts/Cascadia/LICENSE", "dist/player/assets/player.js", "dist/player/assets/player.css", "dist/player/assets/tokens.css", "dist/player/assets/index.html", "dist/bench/report.css", "dist/bench/card.css", "dist/host/server.js", "examples/worlds/flow-diagram/world.json"];
+const required = ["README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "dist/cli/main.js", "dist/index.js", "schemas/world-package-manifest.v1.schema.json", "schemas/checker-bundle-manifest.v1.schema.json", "schemas/world.v1.schema.json", "schemas/world.v2.schema.json", "schemas/bench.v1.json", "schemas/bench.v2.json", "schemas/bench.v3.json", "tasks/excalidraw/world/world.json", "tasks/excalidraw/library.json", "tasks/drawio/world/world.json", "tasks/drawio/library.json", "dist/adapters/excalidraw/engine/engine.js", "dist/adapters/excalidraw/engine/fonts/Cascadia/LICENSE", "dist/player/assets/player.js", "dist/player/assets/player.css", "dist/player/assets/tokens.css", "dist/player/assets/index.html", "dist/bench/report.css", "dist/bench/card.css", "dist/host/server.js", "examples/worlds/flow-diagram/world.json"];
 const missing = required.filter((p) => !files.includes(p));
+// No app release travels with the package (PADR-0049 decision 9.4): no .war name and no zip archive by
+// content, read from the tarball after the entry checks above.
+const unpacked=fs.mkdtempSync(require('node:path').join(require('node:path').dirname(process.argv[2]),'inventory-'));
+execFileSync('tar',['-xzf',tgzName,'-C',require('node:path').basename(unpacked)],tarIn);
+const archives=files.filter(p=>{if(/\.war$/i.test(p))return true;const fd=fs.openSync(require('node:path').join(unpacked,'package',p),'r');const head=Buffer.alloc(4);const n=fs.readSync(fd,head,0,4,0);fs.closeSync(fd);return n===4&&head[0]===0x50&&head[1]===0x4b&&[0x03,0x05,0x07].includes(head[2]);});
+fs.rmSync(unpacked,{recursive:true,force:true});
 const packageMetadata = JSON.parse(execFileSync('tar',['-xOzf',tgzName,'package/package.json'],{...tarIn,encoding:'utf8',maxBuffer:1024*1024}));
 // prepack builds dist/ before npm pack/publish; nothing may run when a user installs the package.
 const lifecycle = ['preinstall', 'install', 'postinstall', 'prepare'].filter(name => Object.hasOwn(packageMetadata.scripts ?? {}, name));
@@ -70,6 +76,7 @@ let bad = false;
 if (lifecycle.length) { console.error(`test:pack: FAIL install-time lifecycle scripts: ${lifecycle.join(', ')}`); bad = true; } else console.log('test:pack: ok   no install-time lifecycle scripts');
 if (extra.length) { console.error(`test:pack: FAIL files outside the allowlist: ${extra.join(", ")}`); bad = true; } else console.log("test:pack: ok   only allowlisted files in the tarball");
 if (missing.length) { console.error(`test:pack: FAIL required files missing from the tarball: ${missing.join(", ")}`); bad = true; } else console.log("test:pack: ok   all required files present");
+if (archives.length) { console.error(`test:pack: FAIL .war or zip archives in the tarball: ${archives.join(", ")}`); bad = true; } else console.log("test:pack: ok   no .war and no zip archive in the tarball");
 process.exit(bad ? 1 : 0);
 NODE
 
@@ -114,8 +121,12 @@ if(entry.packageArguments.some(a=>a.type!=='positional'||typeof a.value!=='strin
 const args=entry.packageArguments.map(a=>a.value);
 if(args.join(' ')!=='mcp --task excalidraw/connect'){console.error('server.json arguments: '+args.join(' '));process.exit(1);}
 const child=spawn(command[0],[...command.slice(1),...args],{stdio:['pipe','pipe','pipe'],shell:process.platform==='win32'/* npx is npx.cmd there */});
-let out='',err='';child.stdout.on('data',d=>{out+=d;});child.stderr.on('data',d=>{err+=d;});
-const timer=setTimeout(()=>{console.error(err);child.kill('SIGKILL');process.exit(1);},90_000);
+let out='',err='',answered=false;const started=Date.now();child.stdout.on('data',d=>{out+=d;});child.stderr.on('data',d=>{err+=d;});
+// A failure says which answer was missing and what the server wrote so far (CI logs had only an empty line).
+const redact=text=>text.replace(/#code=[0-9a-f]+/gi,'#code=[redacted]');
+const said=()=>`stderr: ${redact(err).trim()||'(empty)'}\nstdout: ${redact(out).trim().slice(0,2000)||'(empty)'}`;
+const timer=setTimeout(()=>{const got=out.split('\n').filter(Boolean).length;console.error(`no answer to ${got?'tools/list':'initialize'} within 90 s (npx resolves the tarball within this time; ${got} JSON-RPC line(s) so far)\n${said()}`);child.kill('SIGKILL');process.exit(1);},90_000);
+child.once('exit',(code,signal)=>{if(answered)return;console.error(`the server exited (${signal??`code ${code}`}) after ${Math.round((Date.now()-started)/1000)} s before answering initialize and tools/list\n${said()}`);process.exit(1);});
 const send=m=>child.stdin.write(JSON.stringify(m)+'\n');
 send({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'pack-smoke',version:'1'}}});
 const poll=setInterval(()=>{
@@ -128,7 +139,7 @@ const poll=setInterval(()=>{
   const names=tools.map(t=>t.name).sort().join(',');
   if(names!=='act,check_result,explain_result,list_actions,observe,reset,undo'){console.error('tools: '+names);process.exit(1);}
   if(lines.find(m=>m.id===1).result?.serverInfo?.name!=='practonaut'||!/#code=[0-9a-f]{32}/.test(err)||/#code=/.test(out)){console.error('initialize or watch link wrong');process.exit(1);}
-  child.once('exit',code=>{clearTimeout(timer);process.exit(0);});child.stdin.end();
+  answered=true;child.once('exit',code=>{clearTimeout(timer);process.exit(0);});child.stdin.end();
 },50);
 NODE
 RC=$?

@@ -11,7 +11,6 @@
 import { canonicalJson, stateHash } from '../canonical/index.ts';
 import { evaluate } from '../predicate/index.ts';
 import { generateVariant } from '../world/variant.ts';
-import { validateWorld } from '../world/schema.ts';
 import type { Action, Predicate, State, World } from '../world/types.ts';
 import { CheckerError } from './errors.ts';
 import { checkerSuccessor, verifySessionHistory } from './replay.ts';
@@ -39,7 +38,7 @@ export function traceSession(world: World, input: string | Uint8Array, timeline:
   const session = parseSession(input, world);
   if (options.seed !== undefined && options.seed !== session.seed) throw new CheckerError('artifact_invalid', 'session seed/options mismatch');
   if (options.taskId !== undefined && options.taskId !== session.taskId) throw new CheckerError('artifact_invalid', 'session task/options mismatch');
-  const validated = validateWorld(world), variant = generateVariant(validated, session.seed);
+  const variant = generateVariant(world, session.seed);
   const task = variant.tasks.find(candidate => candidate.id === session.taskId);
   if (!task) throw new CheckerError('artifact_invalid', 'session task is unknown');
   verifySessionHistory(variant, task, session);

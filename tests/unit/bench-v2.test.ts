@@ -155,10 +155,11 @@ test('rendering names label, isolation level, world, generated instances and "no
   assert.match(html, /<td data-label="reference length">no reference<\/td><td data-label="efficiency vs reference length">no reference<\/td>/);
   // The world's content hash is an identifier: under Technical details, named as the world's.
   assert.match(html, /<details class="tech"><summary>Technical details<\/summary><dl class="settings">.*<dt>World content hash \(SHA-256\)<\/dt><dd><code>d{64}<\/code><\/dd>/);
-  // The model appears once, as a provenance chip, with its source.
+  // The model appears once, below the provenance chip, with its source first.
   assert.equal((html.match(/some-model/g) ?? []).length, 1);
-  // The model id is data inside its chip: never hyphenated (design-language §10.5).
-  assert.match(html, /<li class="chip"><span>model <span class="data id">some-model<\/span> \(self-reported, from the command output\)<\/span><\/li>/);
+  // The full identifier is copyable and never hyphenated (design-language §10.5).
+  assert.ok(html.includes('<li class="chip"><span>Self-reported model</span></li>'));
+  assert.ok(html.includes('<dt>Model from command output</dt><dd class="model-value"><code class="id">some-model</code></dd>'));
   assert.match(html.replace(/<\/?(?:span|code)[^>]*>/g, ''), /Not re-checked by report --verify: .*\(rejected, undo, reset, host calls, time\) and how the agent ended, what the client said about itself \(model, API key source, tokens, turns, cost\), and the call log the agent’s own bridge wrote/);
   const attested = v2Report(); attested.agent = { ...attested.agent, kind: 'preset', name: 'claude-code', isolation: 'tool-restricted-preset', modelSource: 'client-attested' };
   assert.match(renderTable(attested), /· model some-model \(self-reported, client-attested\)$/m);
@@ -170,7 +171,9 @@ test('rendering names label, isolation level, world, generated instances and "no
   const de = renderTable(value, 'de');
   assert.match(de, /^2\/4 bestanden · 95\u2011%-Intervall .* · Vorlage: Werkzeuge nicht von Practonaut eingeschränkt · Modell some-model \(Selbstauskunft, aus der Ausgabe des Befehls\)$/m);
   assert.match(de, /keine Referenz/);
-  assert.match(renderHtml(value, ':root{}', 'de'), /<li class="chip"><span>Modell <span class="data id">some-model<\/span> \(Selbstauskunft, aus der Ausgabe des Befehls\)<\/span><\/li>/);
+  const germanHtml = renderHtml(value, ':root{}', 'de');
+  assert.ok(germanHtml.includes('<li class="chip"><span>Modell laut Selbstauskunft</span></li>'));
+  assert.ok(germanHtml.includes('<dt>Modell laut Befehlsausgabe</dt><dd class="model-value"><code class="id">some-model</code></dd>'));
   const verified = renderHtml(value, ':root{}', 'en', 're-verified');
   assert.match(verified, /against the world stored with the runs/);
   // A /1 report did not record its isolation level or a world line; its header line says so.

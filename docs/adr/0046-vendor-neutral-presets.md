@@ -1,14 +1,23 @@
 # PADR-0046 — Vendor-neutral presets: one registry, Codex and two loopback presets, client configuration that fails closed, and isolation only from each run's own stream
 
-Status: proposed · Date: 2026-10-18 · Roadmap 0.3.0, strand P4 (issue #47) · Refines
+Status: accepted · Date: 2026-10-18 · Roadmap 0.3.0, strand P4 (issue #47) · Refines
 [PADR-0034](0034-preset-agents-get-no-provider-credentials.md) for every preset after `claude-code` ·
 Supplies the parsers and preset values that [PADR-0044](0044-bench-report-v3.md) decision 5 leaves
 to P4, and applies its decision 6 and [PADR-0042](0042-gate-for-families-on-toolchains.md)
 decision 5 to the new clients · Implements the maintainer's terms decisions of 2026-10-18 · Revised
 the same day after three independent reviews (Claude Opus, OpenAI Codex `gpt-6.1-sol`, Google
 `gemini-3.8-flash`) and the coordinator's scope decision for 0.3.0 (dispositions at the end) ·
-Design only; to be accepted after a check of this revision, before the change that implements it
-(P4b) touches `src/bench/`
+Accepted for implementation on 2026-12-12 after checking the revised decisions against the
+re-review below. The local allowlist and unconditional refusal of `--keep-env` close the
+configuration override raised in that review. The acceptance of this design leaves the
+implementation tests and the release measurements in decision 11 outstanding.
+
+**Clarification, 2026-12-12** (implementation review). Decision 2's `--ephemeral` applies
+to the login preset alone. Decision 6 requires the local Codex rollout for the negative
+provider check. Inheriting that switch would suppress the very record the check needs.
+The local login-free preset can persist a session under its own per-run `CODEX_HOME`.
+The record can contain task content. Protect the run folder and disclose only reviewed
+files. A missing record still establishes nothing.
 
 ## Context
 
@@ -188,7 +197,7 @@ result: it can find a route, never show that none exists. (4) "template: not res
 `CODEX_OSS_PORT` or a provider default, and its Ollama support can pull a model onto the server.
 (2) An explicit provider entry whose `base_url` is the parsed loopback URL (chosen).
 
-## Decision (proposed)
+## Decision
 
 1. **One registry.** `src/bench/presets/` holds one definition per preset (sketch below): the
    preset name and version (`codex/1`), the client program (PADR-0044 `agent.client`), the binary
@@ -313,7 +322,8 @@ result: it can find a route, never show that none exists. (4) "template: not res
      `OPENCODE_AUTH_CONTENT`, `OPENCODE_PERMISSION` and `CODEX_*` do the like. A user who needs
      another variable runs the client as a command template, reported as such.
    - **`codex-oss`.** `CODEX_HOME` is `<run folder>/client/codex-home/`, empty before the run. The
-     arguments and probes are those of decision 2 without the login settings and with its own
+     arguments and probes are those of decision 2 **without the login settings or `--ephemeral`**
+     and with its own
      provider in place of `openai`: `model_providers.practonaut-loopback={name="Practonaut
      loopback", base_url="<parsed endpoint>", wire_api="responses", requires_openai_auth=false}`,
      `model_provider="practonaut-loopback"` and `-m <model>`. No `--oss`. The user must run, on a
@@ -700,3 +710,47 @@ wrongly not counted. One major remained.
 | codex-r gap: the Codex login guard is not confirmed by real client behaviour; unknown versions only named on stderr | adopted with change | D2 states that the refusal of a stored API-key login is documented, not measured; an unknown version stays a named warning for users' own runs (the project makes none), and the probes and home check still apply |
 
 Counts over the 2 rows: adopted 1, adopted with change 1.
+
+## Recovery addendum (accepted 2026-12-12)
+
+Save the runner's observed process status for the three new presets. During integration,
+recovery labelled two completed runs and an agent failure as timeouts. Neither a checker
+verdict nor a client's final message establishes how its process exited. The Claude
+`result` convention does not apply here. The run-end ledger in PADR-0040 only exists
+for guarded starts. Extending the independent checker's output would change the exact
+comparison in `verify.ts`.
+
+Write a private `preset-exit` file by atomic replacement before publishing the judgement
+in `checker.json`. Bind the status to the preset, run id, session, checker output and
+available stdout by digest. Accept only the three judged process states. Refuse recovery
+of a judged run if the file is absent, unsafe, inconsistent with the evidence or at odds
+with a run-end record. Without the judgement a file alone has no effect. Existing
+presets keep their previous recovery contract.
+
+This small extra write is local to the run folder. Its digest detects accidental changes.
+Anyone able to replace the entire folder can also replace it. The status remains a claim.
+Only the independently rechecked verdict decides the score. Recovery cannot establish the
+model requested or probed version. Leave them unknown.
+
+Before integration the runner tests must recover completed and failed clients with no
+extra start and no extra pass. A missing or mismatched record must block recovery of a
+judged run. Revisit this decision if a future report binds process outcomes independently.
+
+### Recovery amendment for all runners (accepted 2026-12-12)
+
+A command can solve a task, print a successful result event, then exit with an error.
+Inferring the exit status from that line would promote a failed process to a completed
+one during recovery. A process can also succeed without printing a result event.
+
+Extend the private runner record above to every judged run, including built-in agents.
+This supersedes the exception for earlier presets. Keep the existing file name and the
+binding for the three new presets. For command templates include the original argument
+vector in the digest input so that a different command cannot take its place. Store
+only the status and digest. Reject missing or inconsistent status records, including
+on incomplete folders from older builds. Existing reports remain readable. A recorded
+infrastructure error still takes precedence, and a run without a judgement remains
+unjudged. A failed process can leave a solved board, but it cannot earn a successful
+process verdict by printing a result event.
+
+This record helps reconstruct local runs. It cannot authenticate the contents of a
+folder against another process with the same filesystem privileges.

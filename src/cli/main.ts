@@ -25,7 +25,7 @@ import { commandRecord, commandCompile } from './authoring.ts';
 import { AuthoringError } from '../authoring/index.ts';
 import { CheckerError } from '../checker/index.ts';
 import { commandMcp } from './mcp.ts';
-import { commandBench, commandCompare, commandReport } from './bench.ts';
+import { commandBench, commandCompare, commandReport, type BenchRecovery } from './bench.ts';
 import { worldContentHash } from '../bench/world.ts';
 import { commandSetup } from './setup.ts';
 import { commandTasks } from './tasks.ts';
@@ -47,9 +47,16 @@ let jsonErrors = false;
  * text, the catalogue's line breaks and letters stay readable (umlauts, typographic quotes); controls,
  * bidi and format characters are still escaped, and values taken from input were escaped with
  * `safeText` when the message was built. */
-function reportError(code: string, message: string): void {
-  if (jsonErrors) printErr(safeJson({ ok: false, error: { code, message } }));
+function printFailure(code: string, message: string, recovery?: BenchRecovery): void {
+  if (jsonErrors) printErr(safeJson({ ok: false, error: { code, message }, recovery }));
   else printErr(`practonaut: ${message.trimEnd().split('\n').map(line => readableText(line)).join('\n')} [${safeText(code)}]`);
+  if (!jsonErrors && recovery) {
+    printErr(cliText('benchExportRecovery', { path: safeText(recovery.report), logs: safeText(recovery.runsDirectory) }));
+    const { remaining, partiallyJudged } = recovery.resume;
+    if (remaining.length) printErr(cliText(partiallyJudged.length ? 'benchPartialResume' : 'benchMissingVerdicts', {
+      tasks: remaining.map(safeText).join(','), partial: partiallyJudged.map(safeText).join(','),
+    }));
+  }
 }
 
 interface Parsed {
@@ -213,6 +220,8 @@ async function cmdDoctor(args: string[]): Promise<number> {
 }
 
 export async function main(argv: string[]): Promise<number> {
+  let recovery: BenchRecovery | undefined;
+  const reportError = (code: string, message: string): void => printFailure(code, message, recovery);
   try {
     setCliLanguage("en");
     if (argv[0]?.startsWith("--lang=")) argv = ["--lang", argv[0].slice("--lang=".length), ...argv.slice(1)];
@@ -224,8 +233,8 @@ export async function main(argv: string[]): Promise<number> {
     // Options without a command belong to play: `practonaut --no-open` is `practonaut play --no-open`.
     if (argv[0]?.startsWith("-") && !["--help", "-h", "--version", "-V"].includes(argv[0])) argv = ["play", ...argv];
     const [cmd, ...given] = argv;
-    // --json is a global switch for error output; validate, pack, doctor and tasks also take it.
-    const rest = cmd === "validate" || cmd === "pack" || cmd === "doctor" || cmd === "tasks" || cmd === "report" || cmd === "compare" ? given : given.filter(arg => arg !== "--json");
+    // --json is a global switch for error output; commands with structured output also take it.
+    const rest = cmd === "validate" || cmd === "pack" || cmd === "doctor" || cmd === "tasks" || cmd === "bench" || cmd === "report" || cmd === "compare" ? given : given.filter(arg => arg !== "--json");
     if (cmd !== undefined && (rest.includes("--help") || rest.includes("-h"))) {
       const text = commandHelp(cmd, getCliLanguage());
       if (text === undefined) throw new UsageError(cliText("commandUnknown", { command: safeText(cmd) }));
@@ -260,7 +269,7 @@ export async function main(argv: string[]): Promise<number> {
       case 'record': return await commandRecord(rest);
       case 'compile': return await commandCompile(rest);
       case 'mcp': return await commandMcp(rest);
-      case 'bench': return await commandBench(rest);
+      case 'bench': return await commandBench(rest, { onExportError: saved => { recovery = saved; } });
       case 'report': return await commandReport(rest);
       case 'compare': return await commandCompare(rest);
       case 'eval': throw new RuntimeError('usage', cliText('evalRemoved'));
@@ -281,7 +290,7 @@ export async function main(argv: string[]): Promise<number> {
     if (e instanceof RuntimeError || e instanceof AuthoringError || e instanceof CheckerError || e instanceof WorldError || (e instanceof Error && "code" in e && (WORLD_ERROR_CODES as readonly unknown[]).includes(e.code))) {
       const code = String((e as Error & { code: string }).code);
       reportError(code, e.message);
-      return code === 'browser_runtime_missing' || code === 'browser_start_failed' || code === 'browser_budget_exhausted' ? EXIT.ENVIRONMENT : code === "usage" ? EXIT.USAGE : EXIT.REJECTED;
+      return ['browser_runtime_missing', 'browser_start_failed', 'browser_budget_exhausted', 'app_runtime_missing', 'app_runtime_unverified', 'app_download_failed', 'app_download_mismatch', 'app_install_busy'].includes(code) ? EXIT.ENVIRONMENT : code === "usage" ? EXIT.USAGE : EXIT.REJECTED;
     }
     if (e instanceof Error && /^(recording_|replay_mismatch:)/.test(e.message)) {
       reportError(e.message.split(':')[0]!, e.message);

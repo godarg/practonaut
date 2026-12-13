@@ -1,12 +1,87 @@
 # Create your own task
 
-There are two ways to make a task. Both end with a world that a person or any MCP agent can
+Each method produces a world that a person or any MCP agent can
 practise and that the independent checker can score.
 
 | Way | You provide | Good for |
 |---|---|---|
+| **One practice export** | the two files from the same session | retaining the actual sequence as a private reference |
 | **Two drawings** | a start and a goal drawing | most diagram edits: add, remove, rename, restyle, group, frame, connect |
 | **Demonstration** | you perform the change in the real editor, twice | teaching a behaviour from observed evidence (bounded: one repair workflow) |
+
+## From one practice session
+
+Run `npx practonaut setup` once, then `npx practonaut play excalidraw/connect --mirror required`.
+Connect the two boxes in the direction the task asks for. Under **Save this exercise state**,
+choose **Prepare files**, then **Save session** and **Save Excalidraw file**.
+Keep `practonaut-session.json` and `practonaut.excalidraw` together. In that folder, run
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.excalidraw --out packs/my-route
+npx practonaut tasks validate-pack my-route --seed-list 2,5
+npx practonaut bench --pack my-route --agent oracle --seed-list 5 --mirror required
+```
+
+Open the new task with `npx practonaut play packs/my-route/world`. Check the prompt and goal
+conditions before sharing. The private file `packs/my-route/oracle.json` contains the exact route
+including detours and intermediate labels. Keep the original export and benchmark folders
+private too. They can contain the same intermediate labels in the session, action log and
+reference files. Share only `world/` with the agent. A command with
+filesystem access can read nearby files, so keep private data out of its accessible directories.
+The built-in oracle run checks your setup and says nothing about a model's ability.
+
+For the draw.io library, run `npx practonaut setup --app drawio` once, then
+`npx practonaut play drawio/connect --mirror required`. In a separate
+folder, save both downloads from the same export. Use the same application when importing.
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.drawio --app drawio --out packs/my-diagram
+npx practonaut tasks validate-pack my-diagram --seed-list 2,5
+npx practonaut bench --pack my-diagram --agent oracle --seed-list 5 --mirror required
+```
+
+The importer checks the live objects in the native drawing against the replayed session.
+Use the [draw.io setup instructions](../README.md) before playing or running a real mirror.
+The import itself needs no running application. A pair of arbitrary XML files has no session history.
+
+For Excalidraw, you can also switch to the editor during practice. Only changes the
+host confirms enter the route. Switch back to **Practice** to export the files. If
+you launched the Player with `npx`, prefix the displayed command with `npx` too.
+
+### Reuse a task from your own world
+
+Keep the original CC0 world/2 source, even if you changed only the prompt of a bundled task.
+The Player shows the library command only for an unchanged library world. For a local task,
+open **Make a task from these steps** after preparing both downloads. Choose the form of
+your **Original world**. The choice changes the instructions and command only.
+
+1. Save both downloads in a new folder. Open a terminal there.
+2. Copy your original world folder into it as `source`, so `source/world.json` exists.
+   If you used a `.pnworld` package instead, copy that file as `source.pnworld`.
+   Keep the source separate from the downloads and leave any private `oracle.json` out of it.
+3. Run the command shown in the Player. For example, these commands use an Excalidraw
+   folder and a draw.io package respectively. Both source forms work with either app.
+
+```bash
+npx practonaut tasks from-session practonaut-session.json practonaut.excalidraw --world ./source --out packs/my-route
+npx practonaut tasks from-session practonaut-session.json practonaut.drawio --world ./source.pnworld --out packs/my-route
+```
+
+You can also pass your original folder or package path directly to `--world`. The Player
+does not read local paths. After reloading a live session, prepare both files again.
+The source world determines the app. A conflicting `--app` is refused. Use `--task <id>` to change the new task id from the
+pack name. The destination must be new. Use only material you can share under CC0, the licence
+of generated worlds. The converter refuses private source worlds. It also refuses mismatched files,
+unmodeled elements, replay errors, empty attempts and demonstrations over 1,000 active actions.
+
+The exported route starts at the last reset or variant change. It excludes actions you undid.
+The export cannot prove who acted or authenticate a revision, so use a session you controlled.
+Give connected steps and occupied frames unique names so the checker can distinguish
+arrow direction and frame membership. The end state defines a new
+goal even if you were practising a different one. Existing steps you moved or resized must have
+unique labels and reach the demonstrated position and size exactly. Other conditions follow
+the drawing semantics below. A task is written only if the independent checker accepts the
+demonstration, rejects the unchanged start and rejects each generated near miss.
 
 ## 1. From two drawings
 
@@ -33,7 +108,7 @@ npx practonaut play my-task/world        # practise it
 npx practonaut mcp --task my-task/world  # or hand it to an agent
 ```
 
-The same works in the Player: **Create → Or: draw start and goal**. Draw in the embedded editor,
+The same works in the Player: **Create → Draw start and goal**. Draw in the embedded editor,
 take the drawing as start, change it, take it as goal, then **Create exercise** and **Open my
 exercise**. Nothing is recorded on this path.
 
@@ -65,6 +140,12 @@ model does not have yet, such as creating a frame or leaving a loose arrow end).
 
 Output: `my-task/world/world.json` (a `practonaut.world/2` world, see [world format](world-format.md))
 and `my-task/oracle.json` beside it (reference solution and near misses, omitted from MCP).
+Keep the reference private. On POSIX, the CLI creates or replaces it with owner-only
+permissions (at most `0600`). On Windows, check the permissions of the containing folder.
+An agent running under your account can still read your files. For blind evaluation,
+give it access only to the world and keep the reference outside its filesystem view.
+Use a fresh output directory. With `--force`, each file is replaced separately. If a
+write fails, recreate the pair in a new directory before using it.
 Drawing elements the model does not cover (for example images) are reported as ignored.
 
 **Bench it.** Score any MCP agent on your task, with the oracle as its reference
@@ -80,9 +161,10 @@ A task from two drawings has one variant: every seed shows the same board. Run i
 `--repeats`, not with more seeds, which would count the same board as several instances (`bench` says
 so on stderr, `seeds_share_variant`).
 
-Before any run the checker must accept the oracle for every seed (`bench_oracle_invalid` otherwise);
-the report compares each run with its length. MCP omits the oracle. If the agent has filesystem tools,
-keep the source and earlier bench folders outside its readable files. Without
+The checker must accept the oracle for every seed before the bench starts. A failed reference
+gives `bench_oracle_invalid`. MCP does not expose the oracle. An agent with file or shell access
+can still read the source files and previous bench folders. See [isolation and its limits](benchmarks/README.md#4-isolation-and-its-limits).
+The report's efficiency compares each run with the length of the reference. Without
 `--oracle` a task is benched with "no reference". The bench folder stores the world and the
 reference, so `report --verify` re-judges it anywhere, also after `my-task/` was edited or deleted.
 Keep `oracle.json` beside the world folder, not inside it: a world folder packs only `world.json`
@@ -127,7 +209,11 @@ Keep the whole bench folder when you move it. You can delete the source pack aft
 For a shared directory, add `--packs-dir ../shared` to validation and bench. This resolves
 `handoff` to `../shared/handoff`. The name starts with an ASCII letter or digit and contains
 up to 64 ASCII letters, digits, underscores or hyphens in total. Windows device names are
-reserved on every platform. The name is local. Reports identify the world by its own ID,
+reserved on every platform. The name is local. The pack's world selects the application. For example, a pack
+built from the draw.io library uses draw.io, including for `bench --pack handoff --tasks connect`.
+Use the IDs in the pack without a library prefix. For the real draw.io mirror, first follow
+[the adapter setup](adapters/drawio.md#setup). The starter pack from `tasks init` uses Excalidraw.
+Reports identify the world by its own ID,
 version and content hash.
 
 | Entry | Purpose |
@@ -161,8 +247,18 @@ distribute just the `world/` directory. See [isolation and its limits](benchmark
 
 ## 2. By demonstration
 
-The **Create** view guides you through six steps. Exactly one step is open at a time; finished
-steps keep a summary and stay editable.
+To reuse the steps of your own solution, run `npx practonaut setup` once. Open an Excalidraw
+library task and export both files in **Practice**. To continue a saved three-step repair or
+teach the same bounded workflow, start a session with the compatibility switch.
+
+```bash
+npx practonaut play --legacy-repair
+```
+
+Open **Create**. Select **Saved projects** for existing work or follow the six steps below.
+The switch also works with `serve`. It changes the Player view for this host only. It grants no
+extra access, starts no recording and leaves saved projects and the `record` and `compile`
+commands unchanged. Finished steps keep a summary and stay editable.
 
 1. **Plan.** Name the project and the three steps of a process. The before/goal drawing updates
    as you type; the starting scene is prepared from your labels.
@@ -211,9 +307,10 @@ is configured; model output could only ever become a hypothesis, never a rule.
 | Exercises compiled from the Player | `author/` |
 
 Save the project before closing the browser; unsaved drafts do not survive a restart. After a
-restart, open the new link and pick the project under **Saved projects**. Opening re-checks every
-source recording; a missing or changed source blocks restoring and compiling. A damaged entry is
-shown as unavailable while other projects stay usable; removing it is an explicit action.
+restart with `--legacy-repair`, open the new link and pick the project under **Create → Saved
+projects**. Opening re-checks every source recording. A missing or changed source blocks restoring
+and compiling. A damaged entry is shown as unavailable while other projects stay usable. Removing it
+is an explicit action.
 
 ```bash
 practonaut record list

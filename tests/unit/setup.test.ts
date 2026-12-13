@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { HEADLESS_SHELL, headlessShellDownload, headlessShellMegabytes } from '../../src/cli/chromium-download.ts';
 import { headlessShellInstalled } from '../../src/cli/doctor.ts';
 
@@ -20,13 +21,25 @@ test('the named download size belongs to the pinned Playwright and its headless 
   assert.equal(HEADLESS_SHELL.playwright, pinned, `the headless-shell sizes were measured for Playwright ${HEADLESS_SHELL.playwright}, package-lock.json pins ${pinned}: run node tools/measure-headless-shell.ts --write`);
   assert.equal(HEADLESS_SHELL.browserVersion, browsers.browsers.find(entry => entry.name === 'chromium-headless-shell')?.browserVersion);
   // Hand-summed archive sizes (headless shell + ffmpeg, plus winldd on Windows), rounded to whole MB.
-  assert.equal(headlessShellMegabytes('darwin', 'arm64'), 105);
-  assert.equal(headlessShellMegabytes('linux', 'x64'), 128);
+  assert.equal(headlessShellMegabytes('darwin', 'arm64'), 109);
+  assert.equal(headlessShellMegabytes('linux', 'x64'), 140);
+  assert.equal(headlessShellMegabytes('linux', 'arm64'), 136);
   // Windows also fetches Playwright's winldd.
-  assert.equal(headlessShellMegabytes('win32', 'x64'), 126);
+  assert.equal(headlessShellMegabytes('win32', 'x64'), 134);
   // An unknown platform is told the largest measured size, never less.
-  assert.equal(headlessShellMegabytes('freebsd', 'x64'), 128);
-  assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 111 });
+  assert.equal(headlessShellMegabytes('freebsd', 'x64'), 140);
+  assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 116 });
+});
+
+test('setup --help gives the measured download range in both languages before installation', () => {
+  // The smallest and largest sums above are 109,045,534 and 139,812,023 bytes.
+  const cli = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
+  for (const [language, estimate] of [['en', 'about 109 to 140 MB'], ['de', 'etwa 109 bis 140 MB']] as const) {
+    const result = spawnSync(process.execPath, [cli, '--lang', language, 'setup', '--help'], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(estimate), result.stdout);
+    assert.doesNotMatch(result.stdout, /exact size|genaue Größe/i);
+  }
 });
 
 test('doctor counts a cache with only the headless shell as installed, and a headed Chromium alone as missing', async () => {
@@ -51,11 +64,8 @@ test('setup explicitly provisions Chromium and propagates installer failure at t
   const dir = await mkdtemp(join(tmpdir(), '_npx-pn-setup-boundary-'));
   try {
     await mkdir(join(dir, 'node_modules/playwright-core'), { recursive: true });
-    await cp(new URL('../../src/cli/setup.ts', import.meta.url), join(dir, 'setup.ts'));
-    await cp(new URL('../../src/cli/messages.ts', import.meta.url), join(dir, 'messages.ts'));
-    await cp(new URL('../../src/cli/invocation.ts', import.meta.url), join(dir, 'invocation.ts'));
-    await cp(new URL('../../src/cli/output.ts', import.meta.url), join(dir, 'output.ts'));
-    await cp(new URL('../../src/cli/chromium-download.ts', import.meta.url), join(dir, 'chromium-download.ts'));
+    // Plain setup's modules only, in their own layout: the CLI's and the world table's display names.
+    for (const file of ['cli/setup.ts', 'cli/messages.ts', 'cli/invocation.ts', 'cli/output.ts', 'cli/chromium-download.ts', 'world/apps.ts', 'world/preflight.ts', 'world/limits.ts']) await cp(new URL(`../../src/${file}`, import.meta.url), join(dir, file));
     await writeFile(join(dir, 'package.json'), '{"type":"module"}');
     await writeFile(join(dir, 'node_modules/playwright-core/package.json'), '{"name":"playwright-core","type":"module","exports":{".":"./index.js","./package.json":"./package.json"}}');
     // Where Playwright would put the headed browser and, beside it, the headless shell: 100,000,000
@@ -72,7 +82,7 @@ test('setup explicitly provisions Chromium and propagates installer failure at t
       console.log('installer-boundary:' + JSON.stringify(process.argv.slice(2)));
       process.exitCode = process.argv.includes('--dry-run') ? 0 : Number(process.env.PN_TEST_INSTALL_EXIT);
     `);
-    await writeFile(join(dir, 'entry.ts'), "import {commandSetup} from './setup.ts'; process.exitCode=await commandSetup(process.argv.slice(2));");
+    await writeFile(join(dir, 'entry.ts'), "import {commandSetup} from './cli/setup.ts'; process.exitCode=await commandSetup(process.argv.slice(2));");
     const run = (exit: number, args: string[] = []) => spawnSync(process.execPath, [join(dir, 'entry.ts'), ...args], {
       env: { ...process.env, PN_TEST_INSTALL_EXIT: String(exit) }, encoding: 'utf8', timeout: 10_000,
     });

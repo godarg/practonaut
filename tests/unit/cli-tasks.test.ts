@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateWorld } from '../../src/world/schema.ts';
@@ -165,4 +165,42 @@ test('tasks init refuses a linked packs directory', async t => {
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(result.stderr).error.code, 'usage');
   assert.deepEqual(await readdir(target), []);
+});
+
+test('from-scenes keeps the reference private on creation and replacement', async t => {
+  const dir = await mkdtemp(join(await realpath(tmpdir()), 'pn-reference-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const steps = [box('a', 'Draft', 100, 100), box('b', 'Send', 400, 100)];
+  await writeFile(join(dir, 'start.excalidraw'), scene(steps));
+  await writeFile(join(dir, 'goal.excalidraw'), scene([...steps, arrow('ab', 'a', 'b')]));
+  const args = ['tasks', 'from-scenes', 'start.excalidraw', 'goal.excalidraw', '--out', 'out'];
+  const oracle = join(dir, 'out', 'oracle.json');
+  const first = cli([...args, '--json'], dir);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(JSON.parse(first.stdout).ok, true);
+  if (process.platform !== 'win32') {
+    assert.equal((await lstat(oracle)).mode & 0o077, 0);
+    await chmod(oracle, 0o644);
+  }
+  const replaced = cli(['--lang', 'de', ...args, '--force'], dir);
+  assert.equal(replaced.status, 0, replaced.stderr);
+  if (process.platform !== 'win32') assert.equal((await lstat(oracle)).mode & 0o077, 0);
+  assert.match(replaced.stdout, /oracle\.json.*privat/);
+  assert.match(cli([...args, '--force'], dir).stdout, /oracle\.json.*private/);
+});
+
+test('from-scenes refuses an occupied oracle before writing a different world', async t => {
+  const dir = await mkdtemp(join(await realpath(tmpdir()), 'pn-occupied-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const steps = [box('a', 'Draft', 100, 100), box('b', 'Send', 400, 100)];
+  await writeFile(join(dir, 'start.excalidraw'), scene(steps));
+  await writeFile(join(dir, 'goal.excalidraw'), scene([...steps, arrow('ab', 'a', 'b')]));
+  await mkdir(join(dir, 'out'));
+  const oracle = join(dir, 'out', 'oracle.json');
+  await writeFile(oracle, 'keep');
+  const made = cli(['tasks', 'from-scenes', 'start.excalidraw', 'goal.excalidraw', '--out', 'out'], dir);
+  assert.equal(made.status, 1);
+  assert.match(made.stderr, /oracle\.json/);
+  assert.equal(await readFile(oracle, 'utf8'), 'keep');
+  await assert.rejects(lstat(join(dir, 'out', 'world', 'world.json')), { code: 'ENOENT' });
 });

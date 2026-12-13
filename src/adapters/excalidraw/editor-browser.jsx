@@ -1,4 +1,5 @@
 // Real application input device on a separate static-only origin. No token enters this frame.
+import './editor-zod.ts'; // Before recorder.ts and its schema dependencies.
 import React from 'react';
 import { createFontReadinessBootstrap } from './fonts-ready.js';
 import { createRoot } from 'react-dom/client';

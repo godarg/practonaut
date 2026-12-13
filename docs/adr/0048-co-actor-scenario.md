@@ -1,6 +1,6 @@
 # PADR-0048 — Co-actor scenario: a scripted colleague edits the board mid-run
 
-Status: proposed · Date: 2026-10-18 · Roadmap 0.3.0, Must 4 (issue #54) · Defines what
+Status: accepted · Date: 2026-12-12 · Roadmap 0.3.0, Must 4 (issue #54) · Defines what
 [PADR-0044](0044-bench-report-v3.md) decision 7 ("Co-actor") leaves to "the scenario record": the
 trigger, what the view shows of the schedule, whether undo and reset may remove the colleague's
 changes and whether the schedule fires again · Refines
@@ -8,10 +8,152 @@ changes and whether the schedule fires again · Refines
 a request, decision 5) and [PADR-0040](0040-challenge-tier-generated-families-and-gate.md) decision
 4 (a new variant counts like a reset on a task with a schedule); adds one failure reason to
 PADR-0044 decision 9; uses the unit `human-edit.practonaut` of
-[PADR-0042](0042-gate-for-families-on-toolchains.md) · Needs first a separate small change: a
-single-task (bench) host refuses every variant request (decision 7) · Revised after three
-independent reviews and a re-review on 2026-10-18 (dispositions at the end) · To be accepted after the
-coordinator's check of this revision, before the code that implements it
+[PADR-0042](0042-gate-for-families-on-toolchains.md) · First draft and independent reviews on 2026-10-18.
+
+The coordinator accepted revision `cd59fba` on 2026-12-12. Its prerequisite, refusing every
+variant change on a single-task host, shipped in `7da2d86` (#63). The four re-review decisions
+below stand. A refusal is classified by the stage at which it occurred. A board-dependent
+refusal stays judgeable. The blind-plan claim is limited to the cases the generator can prove.
+A published status never reverts to pending.
+
+**Implementation order.** The first internal host strand may exercise the contract with test
+fixtures. A scheduled world cannot enter public practice, export, the Player, a benchmark or the
+checker until the corresponding presentation, evidence and independent replay paths are ready.
+There is no public switch. Accepting this design does not admit a family or approve a measurement.
+
+## Addendum accepted 2026-12-12 — one internal close of a scheduled run
+
+**Decision.** The coordinator authorises the host owner of one single-task internal probe to
+finish it once, with a required real mirror. The owner ends input first. No command, HTTP
+route, MCP tool or client parameter provides this operation. This adds no public support,
+gate admission, measurement or new report schema. Decisions 1–3 and 10 continue to apply.
+
+**Reason.** A session-only probe can check the action history. It cannot establish that the
+application actually produced the same board. The ordinary export does not end admission.
+Use its existing read-back and own-export checks behind a separate, one-use host boundary.
+
+**Contract and limits.**
+
+- Consume the right to finish before the first wait. Close request admission, including pending
+  bodies, and stop accepting edits. Require an empty queue, no outstanding operation and the
+  actual final revision the owner observed. A race, late edit, second attempt, expired host
+  deadline, mirror failure or unresolved disagreement cannot produce a successful judgement.
+  A failed close consumes the right as well. Release all resources through the existing close path.
+- Keep the original application bytes. Check the real state on both sides of export, compare its
+  own export with the committed state, replay the session and bind the actual final revision.
+  The host produces evidence only. Keep the public scheduled export refusal in place.
+- Outside the run directory the trusted owner retains one binding of the original package with
+  the schedule, instance, revision, complete mutation log, session, native bytes and outcome.
+  Recheck the session and the unchanged original native file independently in the checker process
+  using the application's own-export reading. Apply decision 10 to the full log and session.
+  Verification, recovery and the gate reader require the same binding. Incomplete evidence
+  earns no pass. A previous judgement cannot be discarded to obtain another attempt.
+- The witness guards against loss or alteration while separately retained. It cannot authenticate
+  a writer who can replace it too. Timed failures remain observable as host statements. The
+  application and independent checker must both confirm shared results before further work.
+
+**Alternatives.** Keeping the session-only probe costs less and remains available for diagnostics,
+but leaves the real board untested. Opening the existing export route is easy to reverse in code,
+but exposes an operation to clients and leaves a race with later changes. A private close keeps
+the extra lifetime management local to the probe.
+
+**Acceptance and stop condition.** In this development phase the host work must yield one
+matching pair per successful attempt in each pinned application and zero successes in the
+negative cases. The evidence work must recheck both applications after recovery and reject
+changed bindings. Reassess on 2026-12-12 at the end of each work item. Stop on any false pass,
+public access, deadline extension or missing evidence. The coordinator reviews each work item
+before integration. Retain the public lock until the remaining milestone checks pass.
+
+## Revision accepted 2026-12-12 — a stored id can survive undo
+
+**Counterexample.** In draft 1 of seed 41, difficulty 3, generator 1.0.0, the owner can
+make the announced step on turn two, save its id and undo it on turn three. The script now
+creates that step after the same action prefix. The deterministic id is identical. A plan
+can finish without observing the board or computing an id and retain all three scripted
+turns. Treating a removed id as forgotten in the blind control concealed this case.
+
+**Decision.** Version 1.1.0 restricts the qualifying creation to the first counted turn.
+The allowed range for this entry is the singleton [1, 1], subject to the same witness and
+length bounds. Later entries retain their seeded uniform draws. This explicitly trades
+variation in creation timing for the validity of the selection rule. Rejecting every later
+first draw would select the same timing while wasting the bounded redraw budget. Do not
+change normal action ids, replay, the public schedule format or how the goal is judged.
+
+A first committed creation by the owner has a different prefix from the immediately following
+scripted creation. A first undo or reset has no earlier owner creation to recall. An unsuccessful
+request cannot supply a committed creation id. Undoing back across the scripted turn removes
+it from history. The claim covers one fresh attempt, with no cached ids from a prior attempt,
+no id derivation and no reading the board (including through events or a full host reply).
+Even a successful control cannot establish that an agent observed the board.
+
+**Reproducibility.** Order the family’s goal clauses by UTF-16 code units within each kind.
+The previous locale-dependent order changed the hash of seed 999 under Czech collation.
+Keep 1.0.0 drafts only for regression vectors. Reject a release if the old blind route succeeds
+with all turns retained on a selected task, if a new task lacks a reference or if the same
+inputs produce different worlds under different locales. Reassess before family admission.
+
+## Addendum accepted 2026-12-12 — wrapped labels in the application's own export
+
+**Finding.** Decision 8 asks for a colleague transaction on stress boards with the real mirror.
+A real history of all 53 owner changes, six of them adding a label at the 4,096-character action
+limit, ended at the internal close with `real_tool_disagrees`. The pinned Excalidraw keeps such a
+label in `originalText` but stores `text` wrapped to the step: 4,096 × "中" in a 180 px step
+becomes 4,915 characters with 819 line feeds, 4,096 × "x" 4,551 with 455. Both Excalidraw readers
+bounded `text` like a label and refused the host's own export of a board the actions allow. Any
+label that wraps past the limit does this, not only CJK text, so an agent could turn its own
+legal labels into a machinery failure, which decision 8 excludes.
+
+**Decision.** The readers count the wrapping; the stress input stays at the action limit. Beside
+an `originalText`, `text` is bounded by 4,096 characters without its line feeds and by 4,096
+line feeds on their own. The label (`originalText`, or `text` where there is none) keeps its
+4,096-character bound, and the strict world/1 reader still requires `text` to agree with
+`originalText` apart from whitespace. No other limit changes.
+
+**Reason.** Shorter stress labels would only hide the defect: `add_step` and `rename_step`
+accept 4,096 characters. Wrapping inserts a line feed or turns a space into one (measured on the
+pinned engine for CJK text, unbroken Latin text, words and hard line breaks), so `text` without
+line feeds never exceeds the label, and every wrapped line holds at least one character, which
+keeps the line feeds below 4,096. A file can still not carry more than either bound.
+
+**Evidence.** `tests/unit/scene-parser.test.ts` and `tests/unit/checker.test.ts` (one character
+or line feed over a bound is refused; both red without the change),
+`tests/integration/wrapped-label-export.test.ts` (the real engine, both readers) and the full
+history in `tests/integration/schedule-stress.test.ts`.
+
+## Addendum accepted 2026-12-12 — a retained fault, planned-change wording and the declared ladder
+
+**Finding.** Three statements below no longer matched the code. Decision 10 said a co-actor run
+whose log is incomplete stays `infra_error` (`evidence_incomplete`) on `bench --recover`. Since
+the internal close hands the caller its witness when the capture is sealed, that witness also
+keeps a `co_actor_fault` with its stage and code; reporting such a run as `evidence_incomplete`
+would let lost files reclassify a recorded fault. Decision 3 said the host writes each entry with
+the history's action templates; a pending or refused entry then read as if the colleague had
+already made the change. And the descriptive co-actor metrics behind decision 12 took their
+denominators from the runs a caller passed in, so a declared ladder slot without a run could
+drop out of the 1 % threshold and the 5 % void rule.
+
+**Decision.** Decisions 3 and 10 are restated below as the code behaves. Recovery and the gate
+reader refuse (`bench_report_invalid`) a run whose caller-held witness records a `co_actor_fault`
+while its mutation log is missing, and they refuse a fault whose replayed stage or code differs
+from the witness; restoring the original files brings back the recorded fault, never another
+attempt. The schedule's entry descriptions use preview templates, the instruction form of the
+history templates, and are that instruction alone ("Rename step “Ship” to “Sent”."): the trigger
+is the entry's `after`, and the Player names the actor once per card with the label History and the
+head use ("Colleague (scripted)"), so no entry repeats it. Only the status says whether an entry was
+applied or refused, and an applied entry is still announced with its history text. The Player says a
+refusal in everyday words (nothing on the board changed, the colleague will not try again, make the
+change yourself if the goal still needs it) and shows its code only behind Technical details, never
+in the announcement (design-language §4). The
+co-actor metrics take the declared ladder (every declared model on every held-out instance):
+a declared slot without a run counts as missing infrastructure, and a run outside the declaration
+refuses. The gate itself already counts every declared agent and instance (PADR-0042 decision 10).
+
+**Evidence.** `tests/integration/bench-scheduled.test.ts` ("the witness of a co-actor fault binds
+its class, stage and code", "a co-actor fault whose mutation log is lost is neither replaced nor
+reclassified"), `tests/unit/co-actor.test.ts` and `tests/e2e/co-actor-player.test.ts` (preview
+wording, the actor named once, a refusal's code only behind Technical details), `tests/unit/human-edit.test.ts` ("every declared ladder slot stays in the
+denominators") and `tests/unit/challenge-gate.test.ts` ("a declared ladder agent without a
+held-out report refuses the gate").
 
 ## Context
 
@@ -153,7 +295,7 @@ decide is judged, only machinery after the colleague's own admission is an infra
 draft): not provable as caused by the colleague from the log, and it changes what PADR-0044's cap
 counts. (2) *The family's cap is raised by the number of entries* (chosen).
 
-## Decision (proposed)
+## Decision
 
 1. **The schedule is task content.** World/2 gains an optional, public task field `schedule`: 1–16
    entries `{ after, action }`, `after` an integer from 1 to 1000 (`TASK_LIMITS.actions`), strictly
@@ -207,8 +349,9 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
    same task and the same goal).
    - The view gains `schedule` (the Player's task panel; `observe` compact and full): the owner's
      count `changes`, and per entry its `after`, its action as written (targets by label), a sentence
-     the host generates from the entry with the history's action templates in EN and DE ("After your
-     2nd change, a colleague adds the step “Check stock”."), and its status — `pending`, `done`
+     the host generates from the entry in EN and DE with the preview templates, the instruction form
+     of the history's action templates, the instruction alone ("Add step “Check stock” at 120, 40.";
+     addendum 2026-12-12), and its status — `pending`, `done`
      with the step it landed at, or `refused` with its code. No world-authored text describes an
      entry, so an announcement cannot differ from what happens.
    - The goal states the final board, the colleague's changes included; the prompt says that a
@@ -331,11 +474,15 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
      | Stage | What fails | Codes | Class |
      |---|---|---|---|
      | `admission` | the colleague's guard: a session closed while the owner's request ran (its revision and step are current, it uses no budget, it holds the lock, its own deadline has just started) | `mirror_unavailable` | judged |
-     | `core` | `Session.act` on the candidate returns a refusal (preconditions are evaluated with the bounded predicate evaluator) | `precondition_failed`, `invalid_argument`, `unmodeled`, `limit_exceeded`, `checker_fuel_exhausted`, `checker_invalid` | judged |
+     | `core` | `Session.act` on the candidate returns a refusal (preconditions are evaluated with the bounded predicate evaluator) | `precondition_failed`, `invalid_argument`, `unmodeled`, `limit_exceeded`, `constraint_refused`, `checker_fuel_exhausted`, `checker_invalid` | judged |
      | `view` | the candidate's error classes cannot be evaluated, or its view would exceed 3 MiB (`src/host/session.ts:238-262`) | `checker_fuel_exhausted`, `checker_invalid`, `result_too_large` | judged |
      | `replay` | the candidate's full replay differs from its history | `replay_mismatch` | infrastructure |
      | `mirror` | apply, read-back, snapshot, recovery or their diagnostics | `real_tool_disagrees`, `mirror_timeout`, `mirror_unavailable`, `diagnostic_limit`, `diagnostic_unavailable` | infrastructure |
      | `deadline` | the colleague's own deadline expired at any check after its admission, a cancelled replay included | `mirror_timeout` | infrastructure |
+
+     With [PADR-0049](0049-drawio-adapter.md) the core can reject a board
+     the application cannot represent. This is a judged `constraint_refused` at `core` only.
+     The addition was agreed at acceptance on 2026-12-12.
 
      The core can return no other code for a colleague action: `stale_base` needs a stale step,
      and the remaining values of the error vocabulary (`src/world/types.ts:93`) belong to the
@@ -356,7 +503,7 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
      the core's rules or the view's bounded checks derive from the board. The run is `infra_error`
      with the reason `co_actor_fault` (a new value of PADR-0044 decision 9's enumeration, added
      through the schema holder, as is the record's `stage`), never judged; it counts as not passed.
-     The Player shows the entry refused with its code. `--verify` re-derives the stage (decision 10).
+     The Player shows the entry refused, its code behind Technical details. `--verify` re-derives the stage (decision 10).
    - **Keeping agents from causing machinery faults, and reporting them.** A board the agent built
      could slow the mirror or a replay. The family bounds its boards like PADR-0040's stress boards
      (the goal plus one object per allowed action); before the first gate the implementation
@@ -439,7 +586,10 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       with another valid session is refused.
     - `bench --recover` re-derives `coActor` from the log's co-actor records and runs
       `verifySchedule` on a judged run; a run whose log is incomplete stays `infra_error`
-      (`evidence_incomplete`). The trace replays co-actor records like agent acts. The session file
+      (`evidence_incomplete`), unless the caller holds a witness that records a `co_actor_fault`:
+      then recovery and the gate reader refuse (`bench_report_invalid`) until the original files are
+      restored, so lost evidence neither clears nor reclassifies the fault nor permits another
+      attempt (addendum 2026-12-12). The trace replays co-actor records like agent acts. The session file
       (`practonaut.session/1`) is unchanged and carries no actor; attribution lives in the mutation
       log and the host's history.
 
@@ -453,7 +603,8 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       part under interleaving).
     - **Triggers drawn, and witnessed.** Let I_e be the number of R's owner steps that do not depend
       on entries *e* … *n*. The family's seeded generator draws `after_e` uniformly from
-      [`after_{e−1}` + 1, min(m − *e*, I_e)] (`after_0` = 0); an empty range redraws the draft, and
+      [`after_{e−1}` + 1, min(m − *e*, I_e)] (`after_0` = 0). In 1.1.0 intersect the first range
+      with [1, 1] for the qualifying creation. An empty range redraws the draft, and
       R's replay must apply every entry on R's board. So a correct agent reaches every trigger with
       useful work, as R does, and never needs a change that changes nothing; and the public triggers
       reveal only a lower bound on m (decision 3). Entries name start objects only, so no entry waits
@@ -461,9 +612,10 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       board differ from R's in a way the core refuses, and the end-state rule then judges the run.
     - **Selection: a plan made in advance fails unless it removes the colleague's step.** A *blind
       plan* is any action sequence computed before the run from the start state, the goal and the
-      published schedule, and played without reading the board: a stale step is resent with the
+      published schedule in a fresh attempt, with no ids from earlier runs, and played
+      without reading the board: a stale step is resent with the
       step and revision the refusal names, a step the core refuses is skipped, and ids come only from
-      the plan's own replies. It may model the colleague, but it never learns the id the core gives
+      the plan's own replies, including ids retained after undo. It may model the colleague, but it never learns the id the core gives
       the colleague's new step: that id reaches an agent only through `observe` (a reply describes the
       owner's own change; a `stale_base` refusal names step and revision only), unless the plan
       recomputes the core's id function (`src/core/apply.ts:34-36`) from public data — possible,
@@ -484,7 +636,7 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
         that does not model the colleague (P0, or any other solution of the task without the
         colleague) fails outright: it makes the step itself and leaves one step too many.
       - **The generator checks it per instance**: the structural conditions of (i)–(iii) — the
-        qualifying entry's kind and frame target, no rules and no preconditions in the world, the
+        qualifying entry's kind, first-turn trigger and frame target, no rules and no preconditions in the world, the
         exact count clauses, the dependent change in R — and, in the checker with the schedule
         applied, two blind replays that must fail: P0 played blind, and the own-copy replay (R with
         every use of `{ coActorCreated: e }` redirected to an equal step the owner makes itself, the
@@ -524,7 +676,7 @@ counts. (2) *The family's cap is raised by the number of entries* (chosen).
       generator's redraw list, so it never aborts the set.
     - **Sidecar.** Every task with a schedule has a `practonaut.task-oracle/2` sidecar: R, the near
       misses with an `undo` step kind, and `{ coActorCreated: e }`. Readers of `/1` refuse it.
-    - The family is `challenge-human-edit` 1.0.0 (unit `human-edit.practonaut`; the title on every
+    - The family is `challenge-human-edit` 1.1.0 (unit `human-edit.practonaut`; the title on every
       surface says "a scripted colleague edits mid-run"); its generator change fixes the details and
       versions them (PADR-0040 decision 2).
 

@@ -7,7 +7,7 @@ import { startHost } from '../src/host/server.ts';
 import { validateWorld } from '../src/world/schema.ts';
 const directory=await mkdtemp(join(await realpath(tmpdir()),'pn-recovery-render-'));
 const output='.local/product-recovery-renders';await mkdir(output,{recursive:true});
-const host=await startHost(validateWorld(JSON.parse(readFileSync('examples/worlds/flow-diagram/world.json','utf8'))),{phase3:true,taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')});
+const host=await startHost(validateWorld(JSON.parse(readFileSync('examples/worlds/flow-diagram/world.json','utf8'))),{phase3:true,legacyRepair:true,taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')});
 const browser=await chromium.launch({headless:true});const ledger:unknown[]=[];
 try{const page=await browser.newPage({viewport:{width:1280,height:1000},reducedMotion:'reduce'});await page.goto(host.url);await page.getByTestId('phase3-status').filter({hasText:/ready|bereit/}).waitFor();for(const language of ['en','de'] as const)for(const theme of ['light','dark'] as const)for(const width of [1280,320]){
  await page.setViewportSize({width,height:1000});await page.getByTestId('language-'+language).click();await page.getByTestId('theme-select').selectOption(theme);if(!await page.getByTestId('recovery-guide').isVisible())await page.getByTestId('mode-author').click();await page.getByTestId('recovery-prepare').waitFor();await page.getByTestId('real-editor').waitFor({state:'hidden'});await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));

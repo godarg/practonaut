@@ -209,7 +209,10 @@ convert a private source grant into a CC0 compiled world. Local audit authorizat
 publication grant or a legal sufficiency judgment.
 
 A frame has id, deleted flag and name. A step has frameId, label, integer x/y/width/height and a
-licensed fontFamily. The label maps to real bound text in the adapter. An arrow has frameId and
+licensed fontFamily. The label maps to real bound text in the adapter: Excalidraw's `originalText` is
+the label; its `text` is the same label wrapped to the step, so both readers bound it by the label's
+4,096 characters without line feeds plus at most 4,096 line feeds of its own (a label at the limit
+wraps into a longer `text`; [PADR-0048](adr/0048-co-actor-scenario.md), addendum on wrapped labels). An arrow has frameId and
 nullable `from`/`to`; every non-null endpoint refers to a live step. A null end models a loose
 arrow observed in the real engine. An arrow with both ends null remains a live loose arrow unless
 explicitly disconnected. A disconnected arrow is a tombstone. App ids and derived geometry are
@@ -300,10 +303,56 @@ its own implementation; the adapter's real-engine conformance covers every actio
 case-sensitive strings) and the fields `shape`, `groupId`, `stroke`, `fill`. Wrong operand types
 are `checker_invalid`, never `false`.
 
+**Layout clauses** ([PADR-0047](adr/0047-bounded-spatial-predicates.md)). Six operators judge
+positions, on boxes and on straight lines between step centres, in exact integers:
+
+| Operator | Fields | Holds when |
+|---|---|---|
+| `noOverlap` | `select` (steps, count ≥ 2), `gap` 0–10,000 | every two selected boxes are at least `gap` apart horizontally or vertically (with gap 0 edges and corners may touch) |
+| `aligned` | `select` (steps, ≥ 2), `axis` `x`/`y`, `anchor` `start`/`center`/`end`, `tolerance` 0–10,000 | the anchors (left or top edge, centre, right or bottom edge) differ by at most `tolerance` |
+| `evenlySpaced` | `select` (steps, ≥ 3), `axis`, `tolerance` | ordered by their start on the axis, no two projections overlap (no gap is negative) and the largest gap minus the smallest is at most `tolerance`; direction is not judged |
+| `within` | `select` (steps, ≥ 1), `x`, `y` (±1,000,000), `width`, `height` (1–2,000,000; `x + width`, `y + height` ≤ 1,000,000) | every box lies in the closed rectangle, the **layout area** ("Layoutbereich"; its overlay field is `canvas`) |
+| `arrowsNoCrossing` | `select` (arrows, ≥ 2) | every selected arrow is attached at both ends and no two judged segments meet: arrows between the same two steps are not compared; arrows sharing one step may meet only at its centre; a self-loop is the point at its step's centre |
+| `arrowsClearOfSteps` | `select` (arrows, ≥ 1), `steps` (steps, ≥ 1) | every selected arrow is attached at both ends and no judged segment touches the closed box of a selected step other than its own ends (grazing a corner counts) |
+
+A step's **box** is (`x`, `y`) to (`x + width`, `y + height`) for every shape; an arrow's **judged
+segment** runs from the centre of its `from` step to the centre of its `to` step, however it is drawn.
+A **selection** is `{ "type", "as", "where", "count" }` with `count` at most 256, and `where` exactly
+one of three shapes: `{"op":"true"}` (every live object of the type), `as.frameId = null` (outside
+every frame), or the from-scenes frame clause `exists frame f: f.id = as.frameId and f.name = "<name>"`
+(in a live frame with that name, whatever its id; the name is at most 256 characters of display text,
+like a state's frame name). A selection that holds another number of objects than `count` makes the
+clause false. The minimum counts only rule out empty selections; they do not make a clause about
+anything (`arrowsNoCrossing` over A→B and B→A holds wherever the steps lie), so a layout goal clause
+the task's start already satisfies is refused. A layout clause may stand only as the goal, as a direct argument
+of a top-level `all` goal, or as an error class's `when` (directly or under one `not`); anywhere else,
+in action or rule preconditions, world/1, another selection shape or a count above 256 is refused with
+`E_WORLD_INVALID`. A task with `within` needs `layoutOffset` (0, 0) in every variant case; a task with
+any layout clause needs every live step of its start inside ±1,000,000 in every variant case (shifted
+by its `layoutOffset`) and as far as `resize_step` can grow it (to its largest width and height, 4,000
+unless the world restates the bound), and states no layout goal clause its start already satisfies. Every box a layout clause reads
+must lie within ±1,000,000 (`LAYOUT_LIMITS`, `src/world/limits.ts`); a box outside that range is
+`checker_invalid`, never a verdict. Each clause is charged by formula before it reads any position:
+one step for the node, N per selection (2N for a frame name; N counts every object, tombstones
+included), the count, and `noOverlap` and `arrowsNoCrossing` k(k−1)/2 pair tests, `arrowsClearOfSteps`
+kₐ·kₛ, `evenlySpaced` k·⌈log₂ k⌉ (0 for k ≤ 2) plus k − 1. Hosts, the Player and MCP narrate each clause
+(formal text and sentence) and carry its public overlay `layout` beside the condition.
+
 **Variants** carry `params` (text or integer `{{tokens}}`) instead of `insertPosition`; labels and
 params substitute in labels, frame names, localized texts and literals. **Tasks** may carry
 `conditionTexts`, one EN/DE sentence per top-level goal clause (exactly as many as clauses), which
 the Player shows instead of the formal narration.
+
+**Reserved task schedule (internal).** [PADR-0048](adr/0048-co-actor-scenario.md) defines an
+optional `schedule` with 1–16 entries. Each entry has a strictly increasing `after` count (1–1000)
+and an `action` with its declared `name` and exact `params`. An object parameter names a step by
+`{ "step": "Ship" }`, a frame by `{ "frame": "Intake" }` or an arrow by
+`{ "arrow": { "from": "Receive", "to": "Check" } }`. A nullable reference can also be null.
+Each target must identify one live start object in every case. The internal host substitutes
+variant tokens once and offsets action coordinates like start coordinates. The field has no
+default. Existing tasks keep their representation. The JSON schema describes the data shape,
+but public loading rejects scheduled worlds with `E_WORLD_INVALID` until the Player, recorder and
+independent verifier support the whole scenario. Omit the field for regular tasks.
 
 **Task set.** A world may name the task set it belongs to: `taskSet: { "id", "version" }`, with the
 patterns of the world's own `id` and `version`, optional and without a default
@@ -339,12 +388,84 @@ evaluated against the board like the goal). The checker judges the end state onl
 log and refuses a run beyond its task's limits.
 
 **Exports.** For world/2 the checker reads any Excalidraw drawing with a tolerant parser
-(`src/checker/scene.ts`): rectangles, ellipses and diamonds are steps (bound text is the label,
-absent text an empty label), any font, rotation, opacity and stroke style are ignored, colours map
+(`src/checker/scene.ts`): rectangles, ellipses and diamonds are steps (bound text is the label —
+its `originalText`, else its `text` — absent text an empty label; a `text` beside an `originalText`
+is only its wrapping and is bounded as above), any font, rotation, opacity and stroke style are ignored, colours map
 to the nearest palette name, the outermost group is the group, frames and magic frames are frames,
 an arrow's ends follow its bindings (a single head at the start reverses it). Free text, arrow
 labels, lines, images and other kinds are listed as `unmodeled` and ignored, never fatal; malformed
-input, duplicate ids and invisible format characters in text remain `artifact_invalid`.
+input, duplicate ids and invisible format characters in text remain `artifact_invalid`. A step's box
+is rounded by its **edges** (PADR-0047 decision 10): left = round(min(x, x + width)), right =
+round(max(x, x + width)), likewise vertically, half up; a negative size keeps the box where it is drawn,
+and an edge two boxes share rounds to one integer, so touching boxes stay touching. A box whose edges
+round to one integer (narrower than about 1 px) is widened to 1 px rightwards or downwards and may then
+overlap a neighbour it only touched; such collapsed steps and rotated ones (an angle other than 0, which
+the judged state ignores) are listed in the reader's report for the reading rules of a layout unit,
+which refuse them.
+
+**draw.io worlds** (`app.adapterId` `drawio`, world/2 only; [PADR-0049](adr/0049-drawio-adapter.md),
+[adapter page](adapters/drawio.md)). The checker reads draw.io's own `.drawio` export with its own
+reader (`src/checker/drawio.ts`). The file is an `mxfile` with exactly one page, plain or compressed
+(Base64, raw deflate, UTF-8, URI encoding, as draw.io decodes it), or a bare `mxGraphModel`. It must
+be well-formed XML without namespaces: no DOCTYPE, only the five predefined entities and numeric
+references, XML 1.0 characters only, no `--` in comments, nothing but XML white space outside the
+root (one UTF-8 byte-order mark allowed), the XML declaration only at the very start and by its
+grammar (version 1.0, encoding UTF-8). The file's own elements carry only the attributes draw.io's
+export carries (`mxGraphModel`'s `math` and `shadow` only as 0; no `background`).
+
+The reader is **allowlist-based**. It reads exactly the vocabulary the adapter writes and refuses
+everything else by name, never skipping it:
+- the root (the cell without a parent) and its layers, each with only `id` and `parent`;
+- a **frame**: `swimlane;container=1;collapsible=0;startSize=30;fillColor=none;` (an unfilled title
+  band) on a layer;
+- a **group**: `group;` with an empty value and `connectable="0"`, on a layer or in a frame;
+- a **step**: a rectangle (optionally `rounded=0`), `ellipse` or `rhombus`, with `strokeColor` and
+  `fillColor` from the reader's own colour table, on a layer, in a frame or in a group;
+- an **arrow**: an edge with only `startArrow`, `endArrow` (from the measured marker list
+  `DRAWIO_MARKERS`, `none` or empty, with exactly one head) and `html=0`, an empty value, steps or
+  nothing as its ends, on a layer or in a frame.
+
+Cells carry only the attributes the adapter writes. An `object` or `UserObject` carries an `id` and a
+`label` around one `mxCell` without a value. A vertex has one geometry (`x`, `y`, `width`, `height`),
+and an edge has one geometry with `relative="1"` and at most a source and a target point. Any other
+attribute, style name, key or value is refused. This includes `visible`, `collapsed`, `noLabel`,
+`opacity`, `container` on a step, an unknown name or shape, and a leading `;`. So is any other parent
+(a plain cell, a vertex under the root, a frame in a group). A step's frame is its frame ancestor and
+its group is its parent group (`pn:group:<id>` gives `<id>`; group ids are unique over group cells).
+Its box is its geometry plus every ancestor's offset, summed root first, each value within
+±1,000,000, rounded by edges; a box with no area is refused. A start head reverses an arrow. Labels
+are plain text; `html=1` is `markup_label`. Labels are at most 4,096 characters and frame names at
+most 256; a frame without a positive size is `geometry_invalid`. The caller says what the file is
+([PADR-0049](adr/0049-drawio-adapter.md) decision 6.8). The host's own export in a session (the export
+pair, a bench run, `run --export`, `report --verify`, and `check --pair` once its session replays) must
+equal the session state and is read as written. Any other file, `practonaut check` among them, is refused by name where something read could
+be hidden or misread: `boxes_overlap` (two steps' boxes, or a frame's 30 px title band and a step or
+another band, intersect; a frame's whole box counts towards steps outside it), `frame_outside` (a
+frame's step not inside the frame's body below its band), `arrow_hidden` (an arrow not drawn, or whose
+part between its end steps' boxes is shorter than 10 px or comes within 4 px of another filled step)
+and `text_extent` (a
+label or frame name with a control character, or wider or taller than its box or band by the estimate
+of one 16 px line at 12 px per UTF-16 code unit). Each threshold is met within a millionth of a pixel
+(floating-point rounding of exact values does not refuse them).
+
+Refusals are `artifact_invalid` with `details.reason` from a closed list: `too_large`,
+`xml_invalid`, `xml_doctype`, `pages_unsupported`, `diagram_invalid`, `cell_invalid`,
+`duplicate_id`, `structure_invalid`, `geometry_invalid`, `markup_label`, `text_invalid`,
+`unmodeled_value`, `boxes_overlap`, `frame_outside`, `arrow_hidden`, `text_extent`, `constraint`. `check` on a `.drawio`
+file drawn by hand is therefore strict until artifact mode (Must 3) decides otherwise; every legal
+state the adapter writes reads as the host's own export. The request format
+`drawio` names it; a `.drawio` file for an Excalidraw world, or the reverse, is refused.
+
+**Declared structural constraints.** An application may declare constraints its files cannot
+break, from a closed list beside the world table (`src/world/constraints.ts`):
+`group-within-one-frame` (the live members of one group share one frame, or all have none) and
+`xml-text` (labels and frame names consist of XML 1.0 characters: tab, LF, CR, U+0020–U+D7FF,
+U+E000–U+FFFD, U+10000–U+10FFFF). draw.io declares both; Excalidraw none. For a world whose
+application declares one, the core refuses a transition whose result breaks it with
+`constraint_refused` (the state and its hash unchanged; the message names the constraint and the
+remedy, `details.constraint` names it), world validation refuses an initial state that breaks it in
+any variant case (`E_WORLD_INVALID`), the checker refuses such a history or submission
+(`artifact_invalid`, reason `constraint`), and the adapter refuses before writing.
 
 **Tasks from two scenes.** `practonaut tasks from-scenes <start> <goal> --out <dir>` (and the
 Player's Create workspace) derives a world/2 task: the goal is the exact multiset of step
