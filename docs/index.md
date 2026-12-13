@@ -11,6 +11,7 @@
 | [GitHub Action](benchmarks/ci-action.md) | recheck two existing bench folders and fail CI on a regression or missing evidence |
 | [Historical draw.io measurements](benchmarks/drawio/README.md) | three conformance runs and a comparison of both libraries with real mirrors on commit `43e7416` |
 | [Challenge tier, round 1](benchmarks/challenge/README.md) | the ladder gate of the five candidate families: [repair](benchmarks/challenge/repair-round1.md), [injection](benchmarks/challenge/injection-round1.md), [long-horizon](benchmarks/challenge/long-horizon-round1.md), [limited-checks](benchmarks/challenge/limited-checks-round1.md), [tight-budget](benchmarks/challenge/tight-budget-round1.md); none passes |
+| [When the agent solves every task](benchmarks/challenge/findings.md) | What the 0.2.0 gate measured, how to check the arithmetic and which comparisons remain open |
 | [Authoring guide](authoring-guide.md) | making tasks from two drawings or from a demonstration |
 | [Glossary](glossary.md) | terms used in code and docs |
 
