@@ -3,11 +3,42 @@
 // 1280, 1366 and 390 px.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { CREATE_PROGRESS_STATES, setLanguage, settle, startPlayer } from "../support/player-states.ts";
 
 let browser: Browser;
 after(async () => { await browser?.close(); });
+
+// Entrances (an opening step's body, the recording bar) start 8 px higher. Under reduced motion
+// they last 0.01 ms, but under load the browser can start them frames later; until then the
+// element is measured, and Playwright's stability check sees it, at the entrance offset, and a
+// click retries with its own scroll. Wait for them before measuring or clicking.
+async function entered(page: Page, selector: string): Promise<void> {
+  await page.waitForFunction(target => [...document.querySelectorAll(target)]
+    .every(node => node.getAnimations().every(animation => animation.playState === "finished")), selector);
+}
+
+// A step opened by hand plays its entrance from its toggle event on, a task after the click.
+async function openStep(page: Page, stage: string): Promise<void> {
+  const summary = page.locator(`[data-stage=${stage}] > summary`);
+  const toggle = await summary.evaluateHandle(node => {
+    const seen = { open: false };
+    node.parentElement!.addEventListener("toggle", () => { seen.open = true; }, { once: true });
+    return seen;
+  });
+  await summary.click();
+  await page.waitForFunction(seen => seen.open, toggle);
+  await toggle.dispose();
+  await entered(page, `[data-stage=${stage}] > .pn-step__body`);
+}
+
+// A start is complete when its action has ended (Stop is enabled: the host refresh has rendered and
+// the busy state is over) and the recording bar has entered. Stop is visible before both.
+async function startComplete(page: Page): Promise<void> {
+  await page.locator('[data-testid="recovery-stop-visible"]:enabled').waitFor();
+  await entered(page, ".create-recording-bar");
+  await settle(page);
+}
 
 test("create: starting a recording keeps the record step in place", { timeout: 300_000 }, async () => {
   browser = await chromium.launch({ headless: true });
@@ -125,8 +156,7 @@ test("create: a refused start keeps the guide in view and retry anchors before t
     await settle(page);
     const retry = await position();
     await page.keyboard.press("Enter");
-    await stop.waitFor();
-    await settle(page);
+    await startComplete(page);
     const after = await position();
     assert.ok(Math.abs(after - retry) <= 2, `retry moved the step from ${retry} to ${after}`);
     assert.ok(Math.abs(pending - before) <= 2, `pending start moved the step from ${before} to ${pending}`);
@@ -138,15 +168,14 @@ test("create: a refused start keeps the guide in view and retry anchors before t
     await page.locator("[data-stage=review][open]").waitFor();
     await page.getByTestId("recovery-status").filter({ hasNotText: /Working locally/ }).waitFor();
     assert.match(await page.getByTestId("recovery-status").innerText(), /no changes/i);
-    await page.locator("[data-stage=record] > summary").click();
+    await openStep(page, "record");
     // With the header just under the app bar, a dock at the top of the guide would cover
     // Record. It must have a row of its own without moving Record or covering Plan.
     await header.evaluate(node => node.scrollIntoView({ block: "start" }));
     await settle(page);
     const top = await position();
     await start.click();
-    await stop.waitFor();
-    await settle(page);
+    await startComplete(page);
     const visible = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const bar = box(".create-recording-bar");
