@@ -10,7 +10,9 @@ All notable changes are recorded here. The format follows
 
 0.3.0-dev.1 was not published, so this prerelease also contains every change listed under
 [0.3.0-dev.1](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/CHANGELOG.md#030-dev1---2026-12-12);
-the changes below are relative to it.
+the changes below are relative to it. Practonaut works with Excalidraw and draw.io. draw.io is a
+registered trademark; Practonaut is not affiliated with, endorsed or sponsored by draw.io Ltd or
+draw.io AG.
 
 ### Added
 
@@ -122,7 +124,7 @@ the changes below are relative to it.
     11.8 px at 1280 px and 7.8 px at 320 px wide). draw.io's picture is shown as draw.io drew it, its
     own font on a light ground in both themes, with no dark-mode filter; the note under the pair says
     how the target schematic differs. A report or compare page that names draw.io, and a draw.io
-    session's Player under "Rules and origins", carry the interim trademark notice once, EN and DE.
+    session's Player under "Rules and origins", carry the trademark notice once, EN and DE.
   - [Historical measurements](docs/benchmarks/drawio/README.md) on `43e7416` cover three conformance
     runs and both libraries with the oracle and `--mirror required`. All 48 task identities paired
     with identical outcomes on that build. The release requires fresh measurements.

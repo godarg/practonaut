@@ -129,11 +129,11 @@ Semantic versioning. Before 1.0, a minor version may change APIs and the world f
 schema major comes with a migration note. The changelog follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-A version with a prerelease suffix, such as `0.3.0-dev.1`, uses the same protected tag workflow
+A version with a prerelease suffix, such as `0.3.0-dev.2`, uses the same protected tag workflow
 and manual approval. Give it a dated changelog section and leave the example CI pin and the
 public MCP Registry entry on the stable version. The workflow publishes to npm with `--tag next`
 and marks the GitHub release as a prerelease with `--latest=false`. Check the exact version
-with `npm view practonaut@0.3.0-dev.1 version` and `npx -y practonaut@0.3.0-dev.1 --help`.
+with `npm view practonaut@0.3.0-dev.2 version` and `npx -y practonaut@0.3.0-dev.2 --help`.
 Check `npm view practonaut dist-tags` and the latest GitHub release against the stable version.
 
 ## 5. Try a development build
