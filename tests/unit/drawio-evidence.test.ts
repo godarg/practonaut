@@ -70,7 +70,9 @@ test('the three-run summary: complete, every run every planned sequence, every t
   for (const run of summary.runs) {
     assert.equal(run.sequences, plan.keys.length); assert.equal(run.refusedRequests, 0);
     assert.deepEqual(Object.keys(run.byTask).sort(), [...plan.tasks.keys()].sort(), `${run.order}: the tasks the protocol plans`);
-    for (const [task, counts] of Object.entries(run.byTask)) for (const [slot, value] of Object.entries(counts) as Array<[keyof typeof counts, string]>) {
+    for (const [task, counts] of Object.entries(run.byTask)) for (const slot of ['referencesPassed', 'nearMissesFailed', 'startsFailed'] as const) {
+      const value = counts[slot];
+      assert.equal(typeof value, 'string', `${run.order} ${task} ${slot}: present`);
       const [done, total] = value.split('/').map(Number);
       assert.equal(total, plan.tasks.get(task)?.[slot], `${run.order} ${task} ${slot}: the planned number`);
       assert.equal(done, total, `${run.order} ${task} ${slot}`);
