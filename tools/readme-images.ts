@@ -113,10 +113,34 @@ async function playerShots(browser: Browser): Promise<void> { for (const theme o
 async function reportShots(browser: Browser): Promise<void> {
   const url = pathToFileURL(resolve("docs/benchmarks/example-report.html")).href;
   for (const theme of ["light", "dark"] as const) {
-    const context = await browser.newContext({ viewport: { width: 1100, height: 760 }, colorScheme: theme, reducedMotion: "reduce" });
+    const context = await browser.newContext({ viewport: { width: COLUMN, height: 1100 }, deviceScaleFactor: 2,
+      colorScheme: theme, reducedMotion: "reduce" });
     const page = await context.newPage();
     await page.goto(url);
-    await page.screenshot({ path: join(OUT, `bench-report-${theme}.png`) });
+    const { height, smallest } = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const table = document.querySelector("table");
+      if (!table || !table.tBodies[0]?.rows.length) throw new Error("Missing per-task results");
+      const bounds = table.getBoundingClientRect();
+      if (document.documentElement.scrollWidth > innerWidth || bounds.left < 0 || bounds.right > innerWidth ||
+          bounds.width > table.parentElement!.clientWidth) throw new Error("The results table would be clipped");
+      const height = Math.ceil(bounds.bottom) + 32;
+      const next = table.closest("section")?.nextElementSibling;
+      if (height > innerHeight || (next && next.getBoundingClientRect().top < height))
+        throw new Error("The report crop would omit results or cut into the next section");
+      const sizes = [...document.querySelectorAll("body *")].filter(element => {
+        const box = element.getBoundingClientRect();
+        return box.top < height && box.width > 0 && box.height > 0 &&
+          [...element.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim());
+      }).map(element => parseFloat(getComputedStyle(element).fontSize));
+      return { height, smallest: Math.min(...sizes) };
+    });
+    if (!Number.isFinite(smallest) || smallest < MIN_LABEL) throw new Error("Small report text in the README column");
+    const bytes = await page.screenshot({ path: join(OUT, `bench-report-${theme}.png`),
+      clip: { x: 0, y: 0, width: COLUMN, height } });
+    if (bytes.readUInt32BE(16) !== COLUMN * 2 || bytes.readUInt32BE(20) !== height * 2)
+      throw new Error("Expected a double-density PNG");
+    process.stdout.write(`bench-report-${theme}: min ${smallest} px in ${COLUMN} x ${height} CSS px at 2x\n`);
     await context.close();
   }
 }

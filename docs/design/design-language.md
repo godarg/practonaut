@@ -1015,6 +1015,26 @@ All 24 passed with no visible findings. The selector showed “System” with a 
 and room for the chevron. Automated checks also measure the other two labels. The wider type
 simulates differences in font metrics. The Linux job remains a separate check.
 
+### README images
+
+On 2026-12-12 an independent Codex reviewer inspected all six English captures in light
+and dark. The files generated from `3627852` match the six reviewed image hashes on
+`ec05d15`. Five files changed. The light inspector stayed identical. Both runs of
+`node tools/readme-images.ts` produced the same bytes. In an 830 px column the board
+labels measure 13.1 px. Five scripted actions leave six of eight conditions met.
+The report shows a historical consistency check on six runs over three instances.
+The review found no blockers or majors. One minor finding on the report's text
+alternative was resolved by naming the verification level. Mobile GitHub rendering,
+browser zoom and screen readers were outside this check.
+
+The technical review then found that the report used single density and its smallest
+text shrank to 9.05 px in the 830 px column. On `79efab3` the real report viewport is
+830 px wide and its smallest visible type measures 12 CSS px. Both 1660 × 1826 images
+and the revised README match the hashes checked by a second independent reviewer.
+The two images passed at full size and at 830 px, with no findings. The report table
+is complete. The six runs cover three instances. The smallest sampled text contrasts
+were 5.42:1 in dark and 5.67:1 in light. This was a local column-width check.
+
 ### Recording after retry
 
 On 2026-12-12 an independent Codex reviewer inspected 16 views on `cf71a5c` after a second

@@ -5,6 +5,7 @@
 | Document | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | install, first task in the browser, the real-engine mirror, first agent, first bench |
+| [Turn a practice run into a reusable task](first-task.md) | try a pack, save your route, validate it and recheck the result in a development build |
 | [Agent guide](agent-guide.md) | connecting MCP agents, the seven tools, practice vs. bench |
 | [Benchmarks](benchmarks/README.md) | `practonaut bench` and `report`: options, agents, scoring, isolation, report format |
 | [GitHub Action](benchmarks/ci-action.md) | recheck two existing bench folders and fail CI on a regression or missing evidence |
