@@ -5,6 +5,9 @@ import { parseJsonEntry } from "../package/json.ts";
 import type { Arrow, FillColor, Frame, Shape, State, StepV2, StrokeColor } from "../world/types.ts";
 import { invalid } from "./errors.ts";
 import { validateSubmissionState } from "./state.ts";
+import { wrappedTextFits } from "./wrapped-text.ts";
+
+const codePoints = (value: string): number => [...value].length;
 
 const MAX_SCENE_BYTES = 10 * 1024 * 1024;
 const MAX_ELEMENTS = 5000;
@@ -80,10 +83,14 @@ function element(value: unknown, index: number): Element {
   };
   const ref = (key: string): string | null => { const v = e[key]; return typeof v === "string" && v.length <= 200 ? v : null; };
   const binding = (key: string): string | null => { const b = record(e[key]); return b && typeof b.elementId === "string" && b.elementId.length <= 200 ? b.elementId : null; };
+  // With an `originalText` (the label), `text` is only its wrapped rendering: its line feeds
+  // are bounded on their own. Without one, `text` is the label and keeps the label bound.
+  const wrapped = typeof e.originalText === "string";
   const text = (key: string): string | undefined => {
     const v = e[key];
     if (v === undefined || v === null) return undefined;
-    if (typeof v !== "string" || [...v].length > 4096) invalid(`scene element ${id} has an invalid ${key}`);
+    if (typeof v !== "string" || (key === "text" && wrapped ? !wrappedTextFits(v, codePoints) : codePoints(v) > 4096))
+      invalid(`scene element ${id} has an invalid ${key}`);
     return v;
   };
   const custom = record(e.customData)?.practonautId;

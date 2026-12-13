@@ -1,5 +1,6 @@
 import type { Action, Arrow, Frame, Localized, Step, StepV2, WorldObject } from '../world/types.ts';
 import type { DemonstrationStatus, HostEvent, HostReply, HostView, LayoutOverlay, LayoutWhere, ModelOnlyNotice, MutationReply, PublicCheck, ResumeReply } from '../host/protocol.ts';
+import { announceOutcomes, retainOutcomes, scheduleCard } from './schedule.ts';
 import { createPhase3 } from './phase3.ts';
 import { appName, appNotices, catalogs, naturalPictureApps, workspaceApps } from './messages.ts';
 import type { Language, Message } from './messages.ts';
@@ -59,6 +60,7 @@ const practiceMount = h('div', { id: 'practice-mount' });
 const workbench = h('div', { id: 'workbench' });
 const stage = h('main', { class: 'shell-stage', id: 'main' }, practiceMount, workbench);
 const live = tagged(h('div', { class: 'sr-only', attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } }), 'live-announcer');
+const colleagueLive = h('div', { class: 'sr-only', testid: 'schedule-live', attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } });
 stage.tabIndex = -1;
 skip.addEventListener('click', event => { event.preventDefault(); if (workspace === 'author' || !current) stage.focus(); else restoreFocus(selected); });
 app.replaceChildren(skip, bar, stage, live);
@@ -275,7 +277,11 @@ function absorb(view: HostView): void {
     errorCode = undefined;
     say('');
   }
-  current = view;
+  const next = retainOutcomes(current, view);
+  if (next.schedule && !colleagueLive.isConnected) app.append(colleagueLive);
+  if (!next.schedule && colleagueLive.isConnected) colleagueLive.remove();
+  announceOutcomes(colleagueLive, current, next, language);
+  current = next;
   if (changed && toolUrl) { URL.revokeObjectURL(toolUrl); toolUrl = undefined; }
   if (selected && (!current.state.objects[selected] || current.state.objects[selected]!.deleted)) selected = '';
   if (view.result) lastCheck = view.result;
@@ -285,6 +291,16 @@ async function mutate(route: string, extra: Record<string, unknown> = {}, feedba
   const before = current; const oldIds = new Set(Object.keys(before.state.objects));
   working = true; errorCode = undefined; pending = undefined; render(); say(msg('working'));
   const reply = await request<MutationReply>(route, { expectedRevision: before.revision, ...extra });
+  // The HTTP view is the owner's board even when it reports that a later colleague
+  // transaction succeeded. If its event is still in transit, read once, never replay the edit.
+  if (reply.ok && current.revision <= reply.value.view.revision) {
+    const plan = reply.value.view.schedule;
+    if (plan?.entries.some(entry => entry.after === plan.changes && entry.status === 'done')) {
+      const latest = await request<HostView>('observe');
+      if (latest.ok) absorb(latest.value);
+      else if (current.revision <= reply.value.view.revision) streamPaused = true;
+    }
+  }
   working = false;
   if (!reply.ok) {
     // Another client can advance the event stream while this request is in flight.
@@ -295,11 +311,15 @@ async function mutate(route: string, extra: Record<string, unknown> = {}, feedba
     rejected(rejectionMessage(reply.error)); return;
   }
   absorb(reply.value.view);
-  const added = Object.values(current!.state.objects).find(object => !oldIds.has(object.id) && !object.deleted);
+  // A colleague can already have committed a second change via SSE. The owner's snapshot
+  // and delta are the only authority for their feedback and newly selected object.
+  const owner = reply.value.view;
+  const added = Object.values(current!.state.objects).find(object => !oldIds.has(object.id) && !object.deleted
+    && (!owner.schedule || reply.value.delta.created.includes(object.id)));
   if (added) selected = added.id;
   if (route === 'reset' || route === 'variant') { lastCheck = undefined; showFormal = false; }
-  render(); restoreFocus(selected); const description = route === 'act' ? current!.history.at(-1)?.description : undefined;
-  const errors = current!.errors.map(error => { const sentences = text(error.explanation).match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [text(error.explanation)]; return sentences.length > 2 ? `${sentences[0]!.trim()} ${sentences.at(-1)!.trim()}` : text(error.explanation); });
+  render(); restoreFocus(selected); const description = route === 'act' ? owner.history.at(-1)?.description : undefined;
+  const errors = owner.errors.map(error => { const sentences = text(error.explanation).match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [text(error.explanation)]; return sentences.length > 2 ? `${sentences[0]!.trim()} ${sentences.at(-1)!.trim()}` : text(error.explanation); });
   say(`${description ? text(description) : msg(feedback)} ${errors.join(' ')} ${actionCount(current!.step)}.`);
 }
 async function act(action: Action): Promise<void> { if (!current) return; await mutate('act', { action: { ...action, baseStep: current.step } }); }
@@ -426,7 +446,10 @@ function confirmationDialog(options: { title: Message; titleText?: string; expla
   if (working || document.querySelector('dialog[open]')) return;
   pending = undefined;
   const sheet = openSheet({
-    title: options.titleText ?? msg(options.title), text: msg(options.explanation), testid: options.confirmId === 'reset-confirm' ? 'reset-dialog' : 'change-dialog',
+    title: options.titleText ?? msg(options.title),
+    text: current?.schedule && (options.explanation === 'resetExplanation' || options.explanation === 'variantChangeExplanation')
+      ? msg('scheduleRestart') : msg(options.explanation),
+    testid: options.confirmId === 'reset-confirm' ? 'reset-dialog' : 'change-dialog',
     restoreFocus: () => document.querySelector<HTMLElement>(`[data-testid="${options.returnId}"]`),
     actions: [
       { label: msg(options.confirm), variant: options.destructive === false ? 'primary' : 'danger-solid', testid: options.confirmId, onClick: () => { sheet.close(); options.accept(); } },
@@ -699,6 +722,8 @@ function practiceHead(): HTMLElement {
   // While an agent works on the session, the head says so: the last change and who made it.
   const last = c.history.at(-1);
   if (last?.actor.kind === 'agent') controls.append(h('span', { class: 'practice-head__actor t-footnote', testid: 'head-actor' }, chip(msg('actorAgent').replace('{client}', last.actor.client), { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
+  if (last?.actor.kind === 'co-actor') controls.append(h('span', { class: 'practice-head__actor practice-head__colleague t-footnote', testid: 'head-actor' },
+    chip(msg('scheduleActor'), { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
   head.append(controls);
   return head;
 }
@@ -792,7 +817,7 @@ function hintsCard(): HTMLElement {
 function historyCard(): HTMLElement {
   const c = current!;
   const root = card({ title: msg('history'), class: 'inspector-card', actions: [
-    button({ label: msg('undo'), icon: 'undo', variant: 'plain', size: 'sm', testid: 'undo', onClick: () => { void mutate('undo', {}, 'undoDone'); }, disabled: !c.step || working || demoAttempt() }),
+    button({ label: msg('undo'), ...(c.history.at(-1)?.actor.kind === 'co-actor' ? { title: msg('scheduleUndo') } : {}), icon: 'undo', variant: 'plain', size: 'sm', testid: 'undo', onClick: () => { void mutate('undo', {}, 'undoDone'); }, disabled: !c.step || working || demoAttempt() }),
     button({ label: msg('reset'), icon: 'reset', variant: 'plain', size: 'sm', testid: 'reset', onClick: resetDialog, disabled: (!c.step && !c.hintsOpened) || locked() }),
   ] });
   if (!c.history.length) { root.append(h('p', { class: 't-subhead t-secondary', text: msg('emptyHistory') })); return root; }
@@ -801,8 +826,9 @@ function historyCard(): HTMLElement {
   previousHistory = c.history.length;
   c.history.forEach((item, index) => {
     // Who made the change comes first: an agent through MCP (with the client's declared name), the
-    // bundled example's demonstration, or you.
+    // scripted colleague, the bundled example's demonstration, or you.
     const actor = item.actor.kind === 'agent' ? chip(msg('actorAgent').replace('{client}', item.actor.client), { tone: 'accent', testid: 'history-actor' })
+      : item.actor.kind === 'co-actor' ? chip(msg('scheduleActor'), { tone: 'accent', testid: 'history-actor' })
       : item.actor.kind === 'demonstration' ? chip(msg('actorDemonstration'), { icon: 'play', testid: 'history-actor' }) : chip(msg('actorYou'), { testid: 'history-actor' });
     const body = h('div', { class: 'history-entry__body' }, h('p', { class: 'history-entry__head' }, actor, h('span', { text: text(item.description) })));
     for (const consequence of item.consequences) body.append(h('p', { class: 'history-entry__consequence' }, h('span', { class: 'history-entry__then', text: `${msg('atMoment')} ` }), text(consequence.explanation)));
@@ -927,10 +953,12 @@ function inspector(): HTMLElement {
   // change itself first, then what the board still needs, all in one banner.
   const last = c.step > 0 ? c.history.at(-1) : undefined;
   const points = c.errors.map(error => text(error.explanation));
-  const consequence = last ? banner({ tone: 'accent', title: msg('consequence'), text: text(last.description), class: 'notice consequence', testid: 'consequence' },
+  const consequence = last ? banner({ tone: 'accent', title: last.actor.kind === 'co-actor' ? msg('scheduleActor') : msg('consequence'), text: text(last.description), class: 'notice consequence', testid: 'consequence' },
     ...(points.length ? [h('p', { class: 'consequence-open', text: msg('stillToFix') }), h('ul', { class: 'consequence-list' }, ...points.map(point => h('li', { text: point })))] : [])) : undefined;
   // Only invite tabs that can open the author workspace in this app.
-  side.append(notices, ...(demoAttempt() ? [demonstrationCard()] : []), goalCard(), ...(consequence ? [consequence] : []), hintsCard(), historyCard(), howCheckedCard(), exportControl.view(), ...(authorAvailable && workspaceApps.includes(c.world.adapterId) ? [inviteCard()] : []));
+  side.append(notices, ...(demoAttempt() ? [demonstrationCard()] : []), goalCard(), ...(consequence ? [consequence] : []),
+    ...(c.schedule ? [scheduleCard(c.schedule, c.history, language)] : []), hintsCard(), historyCard(), howCheckedCard(),
+    ...(c.schedule ? [] : [exportControl.view()]), ...(authorAvailable && workspaceApps.includes(c.world.adapterId) ? [inviteCard()] : []));
   freshVerdict = false;
   const edges = (): void => { side.classList.toggle('is-clipped-top', side.scrollTop > 2); side.classList.toggle('is-clipped-bottom', side.scrollHeight - side.clientHeight - side.scrollTop > 2); };
   side.addEventListener('scroll', edges, { passive: true });
@@ -996,6 +1024,7 @@ function centered(glyph: IconName, title: string, body: string, danger = false):
     ...(danger ? [] : [h('div', { class: 'shell-skeleton', attrs: { 'aria-hidden': 'true' } }, h('div', { class: 'pn-skeleton' }), h('div', { class: 'pn-skeleton' }), h('div', { class: 'pn-skeleton' }))])));
 }
 function render(): void {
+  if (document.documentElement.lang !== language && colleagueLive.textContent) colleagueLive.textContent = '';
   document.documentElement.lang = language; if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
   const focusedId = (document.activeElement as HTMLElement | null)?.dataset?.testid;
   const focusedObject = (document.activeElement as HTMLElement | null)?.dataset?.objectId;
@@ -1056,7 +1085,7 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
           if (!data) continue;
           const value = JSON.parse(data) as HostEvent;
           if (value.type === 'changed' || value.type === 'ready') {
-            failures = 0; streamPaused = false; absorb(value.view); if (!working) render();
+            failures = 0; streamPaused = false; absorb(value.view); if (!working || current?.schedule) render();
           } else if (value.type === 'rejected' && !working && current?.revision === value.revision && current.hash === value.hash) {
             rejected(rejectionMessage(value.error));
           } else if (value.type === 'demonstration') {
@@ -1078,7 +1107,7 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
     streamPaused = true; if (!working && !alreadyPaused) { render(); say(msg('streamRecovering')); }
     const observedRevision=current?.revision,observedHash=current?.hash;
     const latest = await request<HostView>('observe',undefined,signal);
-    if (latest.ok) { absorb(latest.value); if (!working && (current?.revision!==observedRevision || current?.hash!==observedHash)) render(); }
+    if (latest.ok) { absorb(latest.value); if (!working && (current?.revision!==observedRevision || current?.hash!==observedHash || current?.schedule)) render(); }
     await eventPause(Math.min(4000, 250 * 2 ** Math.min(failures++, 4)), signal);
   }
 }

@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { readWorldPackageFile, readArchiveFile } from "../package/index.ts";
-import { parseJsonEntry } from "../package/json.ts";
+import { decodeUtf8, parseJsonEntry } from "../package/json.ts";
 import { loadWorldPackage } from "../world/index.ts";
 import { Session, apply } from "../core/index.ts";
 import { ADAPTER_REGISTRY, resolveAdapter, type AdapterRegistry } from "../adapters/registry.ts";
@@ -18,6 +18,7 @@ import {ERROR_CODES} from "../world/types.ts";
 import {DRAWIO_REFUSALS} from "../checker/drawio.ts";
 import {CheckerError} from "../checker/errors.ts";
 import { loadCheckerBundle } from "../checker/bundle.ts";
+import type { ScheduleEvidence } from '../checker/schedule.ts';
 import type { ConditionTrace, TraceEntry } from "../checker/trace.ts";
 import { safeJson } from "./output.ts";
 import { canonicalJson, sha256Hex } from "../canonical/index.ts";
@@ -62,6 +63,24 @@ export async function traceInProcess(world:World,session:string,timeline:readonl
 }
 /** OS process boundary: evaluator receives only data, with a V8 heap cap and a wall deadline. */
 export async function checkInProcess(world:World,input:string,settings:{seed?:number;taskId?:string;bundle?:CheckerData;trace?:readonly TraceEntry[];reading?:NativeReading}={}):Promise<CheckerVerdict>{
+ return await checkerProcess(JSON.stringify({world,input,options:settings})) as CheckerVerdict;
+}
+
+/** Internal schedule replay has no public command and returns no verdict. It shares the same
+ * worker, heap limit, deadline, output bound and termination protocol as ordinary submissions. */
+export async function replayInProcess(evidence: ScheduleEvidence) {
+ const { scheduleReply } = await import('../checker/schedule-wire.ts');
+ const expected = evidence.expected;
+ const request = JSON.stringify({ ...evidence, kind: 'schedule',
+  expected: expected.judged && typeof expected.session !== 'string'
+   ? { ...expected, session: decodeUtf8(expected.session, 'session.json') } : expected });
+ if (Buffer.byteLength(request) > 32 * 1024 * 1024) throw new RuntimeError('checker_invalid', cliText('checkerProcess'));
+ const parsed = scheduleReply.safeParse(await checkerProcess(request));
+ if (!parsed.success) throw new RuntimeError('checker_invalid', cliText('checkerProcess'));
+ return parsed.data.replay;
+}
+
+function checkerProcess(request: string): Promise<unknown> {
  const extension=import.meta.url.endsWith(".ts")?"ts":"js";
  const worker=fileURLToPath(new URL(`../checker/main.${extension}`,import.meta.url));
  return new Promise((resolve,reject)=>{
@@ -77,7 +96,7 @@ export async function checkInProcess(world:World,input:string,settings:{seed?:nu
    // A .drawio refusal keeps its name from the closed list (PADR-0049 decision 6.8); nothing else is echoed.
    const reason=(result.error?.details as {reason?:unknown}|undefined)?.reason,named=typeof reason==="string"&&(DRAWIO_REFUSALS as readonly string[]).includes(reason)?`${admitted}: ${reason}`:admitted;
    reject(new RuntimeError(admitted,cliText("checkerRejected",{code:named})));}else if(code!==0)reject(new RuntimeError("checker_invalid",cliText("checkerProcess")));else resolve(result);}catch{reject(new RuntimeError("checker_invalid",cliText("checkerProcess")));}});
-  child.stdin.on("error",()=>{});child.stdin.end(JSON.stringify({world,input,options:settings}));
+  child.stdin.on("error",()=>{});child.stdin.end(request);
  });
 }
 export async function commandRun(args:string[],registry:AdapterRegistry=ADAPTER_REGISTRY):Promise<number>{

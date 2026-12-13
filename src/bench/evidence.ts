@@ -11,7 +11,7 @@ import { open } from 'node:fs/promises';
 import { z } from 'zod';
 import type { ClientCall } from './mcp-client.ts';
 import { ERROR_CODES, type Action, type Scalar } from '../world/types.ts';
-import { ACTOR_CLIENT, HOST_ERROR_CODES } from '../host/protocol.ts';
+import { ACTOR_CLIENT, HOST_ERROR_CODES, type CoActorOutcome } from '../host/protocol.ts';
 
 /** File names of the evidence next to the judged artifacts in a run folder. `bridgeCalls` is the file
  * the agent's bridge appends to; it is left as written. `calls` is the runner's normalised copy. */
@@ -124,7 +124,7 @@ export const MutationRecordSchema = z.strictObject({
 // PADR-0048 D8. The same code can describe different stages. A defect records a host
 // diagnostic for investigation, never evidence of a verifiable refusal.
 const CoActorStageSchema = z.enum(['admission', 'core', 'view', 'replay', 'mirror', 'deadline', 'defect']);
-type CoActorStage = z.infer<typeof CoActorStageSchema>;
+export type CoActorStage = z.infer<typeof CoActorStageSchema>;
 const refusalCodes: Record<CoActorStage, readonly string[]> = {
   admission: ['mirror_unavailable'],
   core: ['precondition_failed', 'invalid_argument', 'unmodeled', 'limit_exceeded', 'constraint_refused', 'checker_invalid', 'checker_fuel_exhausted'],
@@ -153,6 +153,15 @@ export type MutationRecordV3 = z.infer<typeof MutationRecordSchemaV3>;
 /** A record of either format; a /2 record (no `actor`) is the agent's. */
 export type MutationRecord = z.infer<typeof MutationRecordSchema> & { actor?: 'agent' | 'co-actor'; entry?: number; stage?: CoActorStage | undefined };
 export type MutationOp = MutationRecord['op'];
+/** The stages at which a refused scheduled edit points to infrastructure rather than the board (PADR-0048 D8). */
+const INFRASTRUCTURE_STAGES: readonly CoActorStage[] = ['replay', 'mirror', 'deadline', 'defect'];
+/** A co-actor fault's stage and code: the first scheduled edit refused at an infrastructure stage, as the
+ * host latches it. Null when every scheduled edit was accepted or refused by the board's own rules. */
+export function coActorFaultOf(records: readonly MutationRecord[]): { stage: CoActorStage; code: string } | null {
+  const row = records.find(value => value.actor === 'co-actor' && value.outcome === 'rejected'
+    && value.stage !== undefined && INFRASTRUCTURE_STAGES.includes(value.stage) && value.code !== undefined);
+  return row ? { stage: row.stage!, code: row.code! } : null;
+}
 /** The mutation-log format a run folder's report reads: /2 records, or /3 records with their actor. */
 export type MutationLogFormat = 'v2' | 'v3';
 
@@ -195,6 +204,16 @@ export class MutationRecorder {
     };
     const client = typeof entry.client === 'string' && ACTOR_CLIENT.test(entry.client) ? entry.client : null;
     this.records.push({ seq: this.records.length, op: entry.op, ...(action ? { action } : {}), client, outcome: entry.outcome, ...(entry.code && /^[A-Za-z0-9_.:-]{1,64}$/.test(entry.code) ? { code: entry.code } : {}), step, revision, ...(this.format === 'v3' ? { actor: 'agent' as const } : {}) });
+  }
+  /** Called synchronously after the owner's record. A refusal here is a scheduled action, not
+   * an untrusted agent request: keep every parameter, including the full text and base step. */
+  follow(outcomes: readonly CoActorOutcome[]): void {
+    if (this.format !== 'v3') throw new Error('a scheduled change needs a bench/3 mutation log');
+    for (const change of outcomes) {
+      this.records.push({ seq: this.records.length, actor: 'co-actor', client: null, entry: change.entry,
+        op: 'act', action: structuredClone(change.action), step: change.step, revision: change.revision,
+        ...(change.accepted ? { outcome: 'accepted' } : { outcome: 'rejected', stage: change.stage, code: change.code }) });
+    }
   }
   text(): string { return this.records.map(record => JSON.stringify(record)).join('\n') + (this.records.length ? '\n' : ''); }
 }

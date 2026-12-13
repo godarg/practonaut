@@ -19,6 +19,13 @@ async function main(): Promise<void> {
     chunks.push(b);
   }
   const raw = parseJsonEntry(Buffer.concat(chunks), "checker-request.json", 64);
+  if (raw && typeof raw === 'object' && 'kind' in raw && raw.kind === 'schedule') {
+    const { scheduleRequest } = await import('./schedule-wire.ts');
+    const { verifySchedule } = await import('./schedule.ts');
+    const { history, ...replay } = verifySchedule(scheduleRequest(raw));
+    process.stdout.write(JSON.stringify({ ok: true, replay: { actions: history.length, ...replay } }) + '\n');
+    return;
+  }
   const p = requestSchema.safeParse(raw);
   if (!p.success) throw new CheckerError("checker_invalid", "invalid checker request");
   const world = validateWorld(p.data.world);

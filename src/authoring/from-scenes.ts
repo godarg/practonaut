@@ -16,6 +16,8 @@ export const DEMONSTRATION_ACTION_LIMIT = 1000;
 
 export interface SceneVariant { id: string; labels: Record<string, string> }
 export interface FromScenesOptions {
+  /** Versioned generators can require locale-independent ordering of goal labels. */
+  clauseOrder?: 'code-unit';
   /** Require the goal's left-to-right order of uniquely labelled steps (`lt` on x). */
   layout?: 'relative';
   /** Require rows and columns that are aligned in the goal to stay aligned (`near`). */
@@ -76,7 +78,7 @@ function tokenTable(taskId: string, variants: SceneVariant[]): Tokens {
 interface Clause { predicate: Predicate; text: Localized }
 /** The goal predicate from-scenes derives from a goal state (no variant tokens): what the
  * minimal-length analysis regenerates to confirm that it read a goal exactly (PADR-0040). */
-export function goalPredicateOf(goal: State, frames: boolean, options: { tolerance: number; layout?: 'relative'; align?: boolean }, resized: ReadonlySet<string> = new Set()): Predicate {
+export function goalPredicateOf(goal: State, frames: boolean, options: { tolerance: number; layout?: 'relative'; align?: boolean; clauseOrder?: 'code-unit' }, resized: ReadonlySet<string> = new Set()): Predicate {
   return all(...goalClauses(goal, frames, options, label => label, resized).map(clause => clause.predicate));
 }
 /** The pin of a step the task leaves as it is (`pinUnchanged`): `exists step u` with its label and
@@ -99,6 +101,9 @@ function unchangedSteps(start: State, goal: State): StepV2[] {
 }
 /** Exact multiset of step, arrow and frame signatures, plus group, order and alignment facts. */
 function goalClauses(goal: State, frames: boolean, options: Required<Pick<FromScenesOptions, 'tolerance'>> & FromScenesOptions, tok: Tokens['of'], resized: ReadonlySet<string> = new Set(), pinned: readonly StepV2[] = []): Clause[] {
+  const compare = options.clauseOrder === 'code-unit'
+    ? (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
+    : (a: string, b: string) => a.localeCompare(b);
   const steps = liveSteps(goal), arrows = liveArrows(goal), frameList = liveFrames(goal);
   const q = (label: string) => ({ en: `“${tok(label)}”`, de: `„${tok(label)}“` });
   const clauses: Clause[] = [];
@@ -121,7 +126,7 @@ function goalClauses(goal: State, frames: boolean, options: Required<Pick<FromSc
   const signature = (step: StepV2) => JSON.stringify([step.label, step.shape, step.stroke, step.fill, frameName(step.frameId), grouped(step)]);
   const bySignature = new Map<string, StepV2[]>();
   for (const step of steps) bySignature.set(signature(step), [...(bySignature.get(signature(step)) ?? []), step]);
-  for (const [, group] of [...bySignature].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [, group] of [...bySignature].sort((a, b) => compare(a[0], b[0]))) {
     const s = group[0]!, k = group.length, frame = frameName(s.frameId);
     const where = all(
       eq(fld('s', 'label'), lit(tok(s.label))), eq(fld('s', 'shape'), lit(s.shape)), eq(fld('s', 'stroke'), lit(s.stroke)), eq(fld('s', 'fill'), lit(s.fill)),
@@ -145,7 +150,7 @@ function goalClauses(goal: State, frames: boolean, options: Required<Pick<FromSc
   const arrowKey = (arrow: Arrow) => JSON.stringify([arrow.from === null ? null : (goal.objects[arrow.from] as StepV2).label, arrow.to === null ? null : (goal.objects[arrow.to] as StepV2).label]);
   const byEnds = new Map<string, Arrow[]>();
   for (const arrow of arrows) byEnds.set(arrowKey(arrow), [...(byEnds.get(arrowKey(arrow)) ?? []), arrow]);
-  for (const [key, group] of [...byEnds].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [key, group] of [...byEnds].sort((a, b) => compare(a[0], b[0]))) {
     const a = group[0]!, k = group.length, [fromLabel, toLabel] = JSON.parse(key) as [string | null, string | null];
     const endText = (label: string | null) => label === null ? words('a loose end', 'einem losen Ende') : q(label);
     clauses.push({ predicate: eq(count('arrow', 'a', all(end('a', 'from', a.from), end('a', 'to', a.to))), lit(k)), text: words(
@@ -157,9 +162,9 @@ function goalClauses(goal: State, frames: boolean, options: Required<Pick<FromSc
   const unique = (step: StepV2): boolean => step.label !== '' && labelCount.get(step.label) === 1;
   const groups = new Map<string, StepV2[]>();
   for (const step of steps) if (step.groupId !== null) groups.set(step.groupId, [...(groups.get(step.groupId) ?? []), step]);
-  for (const members of [...groups.values()].filter(m => m.length >= 2).sort((a, b) => a[0]!.label.localeCompare(b[0]!.label))) {
+  for (const members of [...groups.values()].filter(m => m.length >= 2).sort((a, b) => compare(a[0]!.label, b[0]!.label))) {
     if (!members.every(unique)) fail('ambiguous_labels', 'grouped steps need unique, non-empty labels in the goal scene');
-    const sorted = [...members].sort((a, b) => a.label.localeCompare(b.label)), [head, ...rest] = sorted;
+    const sorted = [...members].sort((a, b) => compare(a.label, b.label)), [head, ...rest] = sorted;
     clauses.push({ predicate: { op: 'exists', type: 'step', as: 'g0', where: all(
       eq(fld('g0', 'label'), lit(tok(head!.label))), not(eq(fld('g0', 'groupId'), lit(null))),
       eq(count('step', 'gm', eq(fld('gm', 'groupId'), fld('g0', 'groupId'))), lit(members.length)),
@@ -171,18 +176,18 @@ function goalClauses(goal: State, frames: boolean, options: Required<Pick<FromSc
   const named = steps.filter(unique);
   // A step whose size the solution changes keeps that size as a condition (± tolerance): otherwise
   // a request like "enlarge it to 260 × 120" would pass without the resize.
-  for (const step of named.filter(s => resized.has(s.label)).sort((a, b) => a.label.localeCompare(b.label))) {
+  for (const step of named.filter(s => resized.has(s.label)).sort((a, b) => compare(a.label, b.label))) {
     clauses.push({ predicate: { op: 'exists', type: 'step', as: 'z', where: all(eq(fld('z', 'label'), lit(tok(step.label))),
       { op: 'near', left: fld('z', 'width'), right: lit(step.width), tolerance: options.tolerance }, { op: 'near', left: fld('z', 'height'), right: lit(step.height), tolerance: options.tolerance }) },
       text: words(`${q(step.label).en} is ${step.width} × ${step.height} (± ${options.tolerance} px).`, `${q(step.label).de} ist ${step.width} × ${step.height} groß (± ${options.tolerance} px).`) });
   }
   // "Change nothing else" (PADR-0040 injection): a step the task leaves as it is keeps its place and size.
-  for (const step of [...pinned].sort((a, b) => a.label.localeCompare(b.label))) {
+  for (const step of [...pinned].sort((a, b) => compare(a.label, b.label))) {
     clauses.push({ predicate: pinClause(tok(step.label), step, options.tolerance),
       text: words(`${q(step.label).en} stays where it is: at (${step.x}, ${step.y}), ${step.width} × ${step.height} (± ${options.tolerance} px).`, `${q(step.label).de} bleibt, wo es ist: bei (${step.x}, ${step.y}), ${step.width} × ${step.height} groß (± ${options.tolerance} px).`) });
   }
   if (options.layout === 'relative') {
-    const ordered = [...named].sort((a, b) => a.x - b.x || a.label.localeCompare(b.label));
+    const ordered = [...named].sort((a, b) => a.x - b.x || compare(a.label, b.label));
     for (let i = 0; i + 1 < ordered.length; i++) {
       const a = ordered[i]!, b = ordered[i + 1]!;
       if (b.x - a.x <= options.tolerance) continue;
@@ -192,12 +197,12 @@ function goalClauses(goal: State, frames: boolean, options: Required<Pick<FromSc
   if (options.align) {
     for (const axis of ['y', 'x'] as const) {
       const lines: StepV2[][] = [];
-      for (const step of [...named].sort((a, b) => a[axis] - b[axis] || a.label.localeCompare(b.label))) {
+      for (const step of [...named].sort((a, b) => a[axis] - b[axis] || compare(a.label, b.label))) {
         const line = lines.find(candidate => Math.abs(candidate[0]![axis] - step[axis]) <= options.tolerance);
         if (line) line.push(step); else lines.push([step]);
       }
       for (const line of lines.filter(l => l.length >= 2)) {
-        const sorted = [...line].sort((a, b) => (axis === 'y' ? a.x - b.x : a.y - b.y) || a.label.localeCompare(b.label));
+        const sorted = [...line].sort((a, b) => (axis === 'y' ? a.x - b.x : a.y - b.y) || compare(a.label, b.label));
         for (let i = 0; i + 1 < sorted.length; i++) clauses.push({ predicate: pair(sorted[i]!, sorted[i + 1]!, { op: 'near', left: fld('p', axis), right: fld('r', axis), tolerance: options.tolerance }), text: axis === 'y'
           ? words(`${q(sorted[i]!.label).en} and ${q(sorted[i + 1]!.label).en} sit on one row (± ${options.tolerance} px).`, `${q(sorted[i]!.label).de} und ${q(sorted[i + 1]!.label).de} stehen in einer Zeile (± ${options.tolerance} px).`)
           : words(`${q(sorted[i]!.label).en} and ${q(sorted[i + 1]!.label).en} sit in one column (± ${options.tolerance} px).`, `${q(sorted[i]!.label).de} und ${q(sorted[i + 1]!.label).de} stehen in einer Spalte (± ${options.tolerance} px).`) });

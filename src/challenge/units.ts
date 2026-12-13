@@ -58,6 +58,6 @@ export function checkUnit(id: string, maintainerApproved: boolean): Unit & { fam
     throw new UnitError('toolchain_unknown', `${unit.toolchain} is no toolchain this Practonaut knows (practonaut, or a preregistered foreign server)`);
   }
   if (!(FAMILIES as readonly string[]).includes(unit.family))
-    throw new UnitError('family_unavailable', PLANNED_FAMILIES.has(unit.family) ? `${unit.family} has no generator in this Practonaut yet; the change that adds it makes ${id} gateable` : `${unit.family} is no family this Practonaut knows (${FAMILIES.join(', ')})`);
+    throw new UnitError('family_unavailable', PLANNED_FAMILIES.has(unit.family) ? `${unit.family} is not gateable yet: its internal generator and the public gate are not integrated; the change that integrates them makes ${id} gateable` : `${unit.family} is no family this Practonaut knows (${FAMILIES.join(', ')})`);
   return { ...unit, family: unit.family as Family };
 }

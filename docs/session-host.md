@@ -170,6 +170,43 @@ locally; it can contain world labels. No automatic upload or recording of the re
 `--mirror auto` is the `serve` default: it resolves to `required` when Playwright Chromium is installed and otherwise to `off`, with a warning in the terminal and a Player banner ("Not yet checked against the real Excalidraw") naming `practonaut setup` and its one download, the Chromium headless shell, with its size. `--mirror required` refuses to start without Chromium. `--mirror off` never starts an engine, is labelled
 **model only** and sets practice evidence false for every view/result even when conditions pass.
 
+## Scripted changes in the internal scenario host
+
+[PADR-0048](adr/0048-co-actor-scenario.md) reserves `schedule` for a scripted colleague. Only an
+internal host can run these fixtures. No CLI option, request, tool or token grants the role.
+The ordinary world loader refuses schedules. The scenario host disables export and makes no
+practice evidence claim. Bench recording, recovery and public verification of scheduled tasks
+remain unavailable.
+
+The internal checker in `src/checker/schedule.ts` takes the original world, task, seed, a bounded
+list of parsed mutation records and the expected counts and schedule digest. A judged run requires
+its session file. It resolves every target independently on the replayed board, checks the next
+record at each trigger and binds the remaining actions, step hashes and final hash to the session,
+even without a trace. Undo and reset can remove an edit from history without undoing its trigger.
+A core or predicate refusal must be reproducible. The checker has no browser, host view or clock,
+so it can check the consistency of a reported mirror failure, size refusal or deadline but cannot
+establish that it happened. The returned history explains attribution. It grants no verdict.
+The caller still has to validate the full world across all variants, verify the run files and their
+hashes, and reject incomplete logs. Public entry points keep refusing schedules until that integration
+is available.
+
+The host counts accepted owner changes, including undo, reset, editor gestures and changes of
+variant on the same scheduled task. Hints, checks and refusals do not count. After the triggering
+commit the host holds the same writer lock for a second transaction with its own five-second
+deadline. The colleague uses the current step, consumes no action allowance and cannot trigger
+another entry. It uses the unique live match, otherwise the identity fixed at the start. Undo
+removes the last change by either actor. Reset clears the board history. Neither resets the count
+or repeats an entry. Opening another task starts a fresh count.
+
+The original reply describes the owner's revision. Its schedule shows the outcome when sent.
+A successful edit publishes its own revision and a history item attributed to `co-actor`.
+A refusal publishes a changed status at the same revision and leaves the owner's edit intact.
+Only the in-process caller gets full resolution and refusal stage. Board and predicate refusals
+are distinguished from replay, mirror and deadline failures. An unexpected pair of stage and
+code is a defect. A machinery failure or defect blocks further result checks for this attempt,
+even after a reset. The bridge timeout covers two nominal transaction budgets. Measurements of
+worst-case cleanup and stress boards are still required before activation.
+
 ## Named budgets and failure paths
 
 These are fixed constants, not environment overrides. Tests exercise each relevant rejection.

@@ -6,6 +6,7 @@ import { TOKEN_HEADER, type HostReply, type MutationReply } from "../src/host/pr
 import { loadLibraryOf, taskWorld } from "../src/library/index.ts";
 import { exportGuideStates, RESUME_INTERRUPTED, CREATE_DEFAULT, CREATE_PROGRESS_STATES, PLAYER_STATES, MODEL_ONLY_STATES, LIMIT_STATES, LAYOUT_STATES, DRAWIO_STATES, DRAWIO_MODEL_ONLY_SESSIONS, limitsWorld, practiceBaseline, setLanguage, startDrawioPlayer, startPlayer } from "../tests/support/player-states.ts";
 import { layoutWorld } from "../tests/support/layout-world.ts";
+import { SCHEDULE_STATES, startSchedulePlayer } from "../tests/support/player-states.ts";
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -219,6 +220,13 @@ for (const theme of ["light", "dark"] as const) for (const width of [1280, 320])
     for (const st of LIMIT_STATES) { await st.enter(limited); await state(limited, st.id, stem, failures, st.view); }
     assert.deepEqual(limited.external, []);
   } finally { await limited.close(); }
+  // PADR-0048, private controller only. Never enable scheduled worlds on a public route.
+  const scheduled = await startSchedulePlayer({ theme, width, height: 900 });
+  try {
+    await setLanguage(scheduled.page, language);
+    for (const st of SCHEDULE_STATES) { await st.enter(scheduled); await state(scheduled, st.id, stem, failures, st.view); }
+    assert.deepEqual(scheduled.external, []);
+  } finally { await scheduled.close(); }
   // A layout task (PADR-0047): the judged geometry on the board, after a check, and the editor's note.
   const layout = await startPlayer({ theme, width, height: 900, world: layoutWorld(), taskId: "tidy" });
   try {

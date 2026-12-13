@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseJsonEntry } from "../package/json.ts";
 import type { State, WorldObject } from "../world/types.ts";
 import { invalid } from "./errors.ts";
+import { wrappedTextFits } from "./wrapped-text.ts";
 
 const MAX_ARTIFACT_BYTES = 10 * 1024 * 1024;
 const MAX_ELEMENTS = 5000;
@@ -19,7 +20,9 @@ const elementSchema = z.object({
   startArrowhead: z.string().max(32).nullable().optional(), endArrowhead: z.string().max(32).nullable().optional(),
   link: z.null().optional(),
   customData: z.object({ practonautId: id.optional() }).passthrough().nullish(),
-  name: z.string().max(256).optional(), text: z.string().max(4096).optional(), originalText: z.string().max(4096).optional(),
+  name: z.string().max(256).optional(), originalText: z.string().max(4096).optional(),
+  // `text` is the wrapped rendering of `originalText`, which every bound text needs and must agree with.
+  text: z.string().refine(value => wrappedTextFits(value, wrapped => wrapped.length), "wrapped text exceeds its bound").optional(),
   fontFamily: z.literal(3).optional(), containerId: nativeId.nullable().optional(),
   boundElements: z.array(z.object({ id: nativeId, type: z.enum(["text", "arrow"]) }).strict()).max(MAX_ELEMENTS).nullable().optional(),
   startBinding: binding.optional(), endBinding: binding.optional(),

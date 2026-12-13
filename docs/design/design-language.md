@@ -493,6 +493,17 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   secondary text, then one row: task picker (list picker, section 9: a pick switches at once; a sheet asks only
   when unsolved work on the board would be lost), "New variant", and the attempt as quiet footnote
   text on the right.
+- **Planned changes** (internal scenarios, PADR-0048). A quiet card names the actor once, with the
+  chip History and the head use ("Colleague (scripted)"), beside the host's count, and lists each
+  announced action. The outcome leads each entry as a status icon (§7.3: empty ring pending, check
+  applied, warning applied earlier and no longer in History, cross not applied) and a semibold
+  Subhead line; then "After your change N:" and the host's description, which names the plan as an
+  instruction ("Rename step …"), so a pending or refused entry never reads as done. A past or refused
+  entry adds what it means and what to do in a secondary Footnote; a refusal's code sits only behind
+  Technical details and is never spoken. A spoken refusal names the actor, then the outcome, the plan
+  and what it means. Keep a past action number distinct from the current history. Identify a scripted
+  colleague in History and, after their edit, in the head even at 320 px. Announce their changes
+  separately from the person's own. Explain whose edit Undo removes and what a reset or variant clears.
 - **One filled button.** Exactly one filled (accent) button is visible, chosen by state: "Check
   result" during the work (tinted before the first action and after a failed check until the board
   changes), "New variant" once the result has passed (placed in the Goal card under the verdict;
@@ -1064,14 +1075,48 @@ one more line (18 px). The guidance clears the header by 32 px at each width, wi
 clipping or horizontal overflow. The 16 repair views match `617f1ed` byte for byte.
 No visual findings. These static views do not test keyboard navigation.
 
+### Planned changes from a scripted colleague
+
+On 2026-12-12 an independent reviewer inspected 128 Chromium captures of the first version of the
+planned-changes states (PADR-0048): card, head, History, both dialogs, the historical and the
+refused entry, in English and German, both themes, at 320, 390, 1280 and 1366 px. No blocker, one
+major: each entry's description used the history wording, so a pending or refused entry and the
+spoken refusal read as if the colleague had already made the change. Attribution, focus, dialogs
+and wrapping had no further findings. The fix (`b10d9d9`) names the plan as an instruction and puts
+the outcome first. The author looked at 48 new captures of the pending, applied, historical and
+refused card in both languages and themes at 320, 390 and 1280 px, with no axe finding and no
+horizontal overflow. A fresh independent look at the fix, browser zoom and screen reader checks
+remain open.
+
+### Planned changes: refusal wording and outcome order
+
+On 2026-12-12 an independent reviewer looked again at the planned-changes fix on `b10d9d9`.
+The verdict was block, with one medium and five low findings. A refused entry showed the host's
+code in the card and spoke it aloud. Each outcome was smaller and lighter than its plan, so the
+four outcomes looked alike. Every entry restated the actor with a label that History and the head
+did not use. The strings sat outside the catalogue, and the German Undo title read stiffly. The
+captures covered four of the eight states. The fix (`0f6577b`, `0614102`) states a refusal in
+everyday words and keeps its code behind Technical details. Each entry now begins with a status
+shape and a semibold outcome. The card names the actor once with the History chip, and all strings
+moved into the catalogue. The author looked at 144 captures of all eight states on `0614102` in
+both languages and themes at 320, 390 and 1366 px. Six states also had 200 % text in the light
+theme. At 100 % text nothing overflowed, and no label left its card at either size. At 200 % text
+on 320 and 390 px the shell bar still overflows, as before, and narrow columns break “Technische
+Details” and the actor label inside words. A fresh independent reviewer passed this fix on
+`aba30cb` with three low findings: the announcement of an applied entry that has left History
+still says “Applied as action N”, the counted-changes line sits beside the actor chip, and the
+known shell-bar overflow at 200 % text. Browser zoom and screen reader checks remain open.
+
 ### Failed run details in wide fonts
 
 On 2026-12-12 the Ubuntu job for #111 broke “bestanden” and “Wiederholung” inside the word at
 320 px and 200% text, and wrapped the code “unchanged-start” at its hyphen. Ubuntu sets the
 report in a wider system font than macOS. In a card narrower than 10 rem the result, task, seed
-and repeat now step down to Footnote with the small status icon; the details and the code in a
-reason use regular weight from 20 rem down. The end-to-end checks repeat the disclosure in a wide
+and repeat now step down to Footnote with the small status icon and the details use regular
+weight; from 20 rem down the code in a reason uses regular weight. The end-to-end checks repeat the disclosure in a wide
 font (Verdana, else DejaVu Sans). The author rendered 64 Chromium views before and after (both
 languages and themes, system and wide font, 320 and 390 px at 200% text, 390 and 1280 px at
-100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. The
-independent review is still open.
+100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. An
+independent reviewer passed the change with low findings: at 200 % text the result is now smaller
+than the reason below it, and above 200 % text or at 100 % text on narrow phones long words may
+still hyphenate, as §10.5 allows for prose.

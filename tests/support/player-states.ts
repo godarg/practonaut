@@ -18,9 +18,9 @@ import { HEADLESS_SHELL, headlessShellMegabytes } from "../../src/cli/chromium-d
 import { startHost } from "../../src/host/server.ts";
 import { validateWorld } from "../../src/world/schema.ts";
 import { TOKEN_HEADER, type DemonstrationStatus, type HostReply, type HostView, type ModelOnlyNotice, type RunningHost } from "../../src/host/protocol.ts";
-import type { State, World } from "../../src/world/types.ts";
+import type { ScheduleEntry, State, World } from "../../src/world/types.ts";
 import { v2Task, v2World } from "./world-v2.ts";
-import { createPracticeController, type PracticeSessionOptions } from "../../src/host/session.ts";
+import { createPracticeController, createScenarioController, type PracticeSessionOptions } from "../../src/host/session.ts";
 import { createProductionMirror, type MirrorFactory, type PracticeMirror } from "../../src/host/mirror.ts";
 import { ADAPTER_REGISTRY, type AdapterRegistry } from "../../src/adapters/registry.ts";
 import { createDrawioAdapter } from "../../src/adapters/drawio/index.ts";
@@ -78,14 +78,15 @@ export interface PlayerSession {
  * another `world` (a task with limits) has no demonstration. */
 export interface PlayerOptions { width?: number; height?: number; theme?: Theme; browser?: Browser;legacyRepair?:boolean;phase3?:boolean;mirror?:'required'|'off'; modelOnly?: ModelOnlyNotice; world?: World; taskId?: string; checks?: number;
   /** The mirror the host starts instead of the registry's (the draw.io states' stand-in or seamed runtime). */
-  mirrorFactory?: MirrorFactory }
+  mirrorFactory?: MirrorFactory; scenario?: World }
 export async function startPlayer(options: PlayerOptions = {}): Promise<PlayerSession> {
   const directory = await mkdtemp(join(await realpath(tmpdir()), "pn-design-"));
   const world = options.world ?? validateWorld(JSON.parse(readFileSync("examples/worlds/flow-diagram/world.json", "utf8")));
   const gate = demonstrationGate(), mirror = options.mirror ?? 'required';
   const host = await startHost(world, { phase3: options.phase3??true,legacyRepair: options.legacyRepair===true,mirror,taskId: options.taskId ?? "T3", seed: 42, localDirectory: directory, tokenDirectory: join(directory, "credentials"), requireOffline: process.env.PN_REQUIRE_OFFLINE === "1",
     demonstration: true, demonstrationPause: gate.pause, ...(mirror === 'off' ? { modelOnly: options.modelOnly ?? MISSING_CHROMIUM } : {}), ...(options.checks !== undefined ? { checks: options.checks } : {}),
-    ...(options.mirrorFactory ? { controllerFactory: (value: World, serve?: object) => createPracticeController(value, (serve ?? {}) as PracticeSessionOptions, options.mirrorFactory!) } : {}) });
+    ...(options.scenario ? { controllerFactory: (_: World, serve?: PracticeSessionOptions) => createScenarioController(options.scenario!, serve) }
+      : options.mirrorFactory ? { controllerFactory: (value: World, serve?: object) => createPracticeController(value, (serve ?? {}) as PracticeSessionOptions, options.mirrorFactory!) } : {}) });
   const browser = options.browser ?? await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: options.width ?? 1280, height: options.height ?? 900 }, colorScheme: options.theme ?? "light", reducedMotion: "reduce", serviceWorkers: "block" });
   const external: string[] = [];
@@ -811,6 +812,75 @@ export const CREATE_DEFAULT: StateDef = {
 PLAYER_STATES.push(createState(0));
 /** Create states that change the author project; run them after the others, in this order. */
 export const CREATE_PROGRESS_STATES: StateDef[] = CREATE_STEPS.slice(1).map((_, i) => createState(i + 1));
+
+/** The CLI cannot load a scheduled task. Use the same private controller seam as the host tests.
+ * Switching tasks starts a fresh schedule, unlike reset, undo or a new variant (PADR-0048 D7). */
+export function startSchedulePlayer(options: Pick<PlayerOptions, 'width' | 'height' | 'theme' | 'browser'> = {}, entries?: ScheduleEntry[]): Promise<PlayerSession> {
+  const world = v2World({ tasks: [v2Task({
+    title: { en: 'Prepare a shipment', de: 'Versand vorbereiten' },
+    prompt: {
+      en: 'Rename “Receive” to “Review”. A scripted colleague renames “Ship” to “Sent”. Keep both edits. Reset clears both.',
+      de: 'Benenne „Receive“ in „Review“ um. Ein skriptgesteuerter Kollege benennt „Ship“ in „Sent“ um. Behalte beide Änderungen. Zurücksetzen löscht beide.',
+    },
+    goal: { op: 'all', args: ['Review', 'Sent'].map(value => ({
+      op: 'exists', type: 'step', as: 's',
+      where: { op: 'eq', left: { kind: 'field', variable: 's', field: 'label' }, right: { kind: 'literal', value } },
+    })) },
+  }), v2Task({ id: 'T2' })] });
+  const scenario = structuredClone(world);
+  scenario.tasks[0]!.schedule = entries ?? [
+    { after: 1, action: { name: 'rename_step', params: { id: { step: 'Ship' }, label: 'Sent' } } },
+  ];
+  return startPlayer({ ...options, phase3: false, world, taskId: 'T1', scenario });
+}
+
+async function scheduleStart(s: PlayerSession): Promise<void> {
+  await closeSheets(s.page);
+  if ((await s.observe()).schedule?.changes !== 0) {
+    for (const taskId of ['T2', 'T1']) {
+      const reply = await s.post('variant', { confirmed: true, taskId });
+      if (!reply.ok) throw new Error(reply.error.code);
+    }
+  }
+  await s.page.getByTestId('schedule-pending').waitFor();
+}
+async function scheduleDone(s: PlayerSession): Promise<void> {
+  await scheduleStart(s);
+  await act(s, { name: 'rename_step', params: { id: 'a', label: 'Review' } });
+  await s.page.getByTestId('schedule-done').waitFor();
+}
+export const SCHEDULE_STATES: StateDef[] = [
+  { id: 'schedule-pending', label: 'Announced change and initial count', workspace: 'board', view: '[data-testid=schedule]', enter: scheduleStart },
+  { id: 'schedule-done', label: 'Colleague acted', workspace: 'board', view: '[data-testid=schedule]', enter: scheduleDone },
+  { id: 'schedule-head', label: 'The task identifies the most recent actor', workspace: 'board', view: '.practice-head', enter: scheduleDone },
+  { id: 'schedule-history', label: 'Whose change Undo removes', workspace: 'board', view: '.history-list', async enter(s) {
+    await scheduleDone(s);
+    await s.page.getByTestId('reset').focus();
+    await s.page.keyboard.press('Shift+Tab');
+    if (await s.page.locator(':focus').getAttribute('data-testid') !== 'undo') throw new Error('Undo unreachable from Reset');
+  } },
+  { id: 'schedule-reset', label: 'Reset explains the effect on both changes', workspace: 'board', async enter(s) {
+    await scheduleDone(s);
+    await s.page.getByTestId('reset').click();
+    await s.page.getByTestId('reset-dialog').waitFor();
+  } },
+  { id: 'schedule-variant', label: 'A new variant keeps the count', workspace: 'board', async enter(s) {
+    await scheduleDone(s);
+    await s.page.getByTestId('new-variant').click();
+    await s.page.getByTestId('change-dialog').waitFor();
+  } },
+  { id: 'schedule-past', label: 'After undo the event is historical', workspace: 'board', view: '[data-testid=schedule]', async enter(s) {
+    await scheduleDone(s);
+    await s.page.getByTestId('undo').click();
+    await s.page.getByTestId('schedule-past').waitFor();
+  } },
+  { id: 'schedule-refused', label: 'Colleague could not change a deleted step', workspace: 'board', view: '[data-testid=schedule]', async enter(s) {
+    await scheduleStart(s);
+    await act(s, { name: 'delete_step', params: { id: 'c' } });
+    await s.page.getByTestId('schedule-refused').waitFor();
+  } },
+];
+
 /** A world/2 task with both limits (PADR-0040): three changes and two checks per attempt. */
 export const limitsWorld = (): World => v2World({ tasks: [v2Task({ limits: { actions: 3, checks: 2 } })] });
 /** Task limits in the Player: what remains is shown, and a used-up check limit turns Check off.
