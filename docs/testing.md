@@ -114,6 +114,30 @@ clock checks (72c6905). The page's own time from the shortcut keydown to the fil
 10–104 ms in these four runs (1–2 ms unthrottled), so they ran throttled. The 20 CI runs per platform are a maintainer step with the
 repeat workflow and are still to come.
 
+## Scheduled stress probes (development, incomplete)
+
+The [shared probe](../tests/support/schedule-stress.ts) holds a historical development vector
+(seed 41, difficulty 3, attempt 1, triggers 3, 5 and 6) pinned to generator 1.0.0, which
+selection no longer offers, so later generator versions cannot move it. The same inputs drawn by
+the current generator are measured on their own (triggers as drawn; the creation on turn one,
+PADR-0048 revision of 2026-12-12). Each synthetic stress board adds 53 objects to the goal. The
+five splits exercise a confirmed edit, a mismatching read-back after a real write and a closed
+page requiring browser replacement. The diagnostic margin includes non-cleanup response time. A
+second route builds a real history of 53 owner changes, with a maximum-length label before each
+guest turn, and closes it through the application's own export.
+
+One split run carries two machinery failures (the mismatch and the replacement). The audit counts
+it once as an affected run and keeps both diagnoses with stage and code; the 1 % flag compares
+affected runs with all runs (PADR-0048 decision 12). `tests/unit/human-edit.test.ts` holds the
+boundary case of one affected run in 100.
+
+A 4,096-character label wraps in Excalidraw's own export into a longer `text` (4,096 × `中`:
+4,915 characters, 819 of them line feeds), which both Excalidraw readers used to refuse, so the
+history ended with `real_tool_disagrees`. The readers now bound the wrapping by its line feeds
+on their own ([PADR-0048](adr/0048-co-actor-scenario.md), addendum on wrapped labels;
+`tests/integration/wrapped-label-export.test.ts`); the stress input keeps the action limit.
+These are local diagnostics and provide no release acceptance or general timing guarantee.
+
 ## Host deadline tests
 
 `tests/integration/host-deadline.test.ts` checks two deadline paths against a real Chromium mirror:

@@ -3,8 +3,10 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fixture, assertOracle, type Fixture } from "../tests/e2e/harness.ts";
 import { TOKEN_HEADER, type HostReply, type MutationReply } from "../src/host/protocol.ts";
-import { CREATE_PROGRESS_STATES, PLAYER_STATES, MODEL_ONLY_STATES, LIMIT_STATES, LAYOUT_STATES, DRAWIO_STATES, DRAWIO_MODEL_ONLY_SESSIONS, limitsWorld, practiceBaseline, setLanguage, startDrawioPlayer, startPlayer } from "../tests/support/player-states.ts";
+import { loadLibraryOf, taskWorld } from "../src/library/index.ts";
+import { exportGuideStates, RESUME_INTERRUPTED, CREATE_DEFAULT, CREATE_PROGRESS_STATES, PLAYER_STATES, MODEL_ONLY_STATES, LIMIT_STATES, LAYOUT_STATES, DRAWIO_STATES, DRAWIO_MODEL_ONLY_SESSIONS, limitsWorld, practiceBaseline, setLanguage, startDrawioPlayer, startPlayer } from "../tests/support/player-states.ts";
 import { layoutWorld } from "../tests/support/layout-world.ts";
+import { SCHEDULE_STATES, startSchedulePlayer } from "../tests/support/player-states.ts";
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -157,6 +159,12 @@ for (const theme of ["light", "dark"] as const) for (const width of [1280, 320])
     assert.deepEqual(unauth, { observeStatus: 401, observeCode: "token_required", actStatus: 401, actCode: "token_required" });
     assert.deepEqual(await f.observe(), beforeShell); assert.deepEqual(shellExternal, []);
     await state({ ...f, page: shellPage }, "bootstrap-error", stem); await shell.close();
+    await RESUME_INTERRUPTED.enter(f);
+    await state(f, RESUME_INTERRUPTED.id, stem);
+    await f.page.keyboard.press("Enter");
+    await f.page.getByTestId("board").waitFor();
+    assert.deepEqual(await f.observe(), beforeShell);
+    assert.deepEqual(f.externalRequests, []);
     const durations = await f.page.evaluate(() => Object.keys(getComputedStyle(document.documentElement)).length);
     ledger.push({ surface: stem, reducedMotion: await f.page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), computedStyle: durations, externalRequests: f.externalRequests.length });
     console.log(`player:a11y ${stem}: scanned live/picked/fail/reset/pass/unmodeled`);
@@ -177,12 +185,34 @@ for (const theme of ["light", "dark"] as const) for (const width of [1280, 320])
     // The editor states below work on a plain attempt, never on the demonstration's board.
     await practiceBaseline(workspaces);
     for (const st of PLAYER_STATES.filter(x => x.workspace === "editor")) { await st.enter(workspaces); await state(workspaces, st.id, stem, failures, st.view); }
-    for (const st of [...PLAYER_STATES.filter(x => x.workspace === "author"), ...CREATE_PROGRESS_STATES]) {
-      try { await st.enter(workspaces); await state(workspaces, st.id, stem, CREATE_GATES ? failures : createFindings, st.view); }
-      catch (error) { (CREATE_GATES ? failures : createFindings).push(`${stem}-${st.id}: not reached (${(error as Error).message.split("\n")[0]})`); }
-    }
+    await CREATE_DEFAULT.enter(workspaces);
+    await state(workspaces, CREATE_DEFAULT.id, stem);
     assert.deepEqual(workspaces.external, []);
   } finally { await workspaces.close(); }
+  const repairs = await startPlayer({ theme, width, height: 900, legacyRepair: true });
+  try {
+    await setLanguage(repairs.page, language);
+    for (const st of [...PLAYER_STATES.filter(x => x.workspace === "author"), ...CREATE_PROGRESS_STATES]) {
+      try { await st.enter(repairs); await state(repairs, st.id, stem, CREATE_GATES ? failures : createFindings, st.view); }
+      catch (error) { (CREATE_GATES ? failures : createFindings).push(`${stem}-${st.id}: not reached (${(error as Error).message.split("\n")[0]})`); }
+    }
+    assert.deepEqual(repairs.external, []);
+  } finally { await repairs.close(); }
+  // Check the open guidance after a real change, including both local source formats.
+  for (const local of [false, true]) {
+    const library = loadLibraryOf('excalidraw').world;
+    const world = local ? taskWorld(library, 'connect') : library;
+    if (local) world.id = 'local-connect';
+    const guide = await startPlayer({ theme, width, height: 900, world, taskId: 'connect' });
+    try {
+      await setLanguage(guide.page, language);
+      for (const st of exportGuideStates(local)) {
+        await st.enter(guide);
+        await state(guide, st.id, stem, failures, st.view);
+      }
+      assert.deepEqual(guide.external, []);
+    } finally { await guide.close(); }
+  }
   // Task limits (PADR-0040): a world/2 task with an action and a check limit.
   const limited = await startPlayer({ theme, width, height: 900, phase3: false, world: limitsWorld(), taskId: "T1" });
   try {
@@ -190,6 +220,13 @@ for (const theme of ["light", "dark"] as const) for (const width of [1280, 320])
     for (const st of LIMIT_STATES) { await st.enter(limited); await state(limited, st.id, stem, failures, st.view); }
     assert.deepEqual(limited.external, []);
   } finally { await limited.close(); }
+  // PADR-0048, private controller only. Never enable scheduled worlds on a public route.
+  const scheduled = await startSchedulePlayer({ theme, width, height: 900 });
+  try {
+    await setLanguage(scheduled.page, language);
+    for (const st of SCHEDULE_STATES) { await st.enter(scheduled); await state(scheduled, st.id, stem, failures, st.view); }
+    assert.deepEqual(scheduled.external, []);
+  } finally { await scheduled.close(); }
   // A layout task (PADR-0047): the judged geometry on the board, after a check, and the editor's note.
   const layout = await startPlayer({ theme, width, height: 900, world: layoutWorld(), taskId: "tidy" });
   try {

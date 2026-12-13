@@ -156,6 +156,15 @@ says which path is wrong and what it expects (for example
 `params.x: move_step: Invalid input: expected number, received string`); it never repeats the
 input's own text.
 
+**Scripted colleague (internal scenarios only).** The public CLI does not start scheduled
+tasks yet. On an internal scenario host, both forms of `observe` include the schedule's owner
+change count and entries with their action, trigger, description and status. The description
+names the planned action as an instruction (for example "Rename step “Ship” to “Sent”."), in the
+same words the Player shows; only the status says whether it was applied or refused. A colleague may
+have committed just after your own edit. After `stale_base`, call `observe` again. Undo would
+take back the latest change, including the colleague's. Reset discards those edits without
+repeating them. You cannot claim the colleague's role or request an entry.
+
 Always start with `observe`. For `act`, copy the returned `step` into `baseStep` and `revision`
 into `expectedRevision`. After a successful mutation use the `step` and `revision` of its reply;
 ids of new objects are in `created`. A `stale_base` refusal names the current step and revision in

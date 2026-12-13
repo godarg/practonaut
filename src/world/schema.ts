@@ -125,12 +125,23 @@ export const TaskLimitsSchema = z.strictObject({
   actions: z.number().int().min(1).max(TASK_LIMITS.actions).optional(),
   checks: z.number().int().min(0).max(TASK_LIMITS.checks).optional(),
 }).refine(value => value.actions !== undefined || value.checks !== undefined, 'limits name actions, checks or both');
+const target = z.union([
+  z.strictObject({ step: text }), z.strictObject({ frame: name }),
+  z.strictObject({ arrow: z.strictObject({ from: text, to: text }) }),
+]);
+export const ScheduleEntrySchema = z.strictObject({
+  after: z.number().int().min(1).max(TASK_LIMITS.actions),
+  action: z.strictObject({ name: z.enum(V2_ACTION_NAMES), params: z.record(id, z.union([scalar, target])) }),
+});
+export const ScheduleSchema = z.array(ScheduleEntrySchema).min(1).max(16)
+  .refine(entries => entries.every((entry, i) => !i || entry.after > entries[i - 1]!.after), 'schedule triggers must strictly increase');
 export const TaskSchemaV2 = z.strictObject({
   id, title: localizedV2, prompt: localizedV2, initialState: StateSchemaV2.optional(), goal: PredicateSchemaV2,
   hints: z.array(localizedV2).min(1).max(32), errorClasses: z.array(errorClassV2).max(128),
   conditionTexts: z.array(localizedV2).max(4096).optional(),
   generatedBy: GeneratedBySchema.optional(),
   limits: TaskLimitsSchema.optional(),
+  schedule: ScheduleSchema.optional(),
 });
 const parameterV2 = z.strictObject({ type: z.enum(["string", "integer", "id", "end", "nullable-id", "enum"]), min: integer.optional(), max: integer.optional(), values: z.array(z.string().min(1).max(64)).min(1).max(32).optional() });
 const EFFECTS_V2 = ["create_step", "set_label", "set_position", "create_arrow", "set_endpoint", "clear_endpoint", "disconnect_arrow", "tombstone_step", "detach_incident_arrows", "set_size", "set_style", "set_frame_name", "set_group", "clear_group", "set_frame"] as const;
@@ -288,6 +299,10 @@ export function validateWorld(raw: unknown): World {
   checkWorldApp(raw);
   const v2 = !!raw && typeof raw === "object" && (raw as { schema?: unknown }).schema === "practonaut.world/2";
   const w = (v2 ? parse(WorldSchemaV2, raw) : parse(WorldSchema, raw)) as World;
+  // The format reserves the field. Until the Player and independent checker support it,
+  // no public loader, bare Session, bench or checker may silently drop a scheduled change.
+  if (w.tasks.some(task => task.schedule !== undefined))
+    throw new WorldError("Scheduled tasks need a scenario host and independent schedule verification, unavailable in this build");
   const era: Era = v2 ? 2 : 1;
   if (v2) {
     // Filled in the key order a schema default would give.

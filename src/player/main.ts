@@ -1,5 +1,6 @@
 import type { Action, Arrow, Frame, Localized, Step, StepV2, WorldObject } from '../world/types.ts';
 import type { DemonstrationStatus, HostEvent, HostReply, HostView, LayoutOverlay, LayoutWhere, ModelOnlyNotice, MutationReply, PublicCheck, ResumeReply } from '../host/protocol.ts';
+import { announceOutcomes, retainOutcomes, scheduleCard } from './schedule.ts';
 import { createPhase3 } from './phase3.ts';
 import { appName, appNotices, catalogs, naturalPictureApps, workspaceApps } from './messages.ts';
 import type { Language, Message } from './messages.ts';
@@ -25,6 +26,7 @@ let phase3: ReturnType<typeof createPhase3> | undefined;
 let showFormal = false, showRuleOrigins = false;
 let boardResize = new ResizeObserver(() => {});
 let streamPaused = false;
+let resumeInterrupted = false;
 let working = false, announcement = '', errorCode: string | undefined, lastCheck: PublicCheck | undefined, toolUrl: string | undefined;
 /** The real tool's picture is being fetched: its button stays focusable and says it is busy (§11). */
 let toolBusy = false;
@@ -46,7 +48,8 @@ function cacheSession(): void { if (token&&current) reloadAvailable = writeTabSe
 /** `{app}` is the running app's fixed display name from the Player's catalog, by the adapter id the host
  * sends (PADR-0049 decision 1.5); the texts that use it are shown only with a view. */
 const msg = (key: Message): string => catalogs[language][key].replaceAll('{app}', appName(current?.world.adapterId ?? 'excalidraw', language));
-const exportControl=createExportControl({current:()=>current,request:expectedRevision=>request('export',{expectedRevision}),message:msg,working:()=>locked(),demonstration:()=>demoAttempt(),setWorking:value=>{working=value;},render,announce:say});
+let sourceActionLimit: number | undefined;
+const exportControl=createExportControl({current:()=>current,sourceActionLimit:()=>sourceActionLimit,request:expectedRevision=>request('export',{expectedRevision}),message:msg,working:()=>locked(),demonstration:()=>demoAttempt(),setWorking:value=>{working=value;},render,announce:say});
 const text = (value: Localized): string => value[language];
 const tagged = <T extends Element>(node: T, id: string): T => { node.setAttribute('data-testid', id); return node; };
 
@@ -57,6 +60,7 @@ const practiceMount = h('div', { id: 'practice-mount' });
 const workbench = h('div', { id: 'workbench' });
 const stage = h('main', { class: 'shell-stage', id: 'main' }, practiceMount, workbench);
 const live = tagged(h('div', { class: 'sr-only', attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } }), 'live-announcer');
+const colleagueLive = h('div', { class: 'sr-only', testid: 'schedule-live', attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } });
 stage.tabIndex = -1;
 skip.addEventListener('click', event => { event.preventDefault(); if (workspace === 'author' || !current) stage.focus(); else restoreFocus(selected); });
 app.replaceChildren(skip, bar, stage, live);
@@ -70,6 +74,17 @@ stage.addEventListener('focusin', event => {
   requestAnimationFrame(() => {
     if(document.activeElement!==target || !target.matches(':focus-visible')) return;
     const bounds=target.getBoundingClientRect(), obstruction=bar.getBoundingClientRect();
+    if (target.closest('.practice-palette')) {
+      // Native dialog dismissal may restore focus without scrolling, even with scroll-margin.
+      // Reveal only the part of the focus ring outside the usable viewport.
+      const style = getComputedStyle(target);
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const top = bounds.top - ring - obstruction.bottom;
+      const bottom = bounds.bottom + ring - innerHeight;
+      if (top < 0) window.scrollBy({ top: Math.floor(top), behavior: 'instant' });
+      else if (bottom > 0) window.scrollBy({ top: Math.ceil(bottom), behavior: 'instant' });
+      return;
+    }
     if(bounds.height>0 && bounds.top<obstruction.bottom && bounds.bottom>0) target.scrollIntoView({block:'center',behavior:'instant'});
   });
 });
@@ -225,7 +240,24 @@ async function request<T>(route: string, payload?: unknown, signal?:AbortSignal,
   const credential=heldCredential??(authorRoute?authorToken!:token);
   try {
     const response = await fetch(`/api/${route}`, { method: payload === undefined ? 'GET' : 'POST', headers: { 'X-Practonaut-Token': credential, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }), ...(signal?{signal}:{}), cache: 'no-store', credentials: 'omit' });
-    return await response.json() as HostReply<T>;
+    // Consume a refusal as well as a success. Discarding an unread response can
+    // leave the reload waiting for its body. A broken denial must still clear access.
+    if (path === 'resume' && !response.ok) {
+      const refusal = await response.json().catch(() => undefined) as HostReply<T> | undefined;
+      // An unavailable host gives us no authority. Keep the tab closed and let the user
+      // request another check. Explicit credential refusals always take precedence.
+      const code = refusal?.ok === false ? refusal.error?.code : undefined;
+      // The rate budget can run out between the practice and author checks. Only
+      // retry the host's temporary failures, never an explicit denial under a 5xx.
+      if ((response.status === 429 && code === 'rate_limited') ||
+          (response.status === 503 && (code === 'mirror_timeout' || code === 'diagnostic_unavailable' || code === 'browser_budget_exhausted')) ||
+          (response.status >= 500 && (!refusal || code === 'mirror_unavailable')))
+        return { ok: false, error: { code: 'mirror_unavailable', message: 'Host unavailable' } };
+      if (response.status === 403 && refusal?.ok === false && refusal.error?.code === 'author_required') return refusal;
+      return { ok: false, error: { code: 'token_invalid', message: 'Session refused' } };
+    }
+    const reply = await response.json() as HostReply<T>;
+    return reply;
   } catch { return { ok: false, error: { code: 'mirror_unavailable', message: 'Host unavailable' } }; }
 }
 /** The catalog key for a refusal: a known limit of the application names its constraint (PADR-0049). */
@@ -245,7 +277,11 @@ function absorb(view: HostView): void {
     errorCode = undefined;
     say('');
   }
-  current = view;
+  const next = retainOutcomes(current, view);
+  if (next.schedule && !colleagueLive.isConnected) app.append(colleagueLive);
+  if (!next.schedule && colleagueLive.isConnected) colleagueLive.remove();
+  announceOutcomes(colleagueLive, current, next, language);
+  current = next;
   if (changed && toolUrl) { URL.revokeObjectURL(toolUrl); toolUrl = undefined; }
   if (selected && (!current.state.objects[selected] || current.state.objects[selected]!.deleted)) selected = '';
   if (view.result) lastCheck = view.result;
@@ -255,6 +291,16 @@ async function mutate(route: string, extra: Record<string, unknown> = {}, feedba
   const before = current; const oldIds = new Set(Object.keys(before.state.objects));
   working = true; errorCode = undefined; pending = undefined; render(); say(msg('working'));
   const reply = await request<MutationReply>(route, { expectedRevision: before.revision, ...extra });
+  // The HTTP view is the owner's board even when it reports that a later colleague
+  // transaction succeeded. If its event is still in transit, read once, never replay the edit.
+  if (reply.ok && current.revision <= reply.value.view.revision) {
+    const plan = reply.value.view.schedule;
+    if (plan?.entries.some(entry => entry.after === plan.changes && entry.status === 'done')) {
+      const latest = await request<HostView>('observe');
+      if (latest.ok) absorb(latest.value);
+      else if (current.revision <= reply.value.view.revision) streamPaused = true;
+    }
+  }
   working = false;
   if (!reply.ok) {
     // Another client can advance the event stream while this request is in flight.
@@ -265,11 +311,15 @@ async function mutate(route: string, extra: Record<string, unknown> = {}, feedba
     rejected(rejectionMessage(reply.error)); return;
   }
   absorb(reply.value.view);
-  const added = Object.values(current!.state.objects).find(object => !oldIds.has(object.id) && !object.deleted);
+  // A colleague can already have committed a second change via SSE. The owner's snapshot
+  // and delta are the only authority for their feedback and newly selected object.
+  const owner = reply.value.view;
+  const added = Object.values(current!.state.objects).find(object => !oldIds.has(object.id) && !object.deleted
+    && (!owner.schedule || reply.value.delta.created.includes(object.id)));
   if (added) selected = added.id;
   if (route === 'reset' || route === 'variant') { lastCheck = undefined; showFormal = false; }
-  render(); restoreFocus(selected); const description = route === 'act' ? current!.history.at(-1)?.description : undefined;
-  const errors = current!.errors.map(error => { const sentences = text(error.explanation).match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [text(error.explanation)]; return sentences.length > 2 ? `${sentences[0]!.trim()} ${sentences.at(-1)!.trim()}` : text(error.explanation); });
+  render(); restoreFocus(selected); const description = route === 'act' ? owner.history.at(-1)?.description : undefined;
+  const errors = owner.errors.map(error => { const sentences = text(error.explanation).match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [text(error.explanation)]; return sentences.length > 2 ? `${sentences[0]!.trim()} ${sentences.at(-1)!.trim()}` : text(error.explanation); });
   say(`${description ? text(description) : msg(feedback)} ${errors.join(' ')} ${actionCount(current!.step)}.`);
 }
 async function act(action: Action): Promise<void> { if (!current) return; await mutate('act', { action: { ...action, baseStep: current.step } }); }
@@ -318,7 +368,7 @@ function boardKey(event: KeyboardEvent, id: string): void {
 
 // ---------- Sheets ----------
 type DialogKind = 'add' | 'rename' | 'move' | 'resize' | 'restyle' | 'frame' | 'renameFrame';
-function dialogForm(kind: DialogKind): void {
+function dialogForm(kind: DialogKind, openerId: string): void {
   if (!current || working || demoAttempt()) return;
   pending = undefined;
   const object = current.state.objects[selected]; const returnId = selected;
@@ -362,8 +412,15 @@ function dialogForm(kind: DialogKind): void {
   const titles: Record<DialogKind, Message> = { add: 'addTitle', rename: 'renameTitle', move: 'moveTitle', resize: 'resize', restyle: 'restyle', frame: 'frameTool', renameFrame: 'renameFrame' };
   const sheet = openSheet({
     title: msg(titles[kind]), body, initialFocus: 'first-field',
-    restoreFocus: () => document.querySelector<HTMLElement>(`[data-object-id="${returnId}"]`) ?? document.querySelector<HTMLElement>('[data-testid="action-add"]'),
-    actions: [{ label: msg(kind === 'add' ? 'addSubmit' : 'submit'), variant: 'primary', testid: 'action-submit', type: 'submit', onClick: () => undefined }, { label: msg('cancelShort'), testid: 'action-cancel', onClick: () => dismiss() }],
+    restoreFocus: () => {
+      // Another client can redraw the palette or delete the selected step while the sheet is open.
+      for (const id of [openerId, 'action-add']) {
+        const tool = practiceMount.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+        if (tool && !tool.disabled && tool.getClientRects().length) return tool;
+      }
+      return practiceMount.querySelector<HTMLElement>('.board-scroll');
+    },
+    actions: [{ label: msg(kind === 'add' ? 'addSubmit' : 'submit'), variant: 'primary', testid: 'action-submit', type: 'submit', onClick: () => undefined }, { label: msg('cancelShort'), testid: 'action-cancel', onClick: () => sheet.close() }],
     onSubmit: () => {
       if (!sheet.form.reportValidity()) return;
       const value = (key: string): string => fields[key]!.value;
@@ -378,10 +435,9 @@ function dialogForm(kind: DialogKind): void {
       else if (kind === 'restyle') action = { name: 'set_style', params: { id: returnId, shape: value('shape'), stroke: value('stroke'), fill: value('fill') } };
       else if (kind === 'frame') action = { name: 'set_frame', params: { id: returnId, frameId: value('frameId') || null } };
       else action = { name: 'rename_frame', params: { id: fields.frameId ? value('frameId') : frames()[0]!.id, name: value('name') } };
-      dismiss(false); void act(action);
+      sheet.dialog.close(); sheet.dialog.remove(); void act(action);
     },
   });
-  function dismiss(restore = true): void { sheet.dialog.close(); sheet.dialog.remove(); if (restore) restoreFocus(returnId); }
   const submit = sheet.dialog.querySelector<HTMLButtonElement>('[data-testid="action-submit"]');
   const required = fields.label ?? fields.name;
   if (submit && required) { const sync = (): void => { submit.disabled = !required.value.trim(); }; required.addEventListener('input', sync); sync(); }
@@ -390,7 +446,10 @@ function confirmationDialog(options: { title: Message; titleText?: string; expla
   if (working || document.querySelector('dialog[open]')) return;
   pending = undefined;
   const sheet = openSheet({
-    title: options.titleText ?? msg(options.title), text: msg(options.explanation), testid: options.confirmId === 'reset-confirm' ? 'reset-dialog' : 'change-dialog',
+    title: options.titleText ?? msg(options.title),
+    text: current?.schedule && (options.explanation === 'resetExplanation' || options.explanation === 'variantChangeExplanation')
+      ? msg('scheduleRestart') : msg(options.explanation),
+    testid: options.confirmId === 'reset-confirm' ? 'reset-dialog' : 'change-dialog',
     restoreFocus: () => document.querySelector<HTMLElement>(`[data-testid="${options.returnId}"]`),
     actions: [
       { label: msg(options.confirm), variant: options.destructive === false ? 'primary' : 'danger-solid', testid: options.confirmId, onClick: () => { sheet.close(); options.accept(); } },
@@ -547,7 +606,8 @@ function boardSvg(): SVGSVGElement {
     },
   });
 }
-function tool(shortKey: Message, fullKey: Message, glyph: IconName, id: string, click: () => void, options: { danger?: boolean; disabled?: boolean } = {}): HTMLButtonElement {
+function tool(shortKey: Message, fullKey: Message, glyph: IconName, id: string, action: DialogKind | (() => void), options: { danger?: boolean; disabled?: boolean } = {}): HTMLButtonElement {
+  const click = typeof action === 'string' ? () => dialogForm(action, id) : action;
   return button({ label: msg(shortKey), title: msg(fullKey), icon: glyph, variant: options.danger ? 'tool-danger' : 'tool', testid: id, onClick: click, disabled: !!options.disabled || working });
 }
 function palette(): HTMLElement | undefined {
@@ -559,18 +619,18 @@ function palette(): HTMLElement | undefined {
   const group = (name: string, ...children: Node[]): HTMLElement => h('div', { class: 'practice-palette__group', attrs: { 'data-palette': name, hidden: !visible[name] || undefined } }, ...children);
   const root = h('div', { class: 'practice-palette pn-floating', attrs: { role: 'group', 'aria-label': msg('board') } });
   root.append(
-    group('add', tool('addShort', 'add', 'plus', 'action-add', () => dialogForm('add')),
-      ...(offers('rename_frame') && frames().length ? [tool('renameFrameShort', 'renameFrameTool', 'pencil', 'action-rename-frame', () => dialogForm('renameFrame'))] : [])),
+    group('add', tool('addShort', 'add', 'plus', 'action-add', 'add'),
+      ...(offers('rename_frame') && frames().length ? [tool('renameFrameShort', 'renameFrameTool', 'pencil', 'action-rename-frame', 'renameFrame')] : [])),
     h('span', { class: 'pn-floating__divider', attrs: { 'data-palette': 'divider', 'aria-hidden': 'true', hidden: !visible.divider || undefined } }),
     group('step',
-      tool('moveShort', 'move', 'move', 'action-move', () => dialogForm('move')),
-      tool('renameShort', 'rename', 'pencil', 'action-rename', () => dialogForm('rename')),
+      tool('moveShort', 'move', 'move', 'action-move', 'move'),
+      tool('renameShort', 'rename', 'pencil', 'action-rename', 'rename'),
       tool('connectShort', 'connect', 'connect', 'action-connect', () => beginRelation('connect'), { disabled: steps().length < 2 }),
-      ...(offers('resize_step') ? [tool('resizeShort', 'resize', 'target', 'action-resize', () => dialogForm('resize'))] : []),
-      ...(offers('set_style') ? [tool('styleShort', 'styleTool', 'contrast', 'action-style', () => dialogForm('restyle'))] : []),
+      ...(offers('resize_step') ? [tool('resizeShort', 'resize', 'target', 'action-resize', 'resize')] : []),
+      ...(offers('set_style') ? [tool('styleShort', 'styleTool', 'contrast', 'action-style', 'restyle')] : []),
       ...(offers('group_steps') ? [tool('groupShort', 'group', 'layers', 'action-group', () => beginRelation('group'), { disabled: steps().length < 2 })] : []),
       ...(offers('ungroup') ? [tool('ungroupShort', 'ungroup', 'ellipsis', 'action-ungroup', () => { const object = current?.state.objects[selected]; if (object?.type === 'step' && isStepV2(object) && object.groupId !== null) void act({ name: 'ungroup', params: { id: selected } }); }, { disabled: (() => { const object = current?.state.objects[selected]; return !(object?.type === 'step' && isStepV2(object) && object.groupId !== null); })() })] : []),
-      ...(offers('set_frame') && frames().length ? [tool('frameShort', 'frameTool', 'folder', 'action-frame', () => dialogForm('frame'))] : [])),
+      ...(offers('set_frame') && frames().length ? [tool('frameShort', 'frameTool', 'folder', 'action-frame', 'frame')] : [])),
     group('arrow',
       tool('rewireStartShort', 'rewireStart', 'undo', 'action-rewire-start', () => beginRelation('start')),
       tool('rewireEndShort', 'rewireEnd', 'arrowRight', 'action-rewire-end', () => beginRelation('end'))),
@@ -662,6 +722,8 @@ function practiceHead(): HTMLElement {
   // While an agent works on the session, the head says so: the last change and who made it.
   const last = c.history.at(-1);
   if (last?.actor.kind === 'agent') controls.append(h('span', { class: 'practice-head__actor t-footnote', testid: 'head-actor' }, chip(msg('actorAgent').replace('{client}', last.actor.client), { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
+  if (last?.actor.kind === 'co-actor') controls.append(h('span', { class: 'practice-head__actor practice-head__colleague t-footnote', testid: 'head-actor' },
+    chip(msg('scheduleActor'), { tone: 'accent' }), h('span', { class: 't-secondary', text: msg('lastChange') })));
   head.append(controls);
   return head;
 }
@@ -755,7 +817,7 @@ function hintsCard(): HTMLElement {
 function historyCard(): HTMLElement {
   const c = current!;
   const root = card({ title: msg('history'), class: 'inspector-card', actions: [
-    button({ label: msg('undo'), icon: 'undo', variant: 'plain', size: 'sm', testid: 'undo', onClick: () => { void mutate('undo', {}, 'undoDone'); }, disabled: !c.step || working || demoAttempt() }),
+    button({ label: msg('undo'), ...(c.history.at(-1)?.actor.kind === 'co-actor' ? { title: msg('scheduleUndo') } : {}), icon: 'undo', variant: 'plain', size: 'sm', testid: 'undo', onClick: () => { void mutate('undo', {}, 'undoDone'); }, disabled: !c.step || working || demoAttempt() }),
     button({ label: msg('reset'), icon: 'reset', variant: 'plain', size: 'sm', testid: 'reset', onClick: resetDialog, disabled: (!c.step && !c.hintsOpened) || locked() }),
   ] });
   if (!c.history.length) { root.append(h('p', { class: 't-subhead t-secondary', text: msg('emptyHistory') })); return root; }
@@ -764,8 +826,9 @@ function historyCard(): HTMLElement {
   previousHistory = c.history.length;
   c.history.forEach((item, index) => {
     // Who made the change comes first: an agent through MCP (with the client's declared name), the
-    // bundled example's demonstration, or you.
+    // scripted colleague, the bundled example's demonstration, or you.
     const actor = item.actor.kind === 'agent' ? chip(msg('actorAgent').replace('{client}', item.actor.client), { tone: 'accent', testid: 'history-actor' })
+      : item.actor.kind === 'co-actor' ? chip(msg('scheduleActor'), { tone: 'accent', testid: 'history-actor' })
       : item.actor.kind === 'demonstration' ? chip(msg('actorDemonstration'), { icon: 'play', testid: 'history-actor' }) : chip(msg('actorYou'), { testid: 'history-actor' });
     const body = h('div', { class: 'history-entry__body' }, h('p', { class: 'history-entry__head' }, actor, h('span', { text: text(item.description) })));
     for (const consequence of item.consequences) body.append(h('p', { class: 'history-entry__consequence' }, h('span', { class: 'history-entry__then', text: `${msg('atMoment')} ` }), text(consequence.explanation)));
@@ -855,8 +918,25 @@ function demonstrationCard(): HTMLElement {
     disclosure({ summary: msg('technicalDetails') }, h('p', { class: 'rule-origin', text: d.error ?? 'unknown' }))));
   return root;
 }
+function syncInvitation(action: HTMLButtonElement): void {
+  action.disabled = !phase3?.canSelect('author');
+  if (action.disabled) {
+    const waiting = msg('modeWaiting').replace('{mode}', msg('createExercise'));
+    action.setAttribute('aria-label', waiting);
+    action.title = waiting;
+  } else {
+    action.removeAttribute('aria-label');
+    action.removeAttribute('title');
+  }
+}
 function inviteCard(): HTMLElement {
-  return card({ class: 'invite' }, h('h2', { class: 'invite__title', text: msg('introHeading') }), h('p', { class: 't-subhead t-secondary', text: msg('introBody') }), button({ label: msg('createExercise'), icon: 'plus', variant: 'secondary', testid: 'create-exercise', onClick: () => { void phase3?.select('author'); }, disabled: !phase3 }));
+  const description = phase3?.currentWay() === 'record' ? 'introRepair' : 'introDraw';
+  const action = button({ label: msg('createExercise'), icon: 'plus', variant: 'secondary', testid: 'create-exercise',
+    onClick: () => { void phase3?.select('author').catch(error => say(String(error))); } });
+  syncInvitation(action);
+  return card({ class: 'invite' },
+    h('h2', { class: 'invite__title', text: msg('introHeading') }),
+    h('p', { class: 't-subhead t-secondary', text: msg(description) }), action);
 }
 function inspector(): HTMLElement {
   const c = current!;
@@ -873,10 +953,12 @@ function inspector(): HTMLElement {
   // change itself first, then what the board still needs, all in one banner.
   const last = c.step > 0 ? c.history.at(-1) : undefined;
   const points = c.errors.map(error => text(error.explanation));
-  const consequence = last ? banner({ tone: 'accent', title: msg('consequence'), text: text(last.description), class: 'notice consequence', testid: 'consequence' },
+  const consequence = last ? banner({ tone: 'accent', title: last.actor.kind === 'co-actor' ? msg('scheduleActor') : msg('consequence'), text: text(last.description), class: 'notice consequence', testid: 'consequence' },
     ...(points.length ? [h('p', { class: 'consequence-open', text: msg('stillToFix') }), h('ul', { class: 'consequence-list' }, ...points.map(point => h('li', { text: point })))] : [])) : undefined;
-  // Create records in the app's own editor: a session of an app without one (draw.io) is not invited to it.
-  side.append(notices, ...(demoAttempt() ? [demonstrationCard()] : []), goalCard(), ...(consequence ? [consequence] : []), hintsCard(), historyCard(), howCheckedCard(), exportControl.view(), ...(workspaceApps.includes(c.world.adapterId) ? [inviteCard()] : []));
+  // Only invite tabs that can open the author workspace in this app.
+  side.append(notices, ...(demoAttempt() ? [demonstrationCard()] : []), goalCard(), ...(consequence ? [consequence] : []),
+    ...(c.schedule ? [scheduleCard(c.schedule, c.history, language)] : []), hintsCard(), historyCard(), howCheckedCard(),
+    ...(c.schedule ? [] : [exportControl.view()]), ...(authorAvailable && workspaceApps.includes(c.world.adapterId) ? [inviteCard()] : []));
   freshVerdict = false;
   const edges = (): void => { side.classList.toggle('is-clipped-top', side.scrollTop > 2); side.classList.toggle('is-clipped-bottom', side.scrollHeight - side.clientHeight - side.scrollTop > 2); };
   side.addEventListener('scroll', edges, { passive: true });
@@ -886,6 +968,9 @@ function inspector(): HTMLElement {
 
 // ---------- Shell ----------
 function renderBar(): void {
+  // Readiness and retry update the workspace controls without rebuilding the inspector.
+  const invitation = practiceMount.querySelector<HTMLButtonElement>('[data-testid="create-exercise"]');
+  if (invitation) syncInvitation(invitation);
   skip.textContent = msg('skip');
   const brand = h('span', { class: 'shell-brand', text: 'Practonaut' });
   const controls = h('div', { class: 'shell-controls' });
@@ -939,11 +1024,21 @@ function centered(glyph: IconName, title: string, body: string, danger = false):
     ...(danger ? [] : [h('div', { class: 'shell-skeleton', attrs: { 'aria-hidden': 'true' } }, h('div', { class: 'pn-skeleton' }), h('div', { class: 'pn-skeleton' }), h('div', { class: 'pn-skeleton' }))])));
 }
 function render(): void {
+  if (document.documentElement.lang !== language && colleagueLive.textContent) colleagueLive.textContent = '';
   document.documentElement.lang = language; if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
   const focusedId = (document.activeElement as HTMLElement | null)?.dataset?.testid;
   const focusedObject = (document.activeElement as HTMLElement | null)?.dataset?.objectId;
   renderBar();
   if (!current) {
+    if (resumeInterrupted) {
+      const panel = centered('xCircle', msg('resumeInterrupted'), msg('resumeHelp'), true);
+      const retry = button({ label: msg('resumeRetry'), variant: 'primary', testid: 'resume-retry',
+        onClick: () => { if (resumeInterrupted) void resumeTab(); } });
+      panel.querySelector('.shell-message')!.append(retry);
+      practiceMount.replaceChildren(panel);
+      if (focusedId) document.querySelector<HTMLElement>(`[data-testid="${focusedId}"]`)?.focus();
+      return;
+    }
     practiceMount.replaceChildren(errorCode ? centered('xCircle', msg('unavailable'), msg('loadError'), true) : centered('flow', msg('loading'), msg('loadingText')));
     return;
   }
@@ -990,7 +1085,7 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
           if (!data) continue;
           const value = JSON.parse(data) as HostEvent;
           if (value.type === 'changed' || value.type === 'ready') {
-            failures = 0; streamPaused = false; absorb(value.view); if (!working) render();
+            failures = 0; streamPaused = false; absorb(value.view); if (!working || current?.schedule) render();
           } else if (value.type === 'rejected' && !working && current?.revision === value.revision && current.hash === value.hash) {
             rejected(rejectionMessage(value.error));
           } else if (value.type === 'demonstration') {
@@ -1012,7 +1107,7 @@ async function events(signal: AbortSignal = eventLifetime.signal): Promise<void>
     streamPaused = true; if (!working && !alreadyPaused) { render(); say(msg('streamRecovering')); }
     const observedRevision=current?.revision,observedHash=current?.hash;
     const latest = await request<HostView>('observe',undefined,signal);
-    if (latest.ok) { absorb(latest.value); if (!working && (current?.revision!==observedRevision || current?.hash!==observedHash)) render(); }
+    if (latest.ok) { absorb(latest.value); if (!working && (current?.revision!==observedRevision || current?.hash!==observedHash || current?.schedule)) render(); }
     await eventPause(Math.min(4000, 250 * 2 ** Math.min(failures++, 4)), signal);
   }
 }
@@ -1025,22 +1120,48 @@ document.addEventListener('keydown', event => {
 render();
 const code = new URLSearchParams(location.hash.slice(1)).get('code'); history.replaceState(null, '', location.pathname);
 function startPlayer(value: ResumeReply, restored: boolean): void {
+  sourceActionLimit = value.sourceActionLimit;
   authorAvailable=Boolean(authorToken&&value.authorEnabled);if(!authorAvailable&&workspace==='author')workspace='board';
   modelOnlyNotice = value.modelOnly; demoTasks = value.demonstration?.tasks ?? []; demo = value.demonstration?.status ?? null;
   absorb(value.view); selected = ''; cacheSession();
-  if (value.engineOrigin) phase3 = createPhase3(value.engineOrigin, { authorEnabled:authorAvailable,mount: workbench, navChanged: renderBar, request, current: () => current!, language: () => language, absorb, redraw: render, undo: () => mutate('undo', {}, 'undoDone'), ...(restored ? { restoredWorkspace: workspace } : {}), workspaceChanged: next => { workspace = next; cacheSession(); render(); } });
+  if (value.engineOrigin) phase3 = createPhase3(value.engineOrigin, { authorEnabled:authorAvailable,legacyRepair:value.legacyRepair === true,mount: workbench, navChanged: renderBar, request, current: () => current!, language: () => language, absorb, redraw: render, undo: () => mutate('undo', {}, 'undoDone'), ...(restored ? { restoredWorkspace: workspace } : {}), workspaceChanged: next => { workspace = next; cacheSession(); render(); } });
   render(); say(msg('waiting')); void events();
+}
+// The cached credentials remain inactive until the host confirms the original session.
+async function resumeTab(): Promise<void> {
+  if (!cached || current) return;
+  const retrying = resumeInterrupted;
+  resumeInterrupted = false;
+  errorCode = undefined;
+  if (retrying) { render(); say(msg('loadingText')); }
+  function stop(interrupted: boolean): void {
+    resumeInterrupted = interrupted;
+    if (!interrupted) { clearTabSession(); errorCode = 'token_invalid'; }
+    render();
+    say(msg(interrupted ? 'resumeHelp' : 'loadError'));
+    if (retrying) (document.querySelector<HTMLElement>('[data-testid="resume-retry"]') ?? stage).focus();
+  }
+  const practice = await request<ResumeReply>('resume', undefined, undefined, cached.token);
+  if (practice?.ok !== true) return stop(practice?.error?.code === 'mirror_unavailable');
+  if (practice.value?.view?.sessionId !== cached.sessionId) return stop(false);
+  let value = practice.value;
+  if (cached.authorToken) {
+    const author = await request<ResumeReply>('resume', undefined, undefined, cached.authorToken);
+    if (author?.ok === true) {
+      if (author.value?.authorEnabled !== true || author.value.view?.sessionId !== cached.sessionId) return stop(false);
+      value = author.value;
+      authorToken = cached.authorToken;
+    } else if (author?.error?.code === 'author_required') errorCode = 'author_required';
+    else return stop(author?.error?.code === 'mirror_unavailable');
+  }
+  token = cached.token;
+  startPlayer(value, true);
+  if (retrying) stage.focus();
 }
 if (code) {
   clearTabSession(); token = '';authorToken=undefined;workspace = 'board';
   const reply = await request<{ token: string;authorToken?:string } & ResumeReply>('bootstrap', { code });
   if (!reply.ok) { errorCode = reply.error.code; render(); }
   else { token = reply.value.token;authorToken=reply.value.authorToken;startPlayer(reply.value, false); }
-} else if (cached) {
-  token = cached.token;authorToken=cached.authorToken;const practice = await request<ResumeReply>('resume');
-  const author=practice.ok&&authorToken?await request<ResumeReply>('resume',undefined,undefined,authorToken):undefined;
-  const authorRefused=author&&!author.ok&&author.error.code==='author_required';
-  const matched=practice.ok&&practice.value.view.sessionId===cached.sessionId&&(!author||authorRefused||(author.ok&&author.value.authorEnabled===true&&author.value.view.sessionId===cached.sessionId));
-  if(!matched){token='';authorToken=undefined;clearTabSession();errorCode= !practice.ok?practice.error.code:author&&!author.ok?author.error.code:'token_invalid';render();}
-  else{if(authorRefused)errorCode='author_required';startPlayer(author?.ok?author.value:(practice as {ok:true;value:ResumeReply}).value,true);}
-} else { errorCode = 'bootstrap_expired'; render(); }
+} else if (cached) { await resumeTab(); }
+else { errorCode = 'bootstrap_expired'; render(); }

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { HOST_LIMITS, RequestBudget } from "../host/limits.ts";
 import { HOST_ROUTES, HOST_ERROR_CODES, TOKEN_HEADER, type HostReply, type HostErrorCode } from "../host/protocol.ts";
 import { parseJsonEntry } from "../package/json.ts";
-import { ActionDefinitionSchemaV2, AnyStateSchema, RuleSchemaV2, WorldSchema } from "../world/schema.ts";
+import { ActionDefinitionSchemaV2, AnyStateSchema, ScheduleEntrySchema, RuleSchemaV2, WorldSchema } from "../world/schema.ts";
 import { ERROR_CODES } from "../world/types.ts";
 import { STRUCTURAL_CONSTRAINTS } from "../world/constraints.ts";
 import { LAYOUT_FRAME_NAME } from "../world/layout.ts";
@@ -15,7 +15,7 @@ import { checkResult, compactView, fullView, localize, mutationResult, type Lang
 import {HOST_TRANSACTION_MS} from '../host/mirror.ts';
 export const BRIDGE_DEADLINE_MS=HOST_LIMITS.requestTimeoutMs;
 export const BRIDGE_REOBSERVE_MS=3_000;
-if(BRIDGE_DEADLINE_MS<=HOST_TRANSACTION_MS)throw new Error('Bridge deadline must exceed the host transaction deadline');
+if(BRIDGE_DEADLINE_MS<=2*HOST_TRANSACTION_MS)throw new Error('Bridge deadline must exceed both host transaction deadlines');
 
 export class McpConfigurationError extends Error {
   readonly code: "host_rejected" | "token_file_unsafe" | "invalid_request";
@@ -79,18 +79,27 @@ const limitCount = z.strictObject({ limit: integer, used: integer });
 const limitsSchema = z.strictObject({ actions: limitCount.optional(), checks: limitCount.optional() });
 const action = z.strictObject({ name: z.string(), params: z.record(z.string(), z.union([z.string(), z.number().finite(), z.boolean(), z.null()])), baseStep: integer.optional() });
 /** Fail closed on unknown fields: a future host field never silently becomes an agent oracle. */
+const scheduledEntry = ScheduleEntrySchema.extend({ description: localized });
+const schedule = z.strictObject({
+  changes: integer,
+  entries: z.array(z.discriminatedUnion('status', [
+    scheduledEntry.extend({ status: z.literal('pending') }),
+    scheduledEntry.extend({ status: z.literal('done'), step: integer }),
+    scheduledEntry.extend({ status: z.literal('refused'), code: z.enum([...HOST_ERROR_CODES, ...ERROR_CODES]) }),
+  ])).min(1).max(16),
+});
 export const publicViewSchema = z.strictObject({
   schema: z.literal("practonaut.host/1"), sessionId: z.string(), revision: integer,
   world: z.strictObject({ id: z.string(), version: z.string(), adapterId: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/) }), seed: z.number().int(), variantId: z.string(),
   task: z.strictObject({ id: z.string(), title: localized, prompt: localized, conditions: z.array(condition), hintCount: integer }),
   tasks: z.array(z.strictObject({ id: z.string(), title: localized, level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), referenceActions: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() })), state: AnyStateSchema, hash: z.string(), step: integer,
   log: z.array(z.strictObject({ action, hash: z.string() })),
-  history: z.array(z.strictObject({ description: localized, actor: z.union([z.strictObject({ kind: z.literal('human') }), z.strictObject({ kind: z.literal('agent'), client: z.string().max(64) }), z.strictObject({ kind: z.literal('demonstration') })]), step: integer, action, hash: z.string(), effects: z.array(z.strictObject({ kind: z.string(), id: z.string() })), consequences: diagnosis, ruleIds: z.array(z.string()), mirrorConfirmed: z.boolean(), latencyMs: z.number().nonnegative() })),
+  history: z.array(z.strictObject({ description: localized, actor: z.union([z.strictObject({ kind: z.literal('human') }), z.strictObject({ kind: z.literal('agent'), client: z.string().max(64) }), z.strictObject({ kind: z.literal('demonstration') }), z.strictObject({ kind: z.literal('co-actor'), entry: integer.max(15) })]), step: integer, action, hash: z.string(), effects: z.array(z.strictObject({ kind: z.string(), id: z.string() })), consequences: diagnosis, ruleIds: z.array(z.string()), mirrorConfirmed: z.boolean(), latencyMs: z.number().nonnegative() })),
   // Either era's public action and rule shapes; a world/1 view is still held to world/1 exactly.
   actions: z.union([WorldSchema.shape.actions, z.array(ActionDefinitionSchemaV2).max(32)]), rules: z.union([WorldSchema.shape.rules, z.array(RuleSchemaV2).max(128)]), mirror: z.enum(["required", "off"]),
   mirrorHealth: z.strictObject({ status: z.enum(["available", "unavailable", "closed", "model-only"]), recoveries: integer }),
   practiceEvidence: z.boolean(), attempt: integer, hintsOpened: integer, demonstration: z.literal(true).optional(), hints: z.array(localized), result: checkSchema.nullable(), errors: diagnosis,
-  limits: limitsSchema.optional(),
+  limits: limitsSchema.optional(), schedule: schedule.optional(),
 });
 const effect = z.strictObject({ kind: z.string(), id: z.string() });
 /** A mutation answered without its view (`reply: "delta"`, PADR-0038); `changed` holds state objects. */

@@ -209,7 +209,10 @@ convert a private source grant into a CC0 compiled world. Local audit authorizat
 publication grant or a legal sufficiency judgment.
 
 A frame has id, deleted flag and name. A step has frameId, label, integer x/y/width/height and a
-licensed fontFamily. The label maps to real bound text in the adapter. An arrow has frameId and
+licensed fontFamily. The label maps to real bound text in the adapter: Excalidraw's `originalText` is
+the label; its `text` is the same label wrapped to the step, so both readers bound it by the label's
+4,096 characters without line feeds plus at most 4,096 line feeds of its own (a label at the limit
+wraps into a longer `text`; [PADR-0048](adr/0048-co-actor-scenario.md), addendum on wrapped labels). An arrow has frameId and
 nullable `from`/`to`; every non-null endpoint refers to a live step. A null end models a loose
 arrow observed in the real engine. An arrow with both ends null remains a live loose arrow unless
 explicitly disconnected. A disconnected arrow is a tombstone. App ids and derived geometry are
@@ -340,6 +343,17 @@ params substitute in labels, frame names, localized texts and literals. **Tasks*
 `conditionTexts`, one EN/DE sentence per top-level goal clause (exactly as many as clauses), which
 the Player shows instead of the formal narration.
 
+**Reserved task schedule (internal).** [PADR-0048](adr/0048-co-actor-scenario.md) defines an
+optional `schedule` with 1–16 entries. Each entry has a strictly increasing `after` count (1–1000)
+and an `action` with its declared `name` and exact `params`. An object parameter names a step by
+`{ "step": "Ship" }`, a frame by `{ "frame": "Intake" }` or an arrow by
+`{ "arrow": { "from": "Receive", "to": "Check" } }`. A nullable reference can also be null.
+Each target must identify one live start object in every case. The internal host substitutes
+variant tokens once and offsets action coordinates like start coordinates. The field has no
+default. Existing tasks keep their representation. The JSON schema describes the data shape,
+but public loading rejects scheduled worlds with `E_WORLD_INVALID` until the Player, recorder and
+independent verifier support the whole scenario. Omit the field for regular tasks.
+
 **Task set.** A world may name the task set it belongs to: `taskSet: { "id", "version" }`, with the
 patterns of the world's own `id` and `version`, optional and without a default
 ([PADR-0044](adr/0044-bench-report-v3.md) decision 3). A seed selects a variant case by the first 32
@@ -374,8 +388,9 @@ evaluated against the board like the goal). The checker judges the end state onl
 log and refuses a run beyond its task's limits.
 
 **Exports.** For world/2 the checker reads any Excalidraw drawing with a tolerant parser
-(`src/checker/scene.ts`): rectangles, ellipses and diamonds are steps (bound text is the label,
-absent text an empty label), any font, rotation, opacity and stroke style are ignored, colours map
+(`src/checker/scene.ts`): rectangles, ellipses and diamonds are steps (bound text is the label —
+its `originalText`, else its `text` — absent text an empty label; a `text` beside an `originalText`
+is only its wrapping and is bounded as above), any font, rotation, opacity and stroke style are ignored, colours map
 to the nearest palette name, the outermost group is the group, frames and magic frames are frames,
 an arrow's ends follow its bindings (a single head at the start reverses it). Free text, arrow
 labels, lines, images and other kinds are listed as `unmodeled` and ignored, never fatal; malformed

@@ -78,6 +78,11 @@ export type EffectKind = "create_step" | "set_label" | "set_position" | "create_
 export interface Rule { id: string; action: ActionName; status: "confirmed"; preconditions: Predicate[]; effects: EffectKind[]; evidence: EvidenceRef[] }
 export interface Localized { en: string; de: string }
 export interface ErrorClass { id: string; category: "rejected_by_app" | "accepted_but_violates_goal" | "suboptimal" | "unmodeled"; when: Predicate; explanation: Localized }
+export type ScheduleTarget = { step: string } | { frame: string } | { arrow: { from: string; to: string } };
+export interface ScheduleEntry {
+  after: number;
+  action: { name: ActionName; params: Record<string, Scalar | ScheduleTarget> };
+}
 export interface Task {
   id: string; title: Localized; prompt: Localized; initialState?: State; goal: Predicate; hints: Localized[]; errorClasses: ErrorClass[];
   /** world/2: one plain-language sentence per top-level goal clause (same order as `goal.args`). */
@@ -86,6 +91,8 @@ export interface Task {
   generatedBy?: GeneratedBy;
   /** world/2: public per-attempt limits the host enforces (PADR-0040). */
   limits?: TaskLimits;
+  /** world/2 only. Internal until every consumer supports schedule evidence (PADR-0048). */
+  schedule?: ScheduleEntry[];
 }
 /** At most `actions` accepted changes (act, undo, reset) and `checks` evaluated checks per attempt. */
 export interface TaskLimits { actions?: number; checks?: number }

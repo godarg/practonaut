@@ -4,6 +4,7 @@
  * Excalidraw library, and the draw.io library, which holds the same tasks, variant cases, texts,
  * steps, near misses and seeds in a draw.io world of the same task set. */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -139,14 +140,13 @@ export const loadLibraryOf = (app: LibraryApp): { world: World; library: Library
 /** Public list facts of a library task: its level and the length of the reference solution
  * (`practonaut tasks list` shows the same two). Never the solution itself. */
 export interface TaskListInfo { level: 1 | 2 | 3; referenceActions: number }
-/** The list facts for a world that is the bundled library (same id, version and tasks, in order);
- * any other world gets none. */
+/** Only the complete validated library world can use its reference lengths and levels.
+ * A local copy can keep every identifier while changing the task, goals or variants. */
 export function libraryTaskInfo(world: World, root?: string): Record<string, TaskListInfo> {
   const own = libraryOfWorld(world);
   if (!own) return {};
   const { world: bundled, library } = loadLibrary(root ?? own.root);
-  const same = world.version === bundled.version && world.tasks.length === bundled.tasks.length && world.tasks.every((task, index) => task.id === bundled.tasks[index]!.id);
-  if (!same) return {};
+  if (!isDeepStrictEqual(world, bundled)) return {};
   return Object.fromEntries(library.tasks.map(task => [task.id, { level: task.difficulty, referenceActions: task.actions }]));
 }
 /** Library task ids are plain names; a path-like argument is never a task. */

@@ -420,8 +420,10 @@ a step lifting when picked up, the pending connection's dashes flowing, the reco
 Not allowed: entrance animations on a plain re-render, parallax, animated backgrounds, confetti,
 infinite animation other than recording, skeleton shimmer and a pending connection.
 Because the player re-renders by replacing nodes, an entrance animation runs only for what *just
-happened* (a flag consumed by the render), never for every render. `prefers-reduced-motion` sets all
-durations to 0.01 ms.
+happened* (a flag consumed by the render), never for every render. With `prefers-reduced-motion`,
+animations run once for 0.01 ms and transitions are off. Giving all elements a nonzero transition
+duration would start transitions even for inherited text colours. Nested headings could then keep
+the previous theme's colour for several frames against the new background.
 
 ## 9. Component catalogue
 
@@ -491,6 +493,17 @@ Below the bar is the **stage**: one CSS grid with named areas. Nodes that must n
   secondary text, then one row: task picker (list picker, section 9: a pick switches at once; a sheet asks only
   when unsolved work on the board would be lost), "New variant", and the attempt as quiet footnote
   text on the right.
+- **Planned changes** (internal scenarios, PADR-0048). A quiet card names the actor once, with the
+  chip History and the head use ("Colleague (scripted)"), beside the host's count, and lists each
+  announced action. The outcome leads each entry as a status icon (§7.3: empty ring pending, check
+  applied, warning applied earlier and no longer in History, cross not applied) and a semibold
+  Subhead line; then "After your change N:" and the host's description, which names the plan as an
+  instruction ("Rename step …"), so a pending or refused entry never reads as done. A past or refused
+  entry adds what it means and what to do in a secondary Footnote; a refusal's code sits only behind
+  Technical details and is never spoken. A spoken refusal names the actor, then the outcome, the plan
+  and what it means. Keep a past action number distinct from the current history. Identify a scripted
+  colleague in History and, after their edit, in the head even at 320 px. Announce their changes
+  separately from the person's own. Explain whose edit Undo removes and what a reset or variant clears.
 - **One filled button.** Exactly one filled (accent) button is visible, chosen by state: "Check
   result" during the work (tinted before the first action and after a failed check until the board
   changes), "New variant" once the result has passed (placed in the Goal card under the verdict;
@@ -597,7 +610,15 @@ canvas.
 
 ### 10.4 Create
 
-A guided flow, not a form. Left: the **guide** (hero and a vertical stepper of six steps: Plan,
+The invitation in **Practice** describes the route the button opens. It follows the selected
+route when both are available. Tabs without author access have no invitation.
+
+The default **Create** view opens **Draw start and goal** directly. Two short notes above the
+drawing guide explain how to reuse steps via the **Practice** export and how to reopen saved
+repair projects. These are instructions, with no automatic recording or command execution.
+
+**Repair guide** (`--legacy-repair`, [PADR-0033](../adr/0033-product-direction-measurement-you-can-act-on.md)).
+Left: the **guide** (hero and a vertical stepper of six steps: Plan,
 Record, Review, Confirm, Goal, Finish). Right: the **engine** panel with the real editor, sticky.
 Each step is a card with a numbered marker that becomes a check when done and a ring when current;
 only the current step is open, completed steps collapse to a one-line summary and stay editable;
@@ -610,11 +631,11 @@ diagram** drawn from the recorded snapshots, with loose arrow ends visible, inst
 Rules show their evidence mark. Technical details (JSON, hashes, gesture indices) sit in
 disclosures titled "Technical details" and are not needed in the normal path.
 
-**Two ways, one place.** At the top of the guide two equal cards offer the ways to create:
+**With the compatibility switch**, two equal cards offer the ways to create:
 **Draw start and goal** and **Record a demonstration** (`aria-pressed` on the chosen card; a
-running recording keeps the record way; a new session opens on the record way, where saved projects
-live). The chosen way's guide follows below; neither way is a
-fallback hidden under the other.
+new compatibility session opens on the recording guide, where saved projects live).
+A running recording always keeps its Stop control and review path, including on reload when the
+host omits the switch metadata. The chosen guide follows below.
 
 **Drawing way (stepper).** The same `stepper()` with three steps: **Start**, **Goal**,
 **Exercise**. Start: "Start an empty drawing" (secondary) opens the real editor in author mode
@@ -968,6 +989,21 @@ The bar has its own row, the source label fits and empty takes explain how to re
 theme selector still shortens “Dunkel” at 320 px. Manual assistive technology and zoom checks
 were outside this review.
 
+### Practice, export and the way into Create
+
+On 2026-12-12 an independent Codex reviewer (@Brand) inspected 320 views on `b505255`.
+They covered creation, reconnecting, keyboard focus and the export guides for both apps,
+including the choice of original world. The review found no blockers, one major and no
+minors. Practice promised a repair demonstration even when Create opened two drawings.
+The invitation now describes the selected route. Practice-only tabs omit the invitation.
+The second review on `aa71678` passed with no findings across 176 views, including the
+invitation and destination before and after a manual switch from repair to drawing.
+A third review on `93805aa` passed with no findings across 32 views. When an editor font
+failed to load, the Create button was disabled. After a successful retry the button was
+active with its full focus ring visible. All rounds covered German and English, light and
+dark, at 320, 390, 1280 and 1366 px.
+These images do not establish timing, screen-reader behaviour or browser zoom support.
+
 ### Narrow theme selector and board colours
 
 On 2026-12-12 an independent Claude Opus reviewer passed `ceac221` with no blockers or majors.
@@ -990,6 +1026,26 @@ All 24 passed with no visible findings. The selector showed “System” with a 
 and room for the chevron. Automated checks also measure the other two labels. The wider type
 simulates differences in font metrics. The Linux job remains a separate check.
 
+### README images
+
+On 2026-12-12 an independent Codex reviewer inspected all six English captures in light
+and dark. The files generated from `3627852` match the six reviewed image hashes on
+`ec05d15`. Five files changed. The light inspector stayed identical. Both runs of
+`node tools/readme-images.ts` produced the same bytes. In an 830 px column the board
+labels measure 13.1 px. Five scripted actions leave six of eight conditions met.
+The report shows a historical consistency check on six runs over three instances.
+The review found no blockers or majors. One minor finding on the report's text
+alternative was resolved by naming the verification level. Mobile GitHub rendering,
+browser zoom and screen readers were outside this check.
+
+The technical review then found that the report used single density and its smallest
+text shrank to 9.05 px in the 830 px column. On `79efab3` the real report viewport is
+830 px wide and its smallest visible type measures 12 CSS px. Both 1660 × 1826 images
+and the revised README match the hashes checked by a second independent reviewer.
+The two images passed at full size and at 830 px, with no findings. The report table
+is complete. The six runs cover three instances. The smallest sampled text contrasts
+were 5.42:1 in dark and 5.67:1 in light. This was a local column-width check.
+
 ### Recording after retry
 
 On 2026-12-12 an independent Codex reviewer inspected 16 views on `cf71a5c` after a second
@@ -1009,14 +1065,58 @@ for the disclosure arrow. All 32 views passed with no findings. The two examples
 seed and repeat, with zero actions in the earlier run and one in the later run. The review
 covered the visible section after scrolling. Browser zoom and screen reader checks remain open.
 
+### Reuse from either library
+
+On 2026-12-12 an independent Codex reviewer inspected all 32 Chromium captures on
+`0c41505`. The two Create entry points were checked in English and German, in both
+themes, at 320, 390, 1280 and 1366 px. The default introduction names both libraries
+and directs readers to export their steps in Practice. At 320 px the English copy takes
+one more line (18 px). The guidance clears the header by 32 px at each width, with no
+clipping or horizontal overflow. The 16 repair views match `617f1ed` byte for byte.
+No visual findings. These static views do not test keyboard navigation.
+
+### Planned changes from a scripted colleague
+
+On 2026-12-12 an independent reviewer inspected 128 Chromium captures of the first version of the
+planned-changes states (PADR-0048): card, head, History, both dialogs, the historical and the
+refused entry, in English and German, both themes, at 320, 390, 1280 and 1366 px. No blocker, one
+major: each entry's description used the history wording, so a pending or refused entry and the
+spoken refusal read as if the colleague had already made the change. Attribution, focus, dialogs
+and wrapping had no further findings. The fix (`b10d9d9`) names the plan as an instruction and puts
+the outcome first. The author looked at 48 new captures of the pending, applied, historical and
+refused card in both languages and themes at 320, 390 and 1280 px, with no axe finding and no
+horizontal overflow. A fresh independent look at the fix, browser zoom and screen reader checks
+remain open.
+
+### Planned changes: refusal wording and outcome order
+
+On 2026-12-12 an independent reviewer looked again at the planned-changes fix on `b10d9d9`.
+The verdict was block, with one medium and five low findings. A refused entry showed the host's
+code in the card and spoke it aloud. Each outcome was smaller and lighter than its plan, so the
+four outcomes looked alike. Every entry restated the actor with a label that History and the head
+did not use. The strings sat outside the catalogue, and the German Undo title read stiffly. The
+captures covered four of the eight states. The fix (`0f6577b`, `0614102`) states a refusal in
+everyday words and keeps its code behind Technical details. Each entry now begins with a status
+shape and a semibold outcome. The card names the actor once with the History chip, and all strings
+moved into the catalogue. The author looked at 144 captures of all eight states on `0614102` in
+both languages and themes at 320, 390 and 1366 px. Six states also had 200 % text in the light
+theme. At 100 % text nothing overflowed, and no label left its card at either size. At 200 % text
+on 320 and 390 px the shell bar still overflows, as before, and narrow columns break “Technische
+Details” and the actor label inside words. A fresh independent reviewer passed this fix on
+`aba30cb` with three low findings: the announcement of an applied entry that has left History
+still says “Applied as action N”, the counted-changes line sits beside the actor chip, and the
+known shell-bar overflow at 200 % text. Browser zoom and screen reader checks remain open.
+
 ### Failed run details in wide fonts
 
 On 2026-12-12 the Ubuntu job for #111 broke “bestanden” and “Wiederholung” inside the word at
 320 px and 200% text, and wrapped the code “unchanged-start” at its hyphen. Ubuntu sets the
 report in a wider system font than macOS. In a card narrower than 10 rem the result, task, seed
-and repeat now step down to Footnote with the small status icon; the details and the code in a
-reason use regular weight from 20 rem down. The end-to-end checks repeat the disclosure in a wide
+and repeat now step down to Footnote with the small status icon and the details use regular
+weight; from 20 rem down the code in a reason uses regular weight. The end-to-end checks repeat the disclosure in a wide
 font (Verdana, else DejaVu Sans). The author rendered 64 Chromium views before and after (both
 languages and themes, system and wide font, 320 and 390 px at 200% text, 390 and 1280 px at
-100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. The
-independent review is still open.
+100%) and looked at the cards at 200% text. The 32 views at 100% text are pixel-identical. An
+independent reviewer passed the change with low findings: at 200 % text the result is now smaller
+than the reason below it, and above 200 % text or at 100 % text on narrow phones long words may
+still hyphenate, as §10.5 allows for prose.

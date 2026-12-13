@@ -5,6 +5,7 @@
 | Document | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | install, first task in the browser, the real-engine mirror, first agent, first bench |
+| [Turn a practice run into a reusable task](first-task.md) | try a pack, save your route, validate it and recheck the result in a development build |
 | [Agent guide](agent-guide.md) | connecting MCP agents, the seven tools, practice vs. bench |
 | [Benchmarks](benchmarks/README.md) | `practonaut bench` and `report`: options, agents, scoring, isolation, report format |
 | [GitHub Action](benchmarks/ci-action.md) | recheck two existing bench folders and fail CI on a regression or missing evidence |
@@ -59,7 +60,7 @@
 · [0045](adr/0045-adapter-registry-and-browser-shell.md) Adapter registry, named refusal of unknown applications, and a shared browser shell (proposed).
 · [0046](adr/0046-vendor-neutral-presets.md) Vendor-neutral presets: one registry, Codex and two loopback presets, client configuration that fails closed, and isolation only from each run's own stream (accepted).
 · [0047](adr/0047-bounded-spatial-predicates.md) Bounded spatial predicates: six layout operators over the judged geometry (accepted).
-· [0048](adr/0048-co-actor-scenario.md) Co-actor scenario: a scripted colleague edits the board mid-run (proposed).
+· [0048](adr/0048-co-actor-scenario.md) Co-actor scenario: a scripted colleague edits the board mid-run (accepted).
 · [0049](adr/0049-drawio-adapter.md) draw.io as application #2: a verified download behind the shared shell, the embed protocol only, declared structural constraints, and an independent `.drawio` reader (proposed).
 · [0050](adr/0050-browser-close-is-a-bounded-request.md) A browser close is a bounded request on top of Playwright's own forced end (accepted).
 · [0051](adr/0051-local-task-packs.md) Named local task packs (proposed).

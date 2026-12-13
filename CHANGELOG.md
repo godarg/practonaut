@@ -15,6 +15,17 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- The Player shows how to turn your own steps in Practice or the Excalidraw editor
+  into a task. It offers commands for bundled exercises and local CC0 world/2
+  folders or packages. See the [authoring guide](docs/authoring-guide.md).
+- After a temporary connection failure during reload, you can retry in the same
+  tab without repeating your last action.
+- Internal scenario host for scripted changes during a task ([PADR-0048](docs/adr/0048-co-actor-scenario.md)).
+  Ordinary practice and benchmarks still refuse scheduled worlds until all acceptance checks pass.
+  On that host the Player lists the colleague's announced changes with the outcome first and marks
+  who made each edit, EN and DE; `observe` and the Player describe a planned change as an
+  instruction ("Rename step …"), so a pending or refused one never reads as done.
+
 - `tasks from-session` checks a practice export from Excalidraw or draw.io against
   the original task and saves a new task pack with the demonstrated route.
 - `tasks from-scenes` now writes the reference with owner-only permissions on POSIX.
@@ -126,6 +137,9 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
+- **Create** opens the two-drawing workflow. For an earlier three-step repair
+  or a saved repair project, start `practonaut play --legacy-repair`.
+
 - `compare --verify` re-verifies its two reports at once instead of one after the other, so it takes
   about one report's re-verification; a refusal still names the baseline's failure before the
   candidate's.
@@ -146,9 +160,18 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- The checker reads an Excalidraw file whose step label is near the 4,096-character
+  limit. Excalidraw stores such a label wrapped, with extra line feeds, and both
+  readers refused the host's own export of a board the actions allow. Line feeds of
+  the wrapping now count on their own; the label limit is unchanged
+  ([PADR-0048](docs/adr/0048-co-actor-scenario.md), addendum on wrapped labels).
 - A rejected `compare --fail-on-regression --json` calculation now reports `ok: false`
   with its paired results and a `gate` reason. Exit codes stay the same. For automated
   checks require exit 0 and `gate: "clear"`. A short sample says `insufficient_repeats`.
+- The Player refuses a download that belongs to a different revision or sequence
+  of steps, even when both drawings look the same.
+- Keyboard focus returns to a visible control after closing a practice dialog.
+  The draw.io toolbar includes the visible labels in its accessible names.
 - `bench --recover` no longer refuses a bench whose agent had ended because Windows had given the
   agent's recorded process id to another process ("its agent (process N) still runs"), and no longer
   tells the user to `taskkill` a process it has not identified. `agent.pid` now records the agent's

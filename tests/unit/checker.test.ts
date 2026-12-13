@@ -100,6 +100,23 @@ test("export manipulation missing label, phantom frame, float geometry, type spo
   ];
   for (const change of changes) { const n = native(); change(n.elements as Array<Record<string, unknown>>); assert.throws(() => parseExcalidraw(JSON.stringify(n)), errorCode("artifact_invalid")); }
 });
+test("world/1 reads a label at the limit whose wrapped rendering is longer, and keeps every bound", () => {
+  // Measured on the pinned engine: a 4,096-character label without spaces wraps into a longer
+  // text (4,388 characters at this step's width); originalText keeps the label.
+  const label = "x".repeat(4096), wrapped = label.match(/.{1,14}/g)!.join("\n");
+  const read = (text: string, original: string) => {
+    const n = native(), t = (n.elements as Array<Record<string, unknown>>)[2]!;
+    t.text = text; t.originalText = original;
+    return parseExcalidraw(JSON.stringify(n));
+  };
+  assert.equal(wrapped.length, 4388);
+  assert.equal((read(wrapped, label).objects.A as { label: string }).label, label);
+  // The content stays at 4,096 in both fields, line feeds are bounded on their own, and the
+  // rendering still has to agree with the label.
+  for (const [text, original] of [[`${wrapped}x`, label], [wrapped, `${label}x`], [`x${"\n".repeat(4097)}`, "x"], [wrapped.replace("x", "y"), label]] as const)
+    assert.throws(() => read(text, original), errorCode("artifact_invalid"));
+  assert.equal((read(`x${"\n".repeat(4096)}`, "x").objects.A as { label: string }).label, "x");
+});
 test("session hash, world mismatch and forged success with empty history are rejected", () => {
   const w = world(); const session = { schema: "practonaut.session/1", world: { id: w.id, version: w.version }, seed: 0, taskId: "T1", toolVersion: "0.0.0", log: [], state: good, hash: stateHash(good) };
   assert.throws(() => checkSubmission(w, JSON.stringify(session)), errorCode("artifact_invalid"));

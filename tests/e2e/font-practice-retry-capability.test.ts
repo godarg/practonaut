@@ -59,7 +59,7 @@ async function runCase(t:TestContext,language:Language,id:CaseId):Promise<void>{
  try{
   directory=await mkdtemp(join(await realpath(tmpdir()),'pn-p1-regression-runtime-'));
   const world=validateWorld(JSON.parse(await readFile('examples/worlds/flow-diagram/world.json','utf8')));
-  const hostCreation=startHost(world,{phase3:true,mirror:'required',taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')}).then(async value=>{host=value;if(closing)await value.close();return value;});constructors.add(hostCreation);void hostCreation.finally(()=>constructors.delete(hostCreation)).catch(()=>{});await stage(hostCreation);
+  const hostCreation=startHost(world,{phase3:true,legacyRepair:true,mirror:'required',taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')}).then(async value=>{host=value;if(closing)await value.close();return value;});constructors.add(hostCreation);void hostCreation.finally(()=>constructors.delete(hostCreation)).catch(()=>{});await stage(hostCreation);
   const browserCreation=launchBrowser({headless:true,timeout:BROWSER_BOUNDS.launch,handleSIGINT:false,handleSIGTERM:false,handleSIGHUP:false}).then(async value=>{browser=value;if(closing)await closeBrowser(value);return value;});constructors.add(browserCreation);void browserCreation.finally(()=>constructors.delete(browserCreation)).catch(()=>{});await stage(browserCreation);
   context=await stage(browser!.newContext({viewport:{width:1280,height:900},colorScheme:'light',reducedMotion:'reduce',serviceWorkers:'block'}));await stage(context.addInitScript(passiveProbe));page=await stage(context.newPage());
   const allowed=new Set([host!.origin]);

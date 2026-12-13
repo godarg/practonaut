@@ -19,7 +19,7 @@ test('rendered board labels stay at least 12px across window widths', { timeout:
 });
 
 test('Create fields focused by keyboard are not covered by the action footer', { timeout: 120_000 }, async () => {
-  const s = await startPlayer();
+  const s = await startPlayer({ legacyRepair: true });
   try {
     await [...PLAYER_STATES,...CREATE_PROGRESS_STATES].find(state => state.id==='create-initial')!.enter(s);
     for (const size of [{width:1280,height:900},{width:390,height:844},{width:640,height:450}]) {
@@ -96,7 +96,7 @@ test('review states which occur below the page top declare viewport anchors', ()
 });
 
 test('saved-project confirmation is reached after every theme and language change',{timeout:60_000},async()=>{
-  const s=await startPlayer();
+  const s=await startPlayer({ legacyRepair: true });
   try{
     const state=CREATE_PROGRESS_STATES.find(state=>state.id==='create-saved-delete')!;
     for(const theme of ['light','dark'] as const)for(const language of ['en','de'] as const){
@@ -108,7 +108,7 @@ test('saved-project confirmation is reached after every theme and language chang
 });
 
 test('leaving the declared reconnecting state releases its fault before Create',{timeout:30_000},async()=>{
-  const s=await startPlayer();
+  const s=await startPlayer({ legacyRepair: true });
   try{
     await PLAYER_STATES.find(state=>state.id==='practice-reconnecting')!.enter(s);
     assert.equal(await s.page.getByTestId('stream-recovering').count(),1);
@@ -159,7 +159,7 @@ test('forced colours keep the system contrast on selected controls',async()=>{
 });
 
 test('failed editor transition focuses a visible retry action',{timeout:60_000},async()=>{
-  const s=await startPlayer();
+  const s=await startPlayer({ legacyRepair: true });
   try{
     await CREATE_PROGRESS_STATES.find(state=>state.id==='create-editor-error')!.enter(s);
     const result=await s.page.getByTestId('engine-retry').evaluate(element=>{
@@ -170,7 +170,7 @@ test('failed editor transition focuses a visible retry action',{timeout:60_000},
 });
 
 test('German technical details remain clickable below the sticky editor',{timeout:120_000},async()=>{
-  const s=await startPlayer();
+  const s=await startPlayer({ legacyRepair: true });
   try{
     await setLanguage(s.page,'de');
     await CREATE_PROGRESS_STATES.find(state=>state.id==='create-advanced')!.enter(s);
@@ -180,7 +180,7 @@ test('German technical details remain clickable below the sticky editor',{timeou
 
 
 test('failed project deletion is reached after the preceding sheet was dismissed',{timeout:60_000},async()=>{
- const s=await startPlayer();
+ const s=await startPlayer({ legacyRepair: true });
  try{
   await CREATE_PROGRESS_STATES.find(state=>state.id==='create-saved-delete')!.enter(s);
   await s.page.keyboard.press('Escape');
@@ -189,4 +189,45 @@ test('failed project deletion is reached after the preceding sheet was dismissed
   assert.equal(await s.page.getByTestId('project-delete-dialog').evaluate(element=>(element as HTMLDialogElement).open),true);
   for(const language of ['de','en'] as const){await setLanguage(s.page,language);await CREATE_PROGRESS_STATES.find(state=>state.id==='create-saved-delete-error')!.enter(s);assert.equal(await s.page.getByTestId('project-delete-error').count(),1);}
  }finally{await s.close();}
+});
+
+test('reduced motion keeps headings readable on every frame of a theme change', { timeout: 60_000 }, async () => {
+  for (const legacyRepair of [false, true]) {
+    const s = await startPlayer({ width: 320, height: 844, legacyRepair });
+    try {
+      const { page } = s;
+      for (const create of [false, true]) {
+        if (create) {
+          await page.getByTestId('mode-author').click();
+          await page.getByTestId(legacyRepair ? 'recovery-title' : 'two-scenes-blank').waitFor();
+        }
+        for (const theme of ['dark', 'light']) {
+          const stale = await page.getByTestId('theme-select').evaluate(async (node, { theme, create }) => {
+            // Observe from the change event itself. Waiting for the last frame hides stale
+            // inherited colours on headings whose backgrounds already switched.
+            const select = node as HTMLSelectElement;
+            select.value = theme;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            if (document.documentElement.dataset.theme !== theme) throw new Error('theme did not change');
+            const colour = document.createElement('canvas').getContext('2d')!;
+            colour.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--pn-color-text');
+            const expected = colour.fillStyle;
+            const selector = create ? '.create-hero__title, .engine-panel__title, .engine-empty__title' : '.practice-head__title';
+            const failures: string[] = [];
+            for (let frame = 1; frame <= 8; frame++) {
+              await new Promise(resolve => requestAnimationFrame(resolve));
+              const headings = [...document.querySelectorAll<HTMLElement>(selector)].filter(el => el.offsetHeight);
+              if (headings.length !== (create ? 3 : 1)) throw new Error('missing heading');
+              for (const heading of headings) {
+                colour.fillStyle = getComputedStyle(heading).color;
+                if (colour.fillStyle !== expected) failures.push(`frame ${frame}: ${heading.className} ${colour.fillStyle} instead of ${expected}`);
+              }
+            }
+            return failures;
+          }, { theme, create });
+          assert.deepEqual(stale, [], JSON.stringify({ legacyRepair, create, theme, stale }));
+        }
+      }
+    } finally { await s.close(); }
+  }
 });

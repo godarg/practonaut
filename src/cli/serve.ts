@@ -32,7 +32,7 @@ export type MirrorChoice = MirrorMode | 'auto';
 /** The world that ships with the package; `practonaut` and `practonaut play` start it. */
 export const BUNDLED_WORLD = fileURLToPath(new URL('../../examples/worlds/flow-diagram/', import.meta.url));
 
-export interface ServeArguments { source: string; seed: number; taskId?: string; mirror: MirrorChoice; open: boolean; requireOffline: boolean; checks?: number }
+export interface ServeArguments { source: string; seed: number; taskId?: string; mirror: MirrorChoice; open: boolean; requireOffline: boolean; checks?: number; legacyRepair?: boolean }
 /** `--checks <n>`: checks allowed per attempt, 0 … 1000 (a task's own limit can only be lowered). */
 export function checksOption(value: string): number {
   if (!/^\d{1,4}$/.test(value) || Number(value) > 1000) throw new RuntimeError('usage', cliText('checksUsage'));
@@ -45,9 +45,11 @@ export function parseServeArguments(given: string[]): ServeArguments {
   const seen = new Set<string>();
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === '--require-offline' || arg === '--no-open') {
+    if (arg === '--require-offline' || arg === '--no-open' || arg === '--legacy-repair') {
       if (seen.has(arg)) throw new RuntimeError('usage', cliText('optionDuplicate', { option: arg }));
-      seen.add(arg); if (arg === '--no-open') open = false; else requireOffline = true;
+      seen.add(arg);
+      if (arg === '--no-open') open = false;
+      if (arg === '--require-offline') requireOffline = true;
     } else if (['--seed', '--task', '--mirror', '--checks'].includes(arg)) {
       if (seen.has(arg)) throw new RuntimeError('usage', cliText('optionDuplicate', { option: arg }));
       seen.add(arg); const value = args[++i];
@@ -65,7 +67,7 @@ export function parseServeArguments(given: string[]): ServeArguments {
     else if (source !== undefined) throw new RuntimeError('usage', cliText('serveUsage'));
     else source = arg;
   }
-  return { source: source ?? BUNDLED_WORLD, seed, mirror, open, requireOffline, ...(taskId ? { taskId } : {}), ...(checks !== undefined ? { checks } : {}) };
+  return { source: source ?? BUNDLED_WORLD, seed, mirror, open, requireOffline, ...(seen.has('--legacy-repair') ? { legacyRepair: true } : {}), ...(taskId ? { taskId } : {}), ...(checks !== undefined ? { checks } : {}) };
 }
 
 /** `sandbox: false` marks a mirror whose Chromium runs without its sandbox (Linux fallback, PADR-0032).
@@ -214,7 +216,7 @@ export async function commandServe(args: string[], registry: AdapterRegistry = A
   // Only the example that ships with the package offers the demonstration (never a library task).
   const demonstration = options.source === BUNDLED_WORLD;
   const { host, mirror } = await startHostWithMirror(options.mirror, await resolveMirror(options.mirror, undefined, world, registry), (mode, notice) =>
-    startHost(world, { seed: options.seed, mirror: mode, requireOffline: options.requireOffline, phase3: true, tokenDirectory: paths.host, localDirectory: paths.home, demonstration, ...(notice ? { modelOnly: notice } : {}), ...(options.taskId ? { taskId: options.taskId } : {}), ...(options.checks !== undefined ? { checks: options.checks } : {}) }), registry);
+    startHost(world, { seed: options.seed, mirror: mode, requireOffline: options.requireOffline, phase3: true, legacyRepair: options.legacyRepair === true, tokenDirectory: paths.host, localDirectory: paths.home, demonstration, ...(notice ? { modelOnly: notice } : {}), ...(options.taskId ? { taskId: options.taskId } : {}), ...(options.checks !== undefined ? { checks: options.checks } : {}) }), registry);
   process.stderr.write(fallbackNotice(mirror, registry));
   // At most one private launcher file exists; it is removed with its code's lifetime or at exit.
   let launcher: Awaited<ReturnType<typeof writePreferredLauncher>> | undefined; let launcherTimer: ReturnType<typeof setTimeout> | undefined;

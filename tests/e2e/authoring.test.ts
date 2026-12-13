@@ -20,7 +20,7 @@ async function heldAuthorCredential(page:Page):Promise<string>{
 async function setup(width=1280,theme:'light'|'dark'='light',localeDelay=0) {
  const directory=await mkdtemp(join(await realpath(tmpdir()),'pn-phase3-'));
  const world=validateWorld(JSON.parse(readFileSync('examples/worlds/flow-diagram/world.json','utf8')));
- const host=await startHost(world,{phase3:true,requireOffline:process.env.PN_REQUIRE_OFFLINE==='1',taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')});
+ const host=await startHost(world,{phase3:true,legacyRepair:true,requireOffline:process.env.PN_REQUIRE_OFFLINE==='1',taskId:'T3',seed:42,localDirectory:directory,tokenDirectory:join(directory,'credentials')});
  const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width,height:1000},colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});
  const external:string[]=[],allowed=new Set([host.origin]);const page=await context.newPage();
  await context.route('**/*',async route=>{

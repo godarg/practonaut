@@ -17,6 +17,7 @@ import { parseJsonEntry } from '../package/json.ts';
 import { PACKAGE_VERSION } from '../version.ts';
 import { BENCH_REFERENCES_FILE, BENCH_SCHEMA_V3, validateBenchReport, type SessionReportV3, type SessionRunV3 } from '../bench/report.ts';
 import { toView } from '../bench/view.ts';
+import { lostProbeJudgement, probeFile, type ScenarioProbe } from '../bench/scenario-bench.ts';
 import { verifyBenchV3 } from '../bench/verify.ts';
 import { clientFailure, hashFile, MAX_LOG_BYTES, readLogHead, wholeLog } from '../bench/evidence.ts';
 import { ReferencesFileSchema, readOracleFile, readRegularFile, worldFromPackage } from '../bench/world.ts';
@@ -190,18 +191,23 @@ export async function rederivedFailure(runFolder: string, run: { failure?: unkno
  * the failure each infra_error run's stdout gives that parser, and with `sessions` the judged sessions
  * the development digest reads. A run that was not re-derived stays the report's claim: never attested.
  */
-export async function readGateReport(path: string, sessions = false): Promise<GateReport> {
+export async function readGateReport(path: string, sessions = false, probe?: ScenarioProbe): Promise<GateReport> {
   const report = validateBenchReport(parseJsonEntry(await readFile(path), 'report.json', 64));
   if (toView(report).readFrom !== BENCH_SCHEMA_V3) refuse('report_not_v3', `${basename(path)} is a ${safeText(report.schema)} report; a 0.3.0 round reads ${BENCH_SCHEMA_V3} reports only`);
   if ((report as { verdictLevel?: string }).verdictLevel !== 'session') refuse('artifact_level_unavailable', `${basename(path)} is an artifact-level report; this Practonaut gates session-level units only (artifact mode comes with its own change)`);
-  const verified = await verifyBenchV3(report as SessionReportV3, dirname(path), libraryWorld);
+  const verified = await verifyBenchV3(report as SessionReportV3, dirname(path), libraryWorld, probe);
   const value = report as SessionReportV3, folder = dirname(path);
+  if (probe && lostProbeJudgement(probe, value))
+    refuse('report_invalid', 'a previously judged run lost evidence. Restore its original files before checking the gate');
   const failures = new Map<string, RederivedFailure | null>();
   for (const run of value.runs) if (run.status === 'infra_error') failures.set(run.id, await rederivedFailure(join(folder, run.id), run));
   const read = new Map<string, DigestSession>();
   if (sessions) for (const run of value.runs) {
     if (!run.artifacts) continue;
-    const session = parseJsonEntry(await readFile(join(folder, run.id, RUN_ARTIFACTS.session)), 'session.json', 64) as { hash?: unknown; log?: unknown };
+    const bytes = probe ? await probeFile(join(folder, run.id), RUN_ARTIFACTS.session)
+      : await readFile(join(folder, run.id, RUN_ARTIFACTS.session));
+    if (!bytes || sha256Hex(bytes) !== run.artifacts.session) return refuse('report_invalid', 'session changed after verification');
+    const session = parseJsonEntry(bytes, 'session.json', 64) as { hash?: unknown; log?: unknown };
     if (typeof session.hash !== 'string' || !Array.isArray(session.log)) refuse('report_invalid', `run ${run.id}: its session has no state hash and action log`);
     read.set(run.id, { hash: session.hash as string, log: session.log });
   }

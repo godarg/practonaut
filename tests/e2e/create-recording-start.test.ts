@@ -12,7 +12,7 @@ after(async () => { await browser?.close(); });
 test("create: starting a recording keeps the record step in place", { timeout: 300_000 }, async () => {
   browser = await chromium.launch({ headless: true });
   for (const desktop of [1280, 1366]) {
-    const s = await startPlayer({ browser, width: desktop, height: 900 });
+    const s = await startPlayer({ legacyRepair: true, browser, width: desktop, height: 900 });
     try {
       await setLanguage(s.page, "de");
       const prepared = CREATE_PROGRESS_STATES.find(state => state.id === "create-plan-prepared");
@@ -76,7 +76,7 @@ test("create: starting a recording keeps the record step in place", { timeout: 3
 });
 
 test("create: a refused start keeps the guide in view and retry anchors before the error disappears", async () => {
-  const s = await startPlayer({ width: 1366, height: 900 });
+  const s = await startPlayer({ legacyRepair: true, width: 1366, height: 900 });
   const { page } = s;
   try {
     await setLanguage(page, "en");
@@ -179,7 +179,7 @@ test("create: a refused start keeps the guide in view and retry anchors before t
 });
 
 test("create: a late transition cannot pull the guide past the recording bar", async () => {
-  const s = await startPlayer({ width: 1366, height: 900 });
+  const s = await startPlayer({ legacyRepair: true, width: 1366, height: 900 });
   const { page } = s;
   try {
     await setLanguage(page, "de");
