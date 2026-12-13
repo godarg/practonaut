@@ -145,6 +145,10 @@ draw.io AG.
   platform, measured for the pinned browser; `setup --help` names that range.
 - **Create** opens the two-drawing workflow. For an earlier three-step repair
   or a saved repair project, start `practonaut play --legacy-repair`.
+- The [first challenge round](docs/benchmarks/challenge/findings.md) is explained in plain language:
+  on each of five task families the strongest model solved every held-out instance, so none
+  qualified for the challenge tier. A unit test checks its numbers against the preregistration,
+  ledger and gate reports.
 
 - `compare --verify` re-verifies its two reports at once instead of one after the other, so it takes
   about one report's re-verification; a refusal still names the baseline's failure before the
