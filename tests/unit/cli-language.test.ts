@@ -36,3 +36,10 @@ test('missing recording returns a bounded code rather than an OS stack/path', ()
   assert.match(error.message, /nicht vorhanden/);
   assert.doesNotMatch(r.stderr, /ENOENT|\/Users\/|at commandRecord|node:internal/);
 });
+test('bench --help says what a second and a third Ctrl+C do, in both languages', () => {
+  const en = cli(['bench', '--help']).stdout.replace(/\s+/g, ' '), de = cli(['--lang', 'de', 'bench', '--help']).stdout.replace(/\s+/g, ' ');
+  assert.match(en, /A second Ctrl\+C kills the agent's process group \(on Windows its tree\), waits up to 5 s for its proven end and exits without a report; a third exits at once\./);
+  assert.doesNotMatch(en, /second Ctrl\+C stops at once/);
+  assert.match(de, /Ein zweites Strg\+C beendet die Prozessgruppe des Agenten \(unter Windows seinen Prozessbaum\), wartet bis zu 5 s auf das belegte Ende und beendet ohne Bericht; ein drittes sofort\./);
+  assert.doesNotMatch(de, /zweites Strg\+C beendet sofort/);
+});

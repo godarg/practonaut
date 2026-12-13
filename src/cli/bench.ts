@@ -317,13 +317,20 @@ export async function commandBench(args: string[], extra: { guard?: StartGuard; 
   // Ctrl+C, SIGTERM and SIGHUP stop the bench in order: the running agent (its whole process group or
   // tree) is ended, its session host closes and removes its token file, and the runs that finished
   // are written as a partial report. The default handler would kill only this process. A second
-  // signal does not wait for that: it ends the running agent's group and exits at once, without a report.
+  // signal does not wait for that: it ends the running agent's group (tree), removes its agent.pid once
+  // that end is proven, and exits without a report once the end is proven or its bound (5 s) has passed
+  // (an unproven end is said); a third exits at once.
   const stop = new AbortController();
+  let forced = false;
   const onSignal = (): void => {
     if (!stop.signal.aborted) { process.stderr.write(cliText('benchInterrupting')); stop.abort(); return; }
-    killRunningAgents();
-    process.stderr.write(cliText('benchForcedStop'));
-    process.exit(EXIT_INTERRUPTED);
+    if (forced) process.exit(EXIT_INTERRUPTED);
+    forced = true;
+    void killRunningAgents().then(ended => {
+      process.stderr.write(cliText('benchForcedStop'));
+      if (!ended) process.stderr.write(cliText('benchForcedStopUnproven'));
+      process.exit(EXIT_INTERRUPTED);
+    });
   };
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
   for (const name of signals) process.on(name, onSignal);

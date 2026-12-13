@@ -75,7 +75,7 @@ test('a bench interrupted in its only run lists that run as not judged and exits
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
-test('a second Ctrl+C stops at once: the agent that ignores SIGTERM is killed, no report, exit 130', { timeout: 120_000, skip: process.platform === 'win32' }, async () => {
+test('a second Ctrl+C stops without waiting for the grace period: the agent that ignores SIGTERM is killed, its id removed, no report, exit 130', { timeout: 120_000, skip: process.platform === 'win32' }, async () => {
   const state = await mkdtemp(join(realpathSync(tmpdir()), 'pn-force-')), home = await mkdtemp(join(realpathSync(tmpdir()), 'pn-force-home-'));
   let agent: number | undefined;
   try {
@@ -87,24 +87,29 @@ test('a second Ctrl+C stops at once: the agent that ignores SIGTERM is killed, n
     agent = (JSON.parse(await readFile(join(state, 'pids.json'), 'utf8')) as { agent: number }).agent;
     const exited = once(bench, 'exit') as Promise<[number | null]>;
     bench.kill('SIGINT');
-    assert.ok(await until(() => stderr.includes('press Ctrl+C again to stop at once'), 5_000), stderr);
+    assert.ok(await until(() => stderr.includes('press Ctrl+C again to stop without a report'), 5_000), stderr);
     // The first interrupt alone would wait for the agent's 3-second kill grace period.
     const second = Date.now(); bench.kill('SIGINT');
     const [code] = await exited;
     assert.ok(Date.now() - second < 1_500, `exited ${Date.now() - second} ms after the second interrupt`);
-    assert.equal(code, 130, stderr); assert.match(stderr, /stopped at once \(second interrupt\)/);
+    assert.equal(code, 130, stderr); assert.match(stderr, /stopped \(second interrupt; a third stops at once\)/);
     assert.ok(await until(() => !alive(agent!), 2_000), 'the agent is gone');
     assert.equal(existsSync(out), false, 'no report');
+    // The forced stop proved the group's end, so the run folder no longer names the agent.
+    const benches = await readdir(join(home, 'bench'));
+    assert.equal(existsSync(join(home, 'bench', benches[0]!, 'connect-s1-r1', 'agent.pid')), false, 'the proven end removed agent.pid before the exit');
+    assert.ok(existsSync(join(home, 'bench', benches[0]!, 'connect-s1-r1', 'agent.stdout')), 'the run folder is the one the agent ran in');
   } finally {
     if (agent) try { process.kill(agent, 'SIGKILL'); } catch { /* gone */ }
     await rm(state, { recursive: true, force: true }); await rm(home, { recursive: true, force: true });
   }
 });
 
-test('Windows: a timed-out or interrupted agent is ended with its whole process tree', () => {
-  const calls: Array<[string, string[]]> = [], kills: Array<[number, string]> = [];
-  killProcessTree(4242, 'SIGTERM', 'win32', (command, args) => calls.push([command, args]), (pid, signal) => kills.push([pid, signal]));
-  assert.deepEqual(calls, [['taskkill', ['/pid', '4242', '/T', '/F']]]); assert.equal(kills.length, 0);
-  killProcessTree(4242, 'SIGTERM', 'linux', (command, args) => calls.push([command, args]), (pid, signal) => kills.push([pid, signal]));
+test('Windows: a timed-out or interrupted agent is ended with its whole process tree', async () => {
+  const calls: Array<[string, string[]]> = [], kills: Array<[number, string | 0]> = [];
+  const deps = { run: async (command: string, args: string[]) => { calls.push([command, args]); return 0; }, kill: (pid: number, signal: NodeJS.Signals | 0) => { kills.push([pid, signal]); }, env: { SystemRoot: 'C:\\Windows' } };
+  await killProcessTree(4242, 'SIGTERM', 'win32', deps);
+  assert.deepEqual(calls, [['C:\\Windows\\System32\\taskkill.exe', ['/pid', '4242', '/T', '/F']]]); assert.equal(kills.length, 0);
+  await killProcessTree(4242, 'SIGTERM', 'linux', deps);
   assert.deepEqual(kills, [[-4242, 'SIGTERM']], 'POSIX signals the process group');
 });

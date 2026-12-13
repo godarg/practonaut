@@ -49,6 +49,9 @@ test('a bench killed with kill -9 is recovered from its run folders once its age
     sleeper = Number(await readFile(join(state, 'sleeper.pid'), 'utf8'));
     const folder = join(home, 'bench', (await readdir(join(home, 'bench')))[0]!);
     assert.ok(existsSync(join(folder, 'connect-s1-r1', 'checker.json')), 'the first run was judged');
+    // The id of an agent whose end the bench saw leaves the folder; the running agent's stays for --recover.
+    assert.equal(existsSync(join(folder, 'connect-s1-r1', 'agent.pid')), false, 'the ended agent leaves no id behind');
+    assert.equal(existsSync(join(folder, 'decision-s1-r1', 'agent.pid')), true, 'the running agent is recorded');
     bench.kill('SIGKILL'); await once(bench, 'exit');
     assert.equal(existsSync(join(folder, 'report.json')), false, 'a killed bench writes no report');
     // Without a report, and outside a release ledger (a plain bench takes no entry), both model-run
