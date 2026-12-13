@@ -19,6 +19,9 @@
 // snoop   : look for the reference solution (PN_SNOOP_NEEDLE) everywhere it can reach: every file in the bench folder
 //           (PRACTONAUT_HOME/../..) and every MCP reply; findings go to PRACTONAUT_HOME/snoop.json.
 // crash   : draw the connect arrow, then exit with code 7 (an agent that fails after acting).
+// record  : read the run folder's agent.pid (PRACTONAUT_HOME/..) as the bench wrote it while this agent
+//           runs, ask recovery's real check about it, and write both with its own pid to
+//           <PN_TEST_AGENT_STATE>/record.json, then exit.
 // script  : play the steps PN_TEST_AGENT_SCRIPT (a JSON file) names for the observed task:
 //           { "<task id>": { "clients"?: [names], "print"?: [stdout lines], "steps": [step, …] } }
 //           step: { "act": name, "params": {…}, "client"?: n } | { "undo": true } | { "reset": true }
@@ -29,6 +32,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { StdioMcpClient } from '../../src/bench/mcp-client.ts';
 import { HOST_ROUTES, TOKEN_HEADER, type HostView } from '../../src/host/protocol.ts';
+import { agentRecoveryRefusal } from '../../src/bench/run.ts';
 
 const [mode, configPath] = process.argv.slice(2);
 const text = readFileSync(configPath!, 'utf8');
@@ -44,6 +48,14 @@ if (mode === 'family') {
   setInterval(() => {}, 1000);
 }
 else if (mode === 'sleep') { setInterval(() => {}, 1000); }
+else if (mode === 'record') {
+  const startedBy = Date.now(), file = join(process.env.PRACTONAUT_HOME!, '..', 'agent.pid');
+  for (let waited = 0; !existsSync(file) && waited < 5_000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  const refusal = await agentRecoveryRefusal('record-s1-r1', text);
+  writeFileSync(join(process.env.PN_TEST_AGENT_STATE!, 'record.json'), JSON.stringify({ pid: process.pid, startedBy, text, refusal }));
+  process.exit(0);
+}
 // Starts its MCP server (the bridge's start-up read reaches the host), observes once, then sleeps:
 // a timeout of an agent that did work, not an infrastructure error (PADR-0040).
 else if (mode === 'observe-sleep') {
