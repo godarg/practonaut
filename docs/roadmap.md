@@ -377,8 +377,10 @@ are accepted whenever they are ready.
    with ("works with draw.io"; "draw.io is a registered trademark; Practonaut is not affiliated
    with, endorsed or sponsored by draw.io Ltd or draw.io AG"), no logo, no "draw.io" in product or
    package names. The draw.io README (read 2026-10-18) names draw.io Ltd (previously JGraph) and
-   draw.io AG as owners and asks for prior written permission to use the trademark; whether to ask
-   first is the maintainer's decision, made before any release or post names draw.io. *Acceptance:* the 16 library
+   draw.io AG as owners and asks for prior written permission to use the trademark. The maintainer
+   decided on 2026-12-12 that releases, documentation and posts may name draw.io this way without a
+   prior written request; if the trademark holders object, the naming is reviewed
+   ([PADR-0049](adr/0049-drawio-adapter.md) decision 9.3). *Acceptance:* the 16 library
    tasks and every challenge family published at the time pass with the oracle and fail with near
    misses on draw.io (three runs agree), re-checked before the release; one report shows the same
    tasks on both apps.

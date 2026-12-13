@@ -5,13 +5,14 @@ All notable changes are recorded here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-### Changed
 
-- Opening the Excalidraw editor no longer triggers a Content Security Policy violation.
-  The editor uses Zod's interpreter from startup, with the same strict script policy.
-- Playwright 1.66.0 (Chromium headless shell 160) and the MCP SDK 2.5.0 replace Playwright 1.64.1
-  and MCP SDK 2.3.1. `practonaut setup` now downloads about 109 to 140 MB depending on the
-  platform, measured for the pinned browser; `setup --help` names that range.
+## [0.3.0-dev.2] - 2026-12-13
+
+0.3.0-dev.1 was not published, so this prerelease also contains every change listed under
+[0.3.0-dev.1](https://github.com/godarg/practonaut/blob/v0.3.0-dev.2/CHANGELOG.md#030-dev1---2026-12-12);
+the changes below are relative to it. Practonaut works with Excalidraw and draw.io. draw.io is a
+registered trademark; Practonaut is not affiliated with, endorsed or sponsored by draw.io Ltd or
+draw.io AG.
 
 ### Added
 
@@ -123,7 +124,7 @@ All notable changes are recorded here. The format follows
     11.8 px at 1280 px and 7.8 px at 320 px wide). draw.io's picture is shown as draw.io drew it, its
     own font on a light ground in both themes, with no dark-mode filter; the note under the pair says
     how the target schematic differs. A report or compare page that names draw.io, and a draw.io
-    session's Player under "Rules and origins", carry the interim trademark notice once, EN and DE.
+    session's Player under "Rules and origins", carry the trademark notice once, EN and DE.
   - [Historical measurements](docs/benchmarks/drawio/README.md) on `43e7416` cover three conformance
     runs and both libraries with the oracle and `--mirror required`. All 48 task identities paired
     with identical outcomes on that build. The release requires fresh measurements.
@@ -137,8 +138,17 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
+- Opening the Excalidraw editor no longer triggers a Content Security Policy violation.
+  The editor uses Zod's interpreter from startup, with the same strict script policy.
+- Playwright 1.66.0 (Chromium headless shell 160) and the MCP SDK 2.5.0 replace Playwright 1.64.1
+  and MCP SDK 2.3.1. `practonaut setup` now downloads about 109 to 140 MB depending on the
+  platform, measured for the pinned browser; `setup --help` names that range.
 - **Create** opens the two-drawing workflow. For an earlier three-step repair
   or a saved repair project, start `practonaut play --legacy-repair`.
+- The [first challenge round](docs/benchmarks/challenge/findings.md) is explained in plain language:
+  on each of five task families the strongest model solved every held-out instance, so none
+  qualified for the challenge tier. A unit test checks its numbers against the preregistration,
+  ledger and gate reports.
 
 - `compare --verify` re-verifies its two reports at once instead of one after the other, so it takes
   about one report's re-verification; a refusal still names the baseline's failure before the
@@ -247,6 +257,9 @@ All notable changes are recorded here. The format follows
   before (every write starts from the empty model).
 
 ## [0.3.0-dev.1] - 2026-12-12
+
+This version was never published to npm (its release run was cancelled); 0.3.0-dev.2 contains
+its changes.
 
 Check `npm view practonaut dist-tags` before using the preview. Only a published prerelease
 appears on `next`. The [development archive](docs/release.md#5-try-a-development-build) can be installed separately. The changes below are relative to 0.2.0.
