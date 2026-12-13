@@ -105,8 +105,10 @@ Node version that ships a recent npm. See npm's
    counts in the release notes. Submit these files through a pull request. Keep the measured
    commit distinct from the commit recording the evidence. After merge, check the final
    revision before tagging. Repeat the measurements if the code or packaged runtime inputs
-   changed. Until the maintainer has decided the naming question
-   (PADR-0049 decision 9.3), no release names draw.io.
+   changed. Release notes may name draw.io descriptively ("works with draw.io") with the notice
+   "draw.io is a registered trademark; Practonaut is not affiliated with, endorsed or sponsored by
+   draw.io Ltd or draw.io AG"; no draw.io logo, and no draw.io in product or package names
+   (the maintainer's decision of 2026-12-12, PADR-0049 decision 9.3).
 
 3. Tag and push: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 4. `release.yml` checks that the tag equals `v` + the package version, runs the checks, packs the

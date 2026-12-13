@@ -17,8 +17,9 @@ reviews on 2026-10-19 (OpenAI Codex, Google Gemini, a three-lens Claude Opus wor
 per major), the coordinator's dispositions, and a second round (see *Review* and *Re-review*);
 revised again on 2026-10-20 after the review of the implementation (decision 6 made allowlist-based;
 see *Review of the implementation*) and its re-review (unfilled frame bands, paint order, the XML
-prolog; see *Re-review of the implementation*) · To be accepted with the pull request that implements it, after
-a review of that code
+prolog; see *Re-review of the implementation*); decisions 9.2, 9.3 and 10.2 and the naming trigger revised on
+2026-12-13 with the maintainer's naming decision of 2026-12-12 (see *Naming decision*) · To be
+accepted with the pull request that implements it, after a review of that code
 
 ## Context
 
@@ -898,24 +899,25 @@ through a test seam, so the product reads no new variable.
    says that draw.io is "jointly owned and developed by draw.io Ltd (previously named JGraph) and
    draw.io AG", that "draw.io is a registered EU trademark (#018062448)", and that use of draw.io
    trademarks requires prior written permission. The registered owner according to EUIPO is UNKNOWN.
-2. **Interim notice**, wherever draw.io is first named on a page or in output (README, the adapter
-   page, `setup --app drawio`): "draw.io is a registered trademark; Practonaut is not affiliated with,
-   endorsed or sponsored by draw.io Ltd or draw.io AG." The roadmap's notice text is the coordinator's
-   to align. Text says what the adapter works with: "works with draw.io". No draw.io logo anywhere —
-   the Player shows the protocol's PNG of the diagram, never the editor's interface. Generated pages
-   that name draw.io carry it once in their closing notes (a bench report, a compare page, EN and
-   DE); the Player shows it once under "Rules and origins" in a draw.io session, off the working
-   surface (design review D1-F4).
-3. **Open with the maintainer:** whether descriptive naming, including the identifiers below, needs
-   the written permission the README asks for. Until the maintainer decides, no release, post or
-   launch page names draw.io. No "draw.io" in product or package names: the npm package stays
-   `practonaut`, and no package, command or product is named after it. Identifiers that name the file
-   format and the app the adapter works with are descriptive: adapter id and prefix `drawio`,
-   `src/adapters/drawio/`, `tasks/drawio/`, the world id `drawio-library`, the extension `.drawio`
-   (draw.io's own); they change if the maintainer's decision requires it. A second rule question
-   goes with it (design review D1-F8): whether the Player's workspace control appears at all in a
-   session of an app without the editor and author workspaces. Until decided it stays, with draw.io
-   and Create unavailable (`aria-disabled`, so their reasons are read; design-language §10.1).
+2. **Notice** (interim until the naming decision, kept by it, 9.3), wherever draw.io is first named on
+   a page or in output (README, the adapter page, `setup --app drawio`): "draw.io is a registered
+   trademark; Practonaut is not affiliated with, endorsed or sponsored by draw.io Ltd or draw.io AG."
+   The roadmap's notice text is the coordinator's to align. Text says what the adapter works with:
+   "works with draw.io". No draw.io logo anywhere — the Player shows the protocol's PNG of the diagram,
+   never the editor's interface. Generated pages that name draw.io carry it once in their closing notes
+   (a bench report, a compare page, EN and DE); the Player shows it once under "Rules and origins" in a
+   draw.io session, off the working surface (design review D1-F4).
+3. **Naming, decided by the maintainer on 2026-12-12.** Releases, documentation and posts may name
+   draw.io descriptively ("works with draw.io"), with the notice of 9.2, without asking the
+   trademark holders in writing first. No draw.io logo (9.2). No "draw.io" in product or package
+   names: the npm package stays `practonaut`, and no package, command or product is named after it.
+   Identifiers that name the file format and the app the adapter works with are descriptive and stay:
+   adapter id and prefix `drawio`, `src/adapters/drawio/`, `tasks/drawio/`, the world id
+   `drawio-library`, the extension `.drawio` (draw.io's own). If the trademark holders object, the
+   maintainer reviews the naming (see *Re-assessment triggers*). A second rule question, still open
+   with the maintainer (design review D1-F8): whether the Player's workspace control appears at all
+   in a session of an app without the editor and author workspaces. Until decided it stays, with
+   draw.io and Create unavailable (`aria-disabled`, so their reasons are read; design-language §10.1).
 4. **Licence.** The adapter page states what the spike found (Apache-2.0 app code; the stencil clause
    limited to Atlassian products and their marketplace, which binds a downstream product distributed
    there; LGPL-2.1 libavoid in the archive, not loaded) and that Practonaut downloads the unmodified
@@ -952,7 +954,7 @@ through a test seam, so the product reads no new variable.
    (library, families, negatives, three runs), the committed evidence and compare page, docs and the
    threat model.
 2. **Before acceptance**, besides the PR's own runs: the macOS and Windows conformance summaries
-   (decision 8.7) and the maintainer's decision on naming (decision 9.3).
+   (decision 8.7). The maintainer's decision on naming (decision 9.3) was made on 2026-12-12.
 3. **Artifact mode (Must 3), not here:** the draw.io MCP toolchain and its pinned server; reading
    rules beyond decision 6 (text from HTML labels, unmodeled values failing only the clauses that need
    them, the layout object allowance of PADR-0047 decision 5); loading foreign `.drawio` files into
@@ -1007,7 +1009,7 @@ through a test seam, so the product reads no new variable.
   application whose limits the closed constraint list cannot state.
 - draw.io changes the embed protocol, the export format, the codec's defaults, the files it loads, or
   refuses to run from local files; the vendor withdraws or changes the release asset or its licence;
-  the trademark holders or the maintainer object to the naming.
+  the trademark holders object to the naming (decision 9.3).
 - The conformance suite's fresh-process start median, peak Chromium RSS or Node RSS exceeds two
   thirds of its bound (2 s, 1 GB, 667 MB). Two thirds, not one half: under this record's measurement
   load the start median and the Chromium peak already reached about 44 % of theirs.
@@ -1215,3 +1217,12 @@ minor:
 | Finding (severity after verification) | Disposition | Where, and the test that fails without it |
 |---|---|---|
 | Threshold comparisons without a numeric tolerance (minor): an arrow drawn exactly 10 px long (recolor's b at 400..580, c at 590..690) is computed as 9.999999999999998 px and refused as `arrow_hidden`; the same pattern refuses touching boxes, a frame's step on the frame's edge and a text estimate that exactly fits, whose sums round past the edge, and a filled step exactly 4 px from an arrow | Adopted | 6.8: every threshold is met within `DRAWIO_GEOMETRY_TOLERANCE`, a millionth of a pixel; exactly 10 px passes and 9.9 px is refused (`drawio-reader-attacks.test.ts`), and the same for the 4 px clearance, touching boxes against 0.1 px of overlap, a step on its frame's edge against 0.1 px outside, and a label or band that exactly fits against 0.1 px less (`drawio-reader.test.ts`). Each exact case fails with 42eda9d's reader, each short case with a tolerance of 0.5 px. A refused drawn part between 9.95 and 10 px is named as less than 10 px, no longer as "only 10 px" |
+
+## Naming decision (2026-12-12)
+
+The maintainer decided the naming question that decision 9.3 had left open: draw.io may be named
+descriptively ("works with draw.io") in releases, documentation and posts, with the notice of 9.2
+and without a prior written request; no logo, and no draw.io in product or package names; if the
+trademark holders object, the naming is reviewed. Recorded on 2026-12-13 in decisions 9.2, 9.3 and
+10.2 and in the re-assessment triggers. The review sections above keep the state they reviewed. The
+workspace-control question of design review D1-F8 is not part of this decision.
