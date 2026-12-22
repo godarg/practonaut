@@ -6,11 +6,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Browser } from 'playwright-core';
+import { chromium, type Browser } from 'playwright-core';
 import { BrowserLedger } from '../../src/adapters/browser/ledger.ts';
 import { afterMain, deferCommandEnd, finishCommand, ledgerLines, resetCommandEnd } from '../../src/cli/browser-exit.ts';
 import { mcpShutdown } from '../../src/cli/mcp.ts';
@@ -266,8 +266,17 @@ test('the real CLI names a full browser budget with the counts and the remedy, i
   try {
     const world = join(home, 'flow.pnworld'), actions = join(home, 'actions.json');
     await writeFile(actions, '[]');
+    // The budget check comes after the installed check, so the command needs a headless shell on disk;
+    // the machine's Playwright cache may not hold the pinned revision (nightly suite 2026-12-21). An
+    // empty placeholder of that revision in a cache of its own: the preload refuses every slot before
+    // a launch, and a launch that did happen would fail on the empty file, never pass.
+    const revision = /chromium-(\d+)/.exec(chromium.executablePath())?.[1];
+    assert.ok(revision, chromium.executablePath());
+    const browsers = join(home, 'browsers'), shell = join(browsers, `chromium_headless_shell-${revision}`, 'placeholder');
+    await mkdir(shell, { recursive: true });
+    await writeFile(join(shell, process.platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell'), '');
     assert.equal(spawnSync(process.execPath, [CLI, 'pack', join(ROOT, 'examples/worlds/flow-diagram'), '--out', world], { cwd: home, encoding: 'utf8' }).status, 0);
-    const run = (...lang: string[]) => spawnSync(process.execPath, ['--import', preload('budget-full-preload.ts'), CLI, ...lang, 'run', world, '--seed', '1', '--actions', actions, '--mirror', 'required'], { cwd: home, encoding: 'utf8', timeout: 60_000, env: { ...process.env, PRACTONAUT_HOME: home } });
+    const run = (...lang: string[]) => spawnSync(process.execPath, ['--import', preload('budget-full-preload.ts'), CLI, ...lang, 'run', world, '--seed', '1', '--actions', actions, '--mirror', 'required'], { cwd: home, encoding: 'utf8', timeout: 60_000, env: { ...process.env, PRACTONAUT_HOME: home, PLAYWRIGHT_BROWSERS_PATH: browsers } });
     const english = run(), german = run('--lang', 'de');
     assert.equal(english.status, 3, english.stderr);
     assert.equal(english.stderr.trim(), 'practonaut: no browser could start: 5 running and 3 closing of 8 allowed, and none closed within the launch bound. Wait until they have closed, or restart Practonaut. [browser_budget_exhausted]');
