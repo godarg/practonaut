@@ -25,16 +25,16 @@ test('the named download size belongs to the pinned Playwright and its headless 
   assert.equal(headlessShellMegabytes('linux', 'x64'), 140);
   assert.equal(headlessShellMegabytes('linux', 'arm64'), 136);
   // Windows also fetches Playwright's winldd.
-  assert.equal(headlessShellMegabytes('win32', 'x64'), 134);
+  assert.equal(headlessShellMegabytes('win32', 'x64'), 147);
   // An unknown platform is told the largest measured size, never less.
-  assert.equal(headlessShellMegabytes('freebsd', 'x64'), 140);
-  assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 116 });
+  assert.equal(headlessShellMegabytes('freebsd', 'x64'), 147);
+  assert.deepEqual(headlessShellDownload('darwin', 'x64'), { name: 'Chromium headless shell', size: 117 });
 });
 
 test('setup --help gives the measured download range in both languages before installation', () => {
-  // The smallest and largest sums above are 109,045,534 and 139,812,023 bytes.
+  // The smallest and largest sums above are 109,397,734 and 147,480,596 bytes.
   const cli = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
-  for (const [language, estimate] of [['en', 'about 109 to 140 MB'], ['de', 'etwa 109 bis 140 MB']] as const) {
+  for (const [language, estimate] of [['en', 'about 109 to 147 MB'], ['de', 'etwa 109 bis 147 MB']] as const) {
     const result = spawnSync(process.execPath, [cli, '--lang', language, 'setup', '--help'], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     assert.ok(result.stdout.includes(estimate), result.stdout);
