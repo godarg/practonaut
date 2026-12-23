@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Playwright 1.66.1 (Chromium headless shell 161) and the MCP SDK 2.6.0 replace Playwright 1.66.0
+  and MCP SDK 2.5.0. `practonaut setup` now downloads about 109 to 147 MB depending on the
+  platform; the Windows archive grew by about 13 MB.
+
 ## [0.3.0-dev.2] - 2026-12-13
 
 0.3.0-dev.1 was not published, so this prerelease also contains every change listed under
